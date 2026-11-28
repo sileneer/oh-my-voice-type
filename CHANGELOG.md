@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-28
+
+### Added
+- **Typing without the clipboard**: dictated text is now written straight into the focused field when the app supports it, leaving your clipboard untouched. On Windows, classic edit boxes (Notepad, WordPad and similar) get an insert you can undo with `Ctrl+Z`; other fields get their UI Automation value written at the caret. On macOS the text is set through Accessibility and is only counted as typed once the field visibly changes. Every other case still uses clipboard + paste, so no transcript is lost.
+- **Fn/Globe hotkey on macOS**: the `fn` hotkey now listens for the real Fn/Globe key through IOHIDManager (needs Input Monitoring), on both built-in MacBook keyboards and Magic Keyboards.
+
+### Fixed
+- **Broken settings no longer stop the app from starting**: a settings file that cannot be read as valid settings is backed up next to itself (`settings.invalid.backup*.json`, never overwriting an earlier backup) and reset to defaults, and you are told. Files that could not be read for other reasons, such as a sync client briefly locking them, are left untouched.
+- **Stale notifications**: warnings no longer pile up into a stack of old toasts while the main window is hidden; a repeated message updates one toast in place.
+
+### Notes
+- The hotkey is observed, not swallowed, so it still reaches the focused app. Function-key bindings can clash with app shortcuts (F8 is "Go to Next Problem" in VS Code); prefer a modifier key or one your apps do not use.
+
+### Installation notes
+- **Windows**: Download the `*-setup.exe` installer (per-user NSIS install, no admin privileges required). If SmartScreen warns about an unrecognized app, click **More info → Run anyway**.
+- **macOS**: Download the `*-universal.dmg` image and drag the app to **Applications**. Because this release is ad-hoc signed and not yet notarized by Apple, run `xattr -rd com.apple.quarantine "/Applications/oh-my-voice-type.app"` if macOS reports the app as damaged, then grant Microphone, Accessibility, and Input Monitoring permissions when prompted.
+
 ## [0.1.1] - 2026-11-27
 
 A bug-fix release found by testing 0.1.0 on real Windows and macOS desktops.
