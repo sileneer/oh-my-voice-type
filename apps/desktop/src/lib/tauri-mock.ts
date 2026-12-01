@@ -191,6 +191,19 @@ export function installTauriMock() {
         return configured ? null : { from: "cube cronets", to: "Kubernetes" };
       }
       case "history_add_to_dictionary": return [{ term: String(args.term) }];
+      case "history_add_snippet": {
+        const entry = activeHistory.find((item) => item.id === args.id);
+        if (!entry) throw new Error("history entry not found");
+        const trigger = String(args.trigger).trim();
+        if (!trigger) throw new Error("a snippet needs a spoken cue");
+        const snippets = state.dictation.snippets ?? [];
+        if (snippets.some((snippet) => snippet.trigger.toLowerCase() === trigger.toLowerCase())) {
+          throw new Error("a snippet with this cue already exists");
+        }
+        snippets.push({ trigger, text: entry.final_text || entry.raw_text });
+        state.dictation.snippets = snippets;
+        return structuredClone(snippets);
+      }
       case "export_history": return true;
       case "export_history_backup": return true;
       case "import_history_backup": return { imported: 2, skipped: 1, terms: 3 };

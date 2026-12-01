@@ -331,6 +331,8 @@ export const api = {
     invoke<Replacement | null>("history_suggest_replacement", { id }),
   historyAddToDictionary: (id: string, term: string) =>
     invoke<DictionaryEntry[]>("history_add_to_dictionary", { id, term }),
+  historyAddSnippet: (id: string, trigger: string) =>
+    invoke<Snippet[]>("history_add_snippet", { id, trigger }),
   exportHistory: (markdown: string) => invoke<boolean>("export_history", { markdown }),
   exportHistoryBackup: () => invoke<boolean>("export_history_backup"),
   importHistoryBackup: () => invoke<HistoryImportSummary | null>("import_history_backup"),

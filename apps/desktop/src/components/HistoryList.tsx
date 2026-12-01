@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
+  BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
   PencilLine, Pin, Replace, RotateCcw, Search, TextCursorInput, Trash2, TriangleAlert, Upload, X,
 } from "lucide-react";
 import {
@@ -48,6 +48,8 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const [discardTarget, setDiscardTarget] = useState<PendingRecord | null>(null);
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
   const [dictionaryTerm, setDictionaryTerm] = useState("");
+  const [snippetOpen, setSnippetOpen] = useState(false);
+  const [snippetCue, setSnippetCue] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [replacementSuggestion, setReplacementSuggestion] = useState<Replacement | null>(null);
   const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
@@ -192,6 +194,17 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const addDictionary = async () => {
     if (!dictionaryTerm.trim()) return;
     try { await api.dictionaryAdd(dictionaryTerm.trim()); setDictionaryOpen(false); setDictionaryTerm(""); } catch (cause) { fail(cause); }
+  };
+  // The text of a good dictation often becomes boilerplate; a snippet makes it
+  // reusable by voice without touching Settings.
+  const saveSnippet = async () => {
+    if (!selected || !snippetCue.trim()) return;
+    try {
+      await api.historyAddSnippet(selected.id, snippetCue.trim());
+      setSnippetOpen(false);
+      setSnippetCue("");
+      notify.success(t("history.snippetSaved"));
+    } catch (cause) { fail(cause); }
   };
   const learnTerm = async (term: string) => {
     if (!selected) return;
@@ -420,6 +433,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
         onReprocess={(entry) => void reprocess(entry)}
         onExportAudio={(id) => void exportAudio(id)}
         onAddDictionary={openDictionary}
+        onSaveSnippet={() => { setSnippetCue(""); setSnippetOpen(true); }}
         suggestions={suggestions}
         onLearnTerm={(term) => void learnTerm(term)}
         replacement={replacementSuggestion}
@@ -438,6 +452,13 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
           <AlertDialogFooter><AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => void discardPending()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{t("common.discard")}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <Dialog open={snippetOpen} onOpenChange={setSnippetOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{t("history.saveAsSnippet")}</DialogTitle><DialogDescription>{t("history.snippetDialogHint")}</DialogDescription></DialogHeader>
+          <Input value={snippetCue} onChange={(event) => setSnippetCue(event.target.value)} placeholder={t("settings.snippetCue")} aria-label={t("settings.snippetCue")} />
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setSnippetOpen(false)}>{t("common.cancel")}</Button><Button type="button" onClick={() => void saveSnippet()} disabled={!snippetCue.trim()}><BookmarkPlus className="size-4" aria-hidden="true" />{t("common.save")}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={dictionaryOpen} onOpenChange={setDictionaryOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>{t("history.addDictionary")}</DialogTitle><DialogDescription>{t("settings.dictionaryHint")}</DialogDescription></DialogHeader>
@@ -449,7 +470,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   );
 }
 
-function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, onExportAudio, onAddDictionary, suggestions, onLearnTerm, replacement, onAddReplacement }: {
+function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, onExportAudio, onAddDictionary, onSaveSnippet, suggestions, onLearnTerm, replacement, onAddReplacement }: {
   entry: HistoryEntry | null;
   locale: Locale;
   t: TFunc;
@@ -461,6 +482,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   onReprocess: (entry: HistoryEntry) => void;
   onExportAudio: (id: string) => void;
   onAddDictionary: () => void;
+  onSaveSnippet: () => void;
   suggestions: string[];
   onLearnTerm: (term: string) => void;
   replacement: Replacement | null;
@@ -540,6 +562,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
             <Button type="button" variant="outline" size="sm" title={t("history.insertAgainHint")} onClick={() => onReinsert(entry)}><TextCursorInput className="size-4" aria-hidden="true" />{t("history.insertAgain")}</Button>
             <Button type="button" variant="outline" size="sm" onClick={() => onReprocess(entry)} disabled={entry.mode === "edit_selection"}><RotateCcw className="size-4" aria-hidden="true" />{t("history.reprocess")}</Button>
             <Button type="button" variant="outline" size="sm" onClick={onAddDictionary}><BookPlus className="size-4" aria-hidden="true" />{t("history.addDictionary")}</Button>
+            <Button type="button" variant="outline" size="sm" onClick={onSaveSnippet}><BookmarkPlus className="size-4" aria-hidden="true" />{t("history.saveAsSnippet")}</Button>
             {entry.audio_path && <Button type="button" variant="outline" size="sm" onClick={() => onExportAudio(entry.id)}><Download className="size-4" aria-hidden="true" />{t("history.exportAudio")}</Button>}
             <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => onDelete(entry)}><Trash2 className="size-4" aria-hidden="true" />{t("common.delete")}</Button>
           </div>

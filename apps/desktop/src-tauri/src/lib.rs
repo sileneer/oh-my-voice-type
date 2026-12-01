@@ -97,6 +97,7 @@ pub fn run() {
             commands::history_suggest_terms,
             commands::history_suggest_replacement,
             commands::dictionary_list,
+            commands::history_add_snippet,
             commands::dictionary_add,
             commands::dictionary_rename,
             commands::dictionary_remove,

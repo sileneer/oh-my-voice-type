@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Speak to edit the last dictation**: the *Edit selection* hotkey now also works with nothing selected — if you just dictated in that app, say “make it shorter” and the inserted text is rewritten in place. The text is deleted only after verifying the cursor still sits right after it.
 - **Edit stored history**: history details can fix a misheard word before copying or inserting the text again. The raw transcript and every other field are kept, so *Copy original* and the dictionary suggestions still work.
 - **Learn corrected names automatically** (Settings → Personalization → Personal dictionary, off by default): when AI cleanup fixes a name, the corrected spelling is added to the dictionary without asking, so the next take hears it right.
+- **Save a dictation as a snippet**: history details can turn a good take into a voice snippet in one step — type the cue, and saying it later inserts the text exactly, without AI cleanup.
 
 ## [0.1.4] - 2026-12-01
 

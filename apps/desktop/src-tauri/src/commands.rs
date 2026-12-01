@@ -584,6 +584,61 @@ pub fn dictionary_list(state: State<'_, AppState>) -> Vec<ovt_core::dictionary::
     state.dictionary.snapshot().entries
 }
 
+/// Save a history entry as a voice snippet: saying `trigger` later inserts this
+/// exact text without an AI cleanup round trip.
+#[tauri::command]
+pub fn history_add_snippet(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    trigger: String,
+) -> Result<Vec<ovt_core::config::Snippet>, String> {
+    let entry = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("history entry not found")?;
+    let text = if entry.final_text.trim().is_empty() {
+        entry.raw_text
+    } else {
+        entry.final_text
+    };
+    if text.trim().is_empty() {
+        return Err("this history entry has no text to save".into());
+    }
+    let trigger = trigger.trim();
+    if trigger.is_empty() {
+        return Err("a snippet needs a spoken cue".into());
+    }
+    if trigger.chars().count() > ovt_core::config::MAX_SNIPPET_TRIGGER_CHARS {
+        return Err("the spoken cue is too long".into());
+    }
+    if text.chars().count() > ovt_core::config::MAX_SNIPPET_TEXT_CHARS {
+        return Err("this history entry is too long to save as a snippet".into());
+    }
+    let mut settings = state.config.snapshot()?;
+    if settings
+        .dictation
+        .snippets
+        .iter()
+        .any(|snippet| snippet.trigger.trim().eq_ignore_ascii_case(trigger))
+    {
+        return Err("a snippet with this cue already exists".into());
+    }
+    if settings.dictation.snippets.len() >= ovt_core::config::MAX_SNIPPETS {
+        return Err("there is no room for more snippets".into());
+    }
+    settings.dictation.snippets.push(ovt_core::config::Snippet {
+        trigger: trigger.to_string(),
+        text,
+    });
+    let saved = state.config.save_general(settings)?;
+    let _ = app.emit("settings:changed", saved.clone());
+    Ok(saved.dictation.snippets)
+}
+
 #[tauri::command]
 pub fn dictionary_add(
     state: State<'_, AppState>,
