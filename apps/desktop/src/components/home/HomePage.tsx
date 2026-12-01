@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, RotateCcw } from "lucide-react";
+import { ArrowRight, Copy, RotateCcw, TextCursorInput } from "lucide-react";
 import { api, events, type ApiStatus, type HistoryEntry, type Mode, type SessionState, type Settings } from "@/lib/api";
+import { notify } from "@/lib/notify";
 import { localizeHotkey, type Locale, type TFunc } from "@/i18n";
 import { formatWhen } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,14 @@ export function HomePage({
     setRefreshing(true);
     try { await onRefreshPermissions(); } finally { setRefreshing(false); }
   };
+  const copyRecent = async (text: string) => {
+    try { await api.copyText(text); notify.success(t("common.copied")); } catch (cause) { notify.error(String(cause)); }
+  };
+  // Same command as History → Insert again: the window steps aside so the
+  // text lands in the app the user came from.
+  const insertRecent = async (id: string) => {
+    try { await api.historyReinsert(id); notify.success(t("history.insertedAgain")); } catch (cause) { notify.error(String(cause)); }
+  };
 
   return (
     <>
@@ -123,9 +132,15 @@ export function HomePage({
           ) : (
             <ul className="mt-3 divide-y divide-border">
               {recent.map((entry) => (
-                <li key={entry.id} className="py-3">
-                  <p className="line-clamp-2 text-sm leading-relaxed text-secondary-foreground">{entry.final_text || entry.raw_text}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{formatWhen(entry.created_at_ms, locale)}{entry.app_name ? ` · ${entry.app_name}` : ""}</p>
+                <li key={entry.id} className="flex items-start justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="line-clamp-2 text-sm leading-relaxed text-secondary-foreground">{entry.final_text || entry.raw_text}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{formatWhen(entry.created_at_ms, locale)}{entry.app_name ? ` · ${entry.app_name}` : ""}</p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t("common.copy")} title={t("common.copy")} onClick={() => void copyRecent(entry.final_text || entry.raw_text)}><Copy className="size-4" aria-hidden="true" /></Button>
+                    <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t("history.insertAgain")} title={t("history.insertAgainHint")} onClick={() => void insertRecent(entry.id)}><TextCursorInput className="size-4" aria-hidden="true" /></Button>
+                  </div>
                 </li>
               ))}
             </ul>
