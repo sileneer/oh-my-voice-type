@@ -162,6 +162,7 @@ export interface Settings {
     cjk_spacing?: boolean;
     drop_trailing_period?: boolean;
     voice_commands?: boolean;
+    copy_only?: boolean;
     punctuation_style?: PunctuationStyle;
   };
   context: {

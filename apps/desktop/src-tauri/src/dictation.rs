@@ -661,6 +661,11 @@ async fn run_session_inner(
         if token_for_insert.is_cancelled() {
             return Err(ovt_core::Error::Cancelled);
         }
+        // Clipboard-only mode: skip insertion entirely; the normal fallback
+        // copies the final text and tells the user to paste it.
+        if settings.dictation.copy_only {
+            return Err(ovt_core::Error::DeliverySkipped);
+        }
         let state = app_for_insert.state::<commands::AppState>();
         // Stopping from the tray menu, the HUD or the main window makes this
         // app the foreground, so the target check failed and the text was only

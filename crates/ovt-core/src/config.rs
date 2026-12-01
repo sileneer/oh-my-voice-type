@@ -177,6 +177,9 @@ pub struct DictationSettings {
     pub drop_trailing_period: bool,
     /// Turn spoken "new line" / "new paragraph" / "换行" / "另起一段" into line breaks.
     pub voice_commands: bool,
+    /// Put the result on the clipboard instead of typing it, for apps that
+    /// block synthetic keystrokes (remote desktops, some secure fields).
+    pub copy_only: bool,
     /// Normalise punctuation width (see [`PunctuationStyle`]).
     pub punctuation_style: PunctuationStyle,
 }
@@ -237,6 +240,7 @@ impl Default for DictationSettings {
             cjk_spacing: false,
             drop_trailing_period: false,
             voice_commands: true,
+            copy_only: false,
             punctuation_style: PunctuationStyle::Keep,
         }
     }
