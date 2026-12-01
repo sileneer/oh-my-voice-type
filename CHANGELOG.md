@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-01
+
+### Added
+- **Spoken line breaks** (Settings → Modes and hotkeys, on by default): say "new line" or "new paragraph" ("换行", "另起一行", "另起一段") as its own phrase to start a new line or paragraph. The phrase only counts when it stands apart from the surrounding words, so "自动换行功能" or "a new line of products" are typed as said.
+- **Punctuation style**: keep punctuation as recognised, use full-width marks (，。！？) after Chinese text, or use half-width marks (, . ! ?) everywhere. Applies to dictation and translation, never to selection edits.
+
+### Installation notes
+- **Windows**: Download the `*-setup.exe` installer (per-user NSIS install, no admin privileges required). If SmartScreen warns about an unrecognized app, click **More info → Run anyway**.
+- **macOS**: Download the `*-universal.dmg` image and drag the app to **Applications**. Because this release is ad-hoc signed and not yet notarized by Apple, run `xattr -rd com.apple.quarantine "/Applications/oh-my-voice-type.app"` if macOS reports the app as damaged, then grant Microphone, Accessibility, and Input Monitoring permissions when prompted.
+
 ## [0.1.3] - 2026-12-01
 
 ### Added

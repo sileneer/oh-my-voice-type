@@ -151,6 +151,23 @@ pub struct DictationSettings {
     pub cjk_spacing: bool,
     /// Remove the final full stop, as people do in chat messages.
     pub drop_trailing_period: bool,
+    /// Turn spoken "new line" / "new paragraph" / "换行" / "另起一段" into line breaks.
+    pub voice_commands: bool,
+    /// Normalise punctuation width (see [`PunctuationStyle`]).
+    pub punctuation_style: PunctuationStyle,
+}
+
+/// How punctuation width is normalised in dictated text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PunctuationStyle {
+    /// Leave punctuation as recognised.
+    #[default]
+    Keep,
+    /// Full-width marks (，。！？) after Chinese or Japanese characters.
+    CjkFullWidth,
+    /// Half-width marks (, . ! ?) everywhere, followed by a space.
+    HalfWidth,
 }
 
 /// Maximum number of voice snippets, and the longest cue and saved text.
@@ -180,6 +197,8 @@ impl Default for DictationSettings {
             snippets: Vec::new(),
             cjk_spacing: false,
             drop_trailing_period: false,
+            voice_commands: true,
+            punctuation_style: PunctuationStyle::Keep,
         }
     }
 }

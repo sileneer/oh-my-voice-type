@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import packageJson from "../../package.json";
 import {
-  api, events, type ApiStatus, type DictionaryEntry, type Mode, type Settings, type Snippet,
+  api, events, type ApiStatus, type DictionaryEntry, type Mode, type PunctuationStyle, type Settings, type Snippet,
 } from "../lib/api";
 import { Textarea } from "./ui/textarea";
 import { notify } from "../lib/notify";
@@ -185,6 +185,12 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
       <Group title={t("settings.group.output")}>
         <ToggleRow label={t("settings.cjkSpacing")} description={t("settings.cjkSpacingHint")} checked={dictation.cjk_spacing ?? false} onChange={(checked) => setDictation({ ...dictation, cjk_spacing: checked })} />
         <ToggleRow label={t("settings.dropPeriod")} description={t("settings.dropPeriodHint")} checked={dictation.drop_trailing_period ?? false} onChange={(checked) => setDictation({ ...dictation, drop_trailing_period: checked })} />
+        <ToggleRow label={t("settings.voiceCommands")} description={t("settings.voiceCommandsHint")} checked={dictation.voice_commands ?? true} onChange={(checked) => setDictation({ ...dictation, voice_commands: checked })} />
+        <Field label={t("settings.punctuation")} hint={t("settings.punctuationHint")}>
+          <Select value={dictation.punctuation_style ?? "keep"} onValueChange={(value) => setDictation({ ...dictation, punctuation_style: value as PunctuationStyle })}>
+            <SelectTrigger className="max-w-72"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="keep">{t("settings.punctuation.keep")}</SelectItem><SelectItem value="cjk_full_width">{t("settings.punctuation.cjkFull")}</SelectItem><SelectItem value="half_width">{t("settings.punctuation.half")}</SelectItem></SelectContent>
+          </Select>
+        </Field>
       </Group>
     </Section>
   );

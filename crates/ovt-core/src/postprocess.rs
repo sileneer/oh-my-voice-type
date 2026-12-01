@@ -3,7 +3,7 @@
 //! and Latin text, and an optional trailing full stop removal for chat-style
 //! messages. Nothing here calls a provider, so it is cheap and testable.
 
-use crate::config::{DictationSettings, Snippet};
+use crate::config::{DictationSettings, PunctuationStyle, Snippet};
 
 /// Whole-utterance snippet lookup. Returns the saved text when the transcript
 /// is nothing but a snippet cue (ignoring case, surrounding whitespace and
@@ -102,9 +102,170 @@ pub fn drop_trailing_period(text: &str) -> String {
     }
 }
 
+/// Spoken formatting commands and the break each one inserts. Longer phrases
+/// come first so "另起一段" wins over a shorter overlapping phrase.
+const VOICE_COMMANDS: &[(&str, &str)] = &[
+    ("new paragraph", "\n\n"),
+    ("next paragraph", "\n\n"),
+    ("new line", "\n"),
+    ("newline", "\n"),
+    ("next line", "\n"),
+    ("另起一段", "\n\n"),
+    ("新的一段", "\n\n"),
+    ("新段落", "\n\n"),
+    ("另起一行", "\n"),
+    ("换行", "\n"),
+];
+
+/// Replace spoken "new line" / "new paragraph" / "换行" / "另起一段" with line
+/// breaks. A phrase only counts as a command when it stands on its own:
+/// at the start or end of the text, or set off by whitespace or punctuation
+/// on both sides. "自动换行功能" and "a new line of products" are left alone
+/// unless ASR punctuated them as separate clauses. Commas and spaces before
+/// the command and punctuation right after it are dropped, so
+/// "第一行。换行。第二行" becomes "第一行。\n第二行".
+pub fn apply_voice_commands(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let lower: Vec<char> = chars.iter().map(|c| lower_char(*c)).collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    'outer: while i < chars.len() {
+        for (phrase, replacement) in VOICE_COMMANDS {
+            let phrase: Vec<char> = phrase.chars().collect();
+            let end = i + phrase.len();
+            if end > chars.len() || lower[i..end] != phrase[..] {
+                continue;
+            }
+            let before_ok = i == 0 || is_command_separator(chars[i - 1]);
+            let after_ok = end == chars.len() || is_command_separator(chars[end]);
+            if !before_ok || !after_ok {
+                continue;
+            }
+            // Spaces alone do not make a clause ("a new line of products"):
+            // require punctuation or a text edge on at least one side.
+            let punct_before = chars[..i]
+                .iter()
+                .rev()
+                .find(|c| !c.is_whitespace())
+                .is_none_or(|c| is_cue_punctuation(*c));
+            let punct_after = chars[end..]
+                .iter()
+                .find(|c| !c.is_whitespace())
+                .is_none_or(|c| is_cue_punctuation(*c));
+            if !punct_before && !punct_after {
+                continue;
+            }
+            // Drop the separator run (spaces, commas) that led into the command.
+            while out
+                .chars()
+                .last()
+                .is_some_and(|c| c == ' ' || c == '\t' || is_soft_separator(c))
+            {
+                out.pop();
+            }
+            out.push_str(replacement);
+            // Skip punctuation and spaces that ASR put after the command.
+            let mut j = end;
+            while j < chars.len()
+                && (chars[j] == ' ' || chars[j] == '\t' || is_cue_punctuation(chars[j]))
+            {
+                j += 1;
+            }
+            // Lines never start with spaces; a following line break stays.
+            i = j;
+            continue 'outer;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    // A command at the very start or end leaves stray breaks; trim spaces
+    // only, so a deliberate trailing break survives.
+    out.trim_matches(|c| c == ' ' || c == '\t').to_string()
+}
+
+fn is_command_separator(c: char) -> bool {
+    c.is_whitespace() || is_cue_punctuation(c)
+}
+
+fn is_soft_separator(c: char) -> bool {
+    matches!(c, ',' | '，' | '、' | ';' | '；' | ':' | '：')
+}
+
+const FULL_HALF: &[(char, char)] = &[
+    ('，', ','),
+    ('。', '.'),
+    ('！', '!'),
+    ('？', '?'),
+    ('：', ':'),
+    ('；', ';'),
+];
+
+/// Convert half-width sentence punctuation that follows a Chinese or Japanese
+/// character to its full-width form ("好的,谢谢." → "好的，谢谢。") and drop
+/// the space ASR often leaves after it. Decimal points and marks after Latin
+/// text are untouched.
+pub fn cjk_full_width_punctuation(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let prev_cjk = i > 0 && is_cjk(chars[i - 1]);
+        let full = FULL_HALF
+            .iter()
+            .find(|(_, half)| *half == c)
+            .map(|(full, _)| *full);
+        match full {
+            // "..." after Chinese is an ellipsis, not three full stops.
+            Some(full) if prev_cjk && !(c == '.' && chars.get(i + 1) == Some(&'.')) => {
+                out.push(full);
+                i += 1;
+                while i < chars.len() && chars[i] == ' ' {
+                    i += 1;
+                }
+            }
+            _ => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// Convert full-width sentence punctuation to half-width, adding a space
+/// after it when more text follows ("你好，世界。" → "你好, 世界.").
+pub fn half_width_punctuation(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    for (i, c) in chars.iter().enumerate() {
+        match FULL_HALF.iter().find(|(full, _)| full == c) {
+            Some((_, half)) => {
+                out.push(*half);
+                if let Some(next) = chars.get(i + 1) {
+                    let next_is_mark = FULL_HALF.iter().any(|(f, h)| f == next || h == next);
+                    if !next.is_whitespace() && !next_is_mark {
+                        out.push(' ');
+                    }
+                }
+            }
+            None => out.push(*c),
+        }
+    }
+    out
+}
+
 /// Formatting applied to every dictated or translated result.
 pub fn format_output(settings: &DictationSettings, text: &str) -> String {
     let mut out = text.to_string();
+    if settings.voice_commands {
+        out = apply_voice_commands(&out);
+    }
+    match settings.punctuation_style {
+        PunctuationStyle::Keep => {}
+        PunctuationStyle::CjkFullWidth => out = cjk_full_width_punctuation(&out),
+        PunctuationStyle::HalfWidth => out = half_width_punctuation(&out),
+    }
     if settings.cjk_spacing {
         out = space_cjk_latin(&out);
     }
@@ -256,8 +417,46 @@ mod tests {
     }
 
     #[test]
+    fn voice_commands_insert_breaks() {
+        assert_eq!(
+            apply_voice_commands("第一行。换行。第二行"),
+            "第一行。\n第二行"
+        );
+        assert_eq!(
+            apply_voice_commands("Dear team, new paragraph. Thanks for coming."),
+            "Dear team\n\nThanks for coming."
+        );
+        assert_eq!(
+            apply_voice_commands("First item. New line, second item"),
+            "First item.\nsecond item"
+        );
+        assert_eq!(apply_voice_commands("标题，另起一段，正文"), "标题\n\n正文");
+        // Not a standalone clause: left alone.
+        assert_eq!(apply_voice_commands("自动换行功能"), "自动换行功能");
+        assert_eq!(
+            apply_voice_commands("a new line of products"),
+            "a new line of products"
+        );
+        assert_eq!(apply_voice_commands("renewline"), "renewline");
+    }
+
+    #[test]
+    fn punctuation_width_conversion() {
+        assert_eq!(
+            cjk_full_width_punctuation("好的, 谢谢. 明天见?"),
+            "好的，谢谢。明天见？"
+        );
+        assert_eq!(cjk_full_width_punctuation("版本 3.5 发布"), "版本 3.5 发布");
+        assert_eq!(cjk_full_width_punctuation("OK, fine."), "OK, fine.");
+        assert_eq!(cjk_full_width_punctuation("嗯..."), "嗯...");
+        assert_eq!(half_width_punctuation("你好，世界。"), "你好, 世界.");
+        assert_eq!(half_width_punctuation("真的？！"), "真的?!");
+    }
+
+    #[test]
     fn format_output_honours_settings() {
         let mut settings = DictationSettings::default();
+        settings.voice_commands = false;
         assert_eq!(format_output(&settings, "用Rust。"), "用Rust。");
         settings.cjk_spacing = true;
         settings.drop_trailing_period = true;

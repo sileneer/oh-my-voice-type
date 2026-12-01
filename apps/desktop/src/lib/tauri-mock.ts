@@ -23,7 +23,7 @@ export const mockSettings: Settings = {
     language: null, cleanup_enabled: true, preserve_wording: true, no_list_formatting: false,
     app_tones: [{ app: "Slack", style: " concise and friendly" }], translate_target: "English",
     default_mode: "dictate", default_tone: "Clear and natural",
-    snippets: [{ trigger: "my email", text: "me@example.com" }], cjk_spacing: true, drop_trailing_period: false,
+    snippets: [{ trigger: "my email", text: "me@example.com" }], cjk_spacing: true, drop_trailing_period: false, voice_commands: true, punctuation_style: "cjk_full_width",
   },
   context: { include_app_context: true, include_caret_context: false, max_caret_chars: 300 },
   history: { retention_days: 30, keep_audio: false, pending_retention_days: 7 },

@@ -42,7 +42,7 @@ pub struct PromptContext {
 
 pub const EMPTY_SENTINEL: &str = "EMPTY";
 
-pub fn build_cleanup_prompt(_settings: &Settings, ctx: &PromptContext) -> (String, String) {
+pub fn build_cleanup_prompt(settings: &Settings, ctx: &PromptContext) -> (String, String) {
     let mut system = String::from(
         "You are a dictation post-processor. You receive raw speech-to-text output and return \
          text ready to be typed into an application.\n\n\
@@ -71,6 +71,13 @@ pub fn build_cleanup_prompt(_settings: &Settings, ctx: &PromptContext) -> (Strin
     }
     if ctx.no_list_formatting {
         system.push_str("\n- Do not convert prose into lists; keep paragraph form.");
+    }
+    if settings.dictation.voice_commands {
+        system.push_str(
+            "\n- When the speaker says a formatting command on its own (\"new line\", \"new \
+             paragraph\", \"换行\", \"另起一段\"), keep it as a separate clause set off with \
+             punctuation so it can be turned into a line break; never drop it.",
+        );
     }
     if let Some(style) = &ctx.app_style {
         system.push_str(&format!("\nApp-specific style guidance: {style}"));

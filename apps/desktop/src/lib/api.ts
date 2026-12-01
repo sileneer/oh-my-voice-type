@@ -10,6 +10,8 @@ export interface AppTone {
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */
+export type PunctuationStyle = "keep" | "cjk_full_width" | "half_width";
+
 export interface Snippet {
   trigger: string;
   text: string;
@@ -124,6 +126,8 @@ export interface Settings {
     snippets?: Snippet[];
     cjk_spacing?: boolean;
     drop_trailing_period?: boolean;
+    voice_commands?: boolean;
+    punctuation_style?: PunctuationStyle;
   };
   context: {
     include_app_context: boolean;
