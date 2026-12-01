@@ -58,6 +58,9 @@ const history: HistoryEntry[] = Array.from({ length: 55 }, (_, index) => ({
 let activeMockSession: string | null = null;
 const cancelledSessions = new Set<string>();
 
+/** Same word counting as the backend: CJK characters count one word each. */
+const mockWords = (text: string) => (text.match(/[぀-ヿ㐀-鿿]|[\p{L}\p{N}]+/gu) ?? []).length;
+
 export function installTauriMock() {
   const params = new URLSearchParams(window.location.search);
   const state = structuredClone(mockSettings);
@@ -124,16 +127,30 @@ export function installTauriMock() {
         return [...new Set(activeHistory.map((entry) => entry.app_name).filter((app): app is string => Boolean(app)))];
       case "history_stats": {
         const since = typeof args.sinceMs === "number" ? args.sinceMs : 0;
-        const words = (text: string) => (text.match(/[぀-ヿ㐀-鿿]|[\p{L}\p{N}]+/gu) ?? []).length;
         const counted = activeHistory.filter((entry) => entry.final_text);
         const today = counted.filter((entry) => entry.created_at_ms >= since);
         return {
           sessions: counted.length,
-          words: counted.reduce((sum, entry) => sum + words(entry.final_text), 0),
+          words: counted.reduce((sum, entry) => sum + mockWords(entry.final_text), 0),
           sessions_since: today.length,
-          words_since: today.reduce((sum, entry) => sum + words(entry.final_text), 0),
+          words_since: today.reduce((sum, entry) => sum + mockWords(entry.final_text), 0),
           first_at_ms: counted.length ? Math.min(...counted.map((entry) => entry.created_at_ms)) : null,
         };
+      }
+      // Same shape as the backend: one row per local day, oldest first.
+      case "history_daily": {
+        const days = Math.max(1, Math.min(30, Number(args.days ?? 7)));
+        return Array.from({ length: days }, (_, index) => {
+          const date = new Date();
+          date.setHours(0, 0, 0, 0);
+          date.setDate(date.getDate() - (days - 1 - index));
+          const rows = activeHistory.filter((entry) => {
+            const at = new Date(entry.created_at_ms);
+            return at.getFullYear() === date.getFullYear() && at.getMonth() === date.getMonth() && at.getDate() === date.getDate();
+          });
+          const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+          return { day: key, sessions: rows.length, words: rows.reduce((sum, entry) => sum + mockWords(entry.final_text), 0) };
+        });
       }
       case "history_delete": activeHistory.splice(activeHistory.findIndex((entry) => entry.id === args.id), 1); return undefined;
       case "history_delete_all": activeHistory.splice(0); return undefined;

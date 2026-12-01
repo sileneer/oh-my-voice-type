@@ -5,6 +5,7 @@ use crate::config::HistorySettings;
 use crate::error::Result;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -60,6 +61,15 @@ pub struct HistoryStats {
     pub sessions_since: u64,
     pub words_since: u64,
     pub first_at_ms: Option<u64>,
+}
+
+/// One local calendar day of usage, for the recent-activity chart.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DailyUsage {
+    /// Local calendar day, "YYYY-MM-DD".
+    pub day: String,
+    pub sessions: u64,
+    pub words: u64,
 }
 
 /// Shape of the JSON backup written by *Export JSON backup* and read by
@@ -434,6 +444,53 @@ impl HistoryRepo {
         Ok(apps)
     }
 
+    /// Sessions and words per local calendar day for the last `days` days,
+    /// oldest first. Days without activity are included with zeroes so a chart
+    /// always has one bar per day. Local dates come from SQLite's `localtime`,
+    /// which follows the machine's time zone and daylight-saving rules.
+    pub fn daily_usage(&self, days: u32, now_ms: u64) -> Result<Vec<DailyUsage>> {
+        let days = days.clamp(1, 30);
+        let conn = self.conn.lock().unwrap();
+        let mut keys: Vec<String> = Vec::with_capacity(days as usize);
+        {
+            let mut stmt = conn.prepare(
+                "SELECT date(?1 / 1000, 'unixepoch', 'localtime', '-' || ?2 || ' days')",
+            )?;
+            for offset in (0..days).rev() {
+                keys.push(stmt.query_row(params![now_ms as i64, offset], |row| row.get(0))?);
+            }
+        }
+        // One extra day of margin absorbs time-zone and DST edges; the day keys
+        // above decide what is inside the window.
+        let since_ms = now_ms.saturating_sub(u64::from(days) * 86_400_000 + 86_400_000);
+        let mut counts: HashMap<String, DailyUsage> = HashMap::new();
+        let mut stmt = conn.prepare(
+            "SELECT date(created_at_ms / 1000, 'unixepoch', 'localtime'), final_text
+             FROM history WHERE created_at_ms >= ?1 ORDER BY created_at_ms ASC",
+        )?;
+        let rows = stmt.query_map([since_ms as i64], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        for row in rows {
+            let (day, text) = row?;
+            let usage = counts.entry(day.clone()).or_insert_with(|| DailyUsage {
+                day,
+                ..DailyUsage::default()
+            });
+            usage.sessions += 1;
+            usage.words += count_words(&text);
+        }
+        Ok(keys
+            .into_iter()
+            .map(|day| {
+                counts.remove(&day).unwrap_or(DailyUsage {
+                    day,
+                    ..DailyUsage::default()
+                })
+            })
+            .collect())
+    }
+
     /// The whole history as the portable JSON backup format, newest first.
     pub fn backup(&self) -> Result<HistoryBackup> {
         let conn = self.conn.lock().unwrap();
@@ -566,6 +623,29 @@ mod tests {
         assert_eq!(stats.sessions_since, 1);
         assert_eq!(stats.words_since, 2);
         assert_eq!(stats.first_at_ms, Some(1_000));
+    }
+
+    #[test]
+    fn daily_usage_fills_every_day_and_ignores_older_entries() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        let now = 1_800_000_000_000u64;
+        repo.insert(&entry("today", now - 60_000)).unwrap();
+        repo.insert(&entry("yesterday", now - 86_400_000)).unwrap();
+        repo.insert(&entry("old", now - 10 * 86_400_000)).unwrap();
+        let days = repo.daily_usage(7, now).unwrap();
+        assert_eq!(days.len(), 7);
+        let today = days.last().unwrap();
+        assert_eq!(today.sessions, 1);
+        assert_eq!(today.words, count_words("Hello, world."));
+        // The ten-day-old entry is outside the seven-day window.
+        assert_eq!(days.iter().map(|day| day.sessions).sum::<u64>(), 2);
+        for pair in days.windows(2) {
+            assert!(pair[0].day < pair[1].day, "days must be unique and sorted");
+        }
+        // Fewer days are honoured, zero days still yields today.
+        assert_eq!(repo.daily_usage(1, now).unwrap().len(), 1);
+        assert_eq!(repo.daily_usage(0, now).unwrap().len(), 1);
+        assert_eq!(repo.daily_usage(99, now).unwrap().len(), 30);
     }
 
     #[test]

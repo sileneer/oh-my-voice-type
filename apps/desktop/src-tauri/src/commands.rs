@@ -210,6 +210,21 @@ pub fn history_stats(
     }
 }
 
+/// Recent activity for the Home chart: sessions and words per local day.
+#[tauri::command]
+pub fn history_daily(
+    state: State<'_, AppState>,
+    days: Option<u32>,
+) -> Result<Vec<ovt_core::history::DailyUsage>, String> {
+    let days = days.unwrap_or(7);
+    match &state.history {
+        Some(repo) => repo
+            .daily_usage(days, ovt_core::dictation::unix_now_ms())
+            .map_err(|e| e.to_string()),
+        None => Ok(Vec::new()),
+    }
+}
+
 #[tauri::command]
 pub async fn translate_selection(app: AppHandle) -> Result<(), String> {
     dictation::translate_selection(&app)

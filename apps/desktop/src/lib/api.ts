@@ -45,6 +45,13 @@ export interface HistoryStats {
   first_at_ms: number | null;
 }
 
+/** One local day of activity for the Home chart. */
+export interface DailyUsage {
+  day: string;
+  sessions: number;
+  words: number;
+}
+
 export type ProfileRole = "asr" | "llm";
 export type ReadinessState =
   | "ready"
@@ -301,6 +308,7 @@ export const api = {
       newestFirst: query.newest_first,
     }),
   historyStats: (sinceMs: number) => invoke<HistoryStats>("history_stats", { sinceMs }),
+  historyDaily: (days: number) => invoke<DailyUsage[]>("history_daily", { days }),
   historyApps: () => invoke<string[]>("history_apps"),
   historyDelete: (id: string) => invoke<void>("history_delete", { id }),
   historyDeleteAll: () => invoke<void>("history_delete_all"),

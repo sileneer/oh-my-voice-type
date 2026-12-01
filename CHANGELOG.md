@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Output formatting per app**: each app rule in Settings → Personalization → Tone by app can now override the global Chinese–Latin spacing and final full stop, so a chat window can drop the period while a document keeps it.
 - **Recognition language per app**: the same app rules can also pin a dictation language (or force auto-detection) for one application, so a Chinese chat window and an English editor each get the right recogniser without switching the picker.
 - **Text replacements** (Settings → Personalization): deterministic find-and-replace rules run after cleanup and snippets, so a name the recogniser always misspells comes out right every time. Latin text matches whole words only, and an empty replacement deletes the phrase (handy for filler words).
+- **Weekly activity on Home**: the usage card now shows a seven-day bar chart of dictation sessions, with the date, session count and word count on hover.
 - **Auto-stop after a pause** (Settings → Modes and hotkeys, off by default): hands-free dictation ends the take on its own after 2–8 seconds of silence once you have clearly started speaking, so the hotkey only has to start it.
 - **History backup and restore**: History → Export now offers a JSON backup next to the Markdown document, and *Restore* merges a backup back into the current history. Entries that already exist keep their newer text, and audio files stay on the original device.
 
