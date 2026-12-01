@@ -59,18 +59,23 @@ pub fn set_settings(
     settings: Settings,
 ) -> Result<Settings, String> {
     let previous = state.config.snapshot()?;
+    let previous_login = previous.ui.launch_at_login;
+    let next_login = settings.ui.launch_at_login;
     // Apply the OS login item before saving so a failure (for example a
     // restricted macOS install) leaves the toggle showing the real state.
-    apply_launch_at_login(
-        &app,
-        previous.ui.launch_at_login,
-        settings.ui.launch_at_login,
-    )?;
-    let saved = state.config.save_general(settings)?;
+    apply_launch_at_login(&app, previous_login, next_login)?;
+    let saved = match state.config.save_general(settings) {
+        Ok(saved) => saved,
+        Err(error) => {
+            let _ = apply_launch_at_login(&app, next_login, previous_login);
+            return Err(error);
+        }
+    };
     if let Err(error) = dictation::reload_hotkey(&app) {
         // Keep a working hotkey: an unbindable key used to stay saved, so the
         // app had no hotkey now and failed again on every launch.
         let _ = state.config.save_general(previous);
+        let _ = apply_launch_at_login(&app, next_login, previous_login);
         let _ = dictation::reload_hotkey(&app);
         return Err(format!("hotkey not saved: {error}"));
     }
