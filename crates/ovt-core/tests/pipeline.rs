@@ -216,6 +216,8 @@ async fn app_rule_can_skip_cleanup_entirely() {
         app: "code".into(),
         style: String::new(),
         skip_cleanup: Some(true),
+        cjk_spacing: None,
+        drop_trailing_period: None,
     });
     let engine = engine_with_dict(asr, llm.clone(), settings, Dictionary::default());
     let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
@@ -232,6 +234,50 @@ async fn app_rule_can_skip_cleanup_entirely() {
     assert_eq!(inserted, "um keep this raw");
     assert_eq!(llm.calls.load(Ordering::SeqCst), 0);
     assert!(outcome.warnings.is_empty());
+}
+
+#[tokio::test]
+async fn app_rule_overrides_output_formatting() {
+    let mut settings = Settings::default();
+    settings.dictation.cleanup_enabled = false;
+    settings.dictation.app_tones.push(AppTone {
+        app: "slack".into(),
+        style: String::new(),
+        skip_cleanup: None,
+        cjk_spacing: Some(true),
+        drop_trailing_period: Some(true),
+    });
+    let engine = engine_with_dict(
+        mock_asr("用Rust写了3个工具。"),
+        Arc::new(MockLlm {
+            reply: Ok(String::new()),
+            calls: AtomicUsize::new(0),
+            cleanup: Mutex::new(None),
+        }),
+        settings.clone(),
+        Dictionary::default(),
+    );
+    let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
+    input.app_name = Some("Slack".into());
+    let outcome = engine.process(input, |_| Ok(())).await.unwrap();
+    assert_eq!(outcome.final_text, "用 Rust 写了 3 个工具");
+
+    // History reprocessing has no app, so only the global formatting applies.
+    let engine = engine_with_dict(
+        mock_asr("用Rust写了3个工具。"),
+        Arc::new(MockLlm {
+            reply: Ok(String::new()),
+            calls: AtomicUsize::new(0),
+            cleanup: Mutex::new(None),
+        }),
+        settings,
+        Dictionary::default(),
+    );
+    let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
+    input.app_name = Some("Slack".into());
+    input.apply_app_rules = false;
+    let outcome = engine.process(input, |_| Ok(())).await.unwrap();
+    assert_eq!(outcome.final_text, "用Rust写了3个工具。");
 }
 
 #[tokio::test]

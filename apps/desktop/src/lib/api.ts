@@ -9,6 +9,9 @@ export interface AppTone {
   style: string;
   /** Insert the raw transcript for this app instead of running AI cleanup. */
   skip_cleanup?: boolean | null;
+  /** Output formatting for this app; null or missing follows the global setting. */
+  cjk_spacing?: boolean | null;
+  drop_trailing_period?: boolean | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */

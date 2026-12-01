@@ -234,6 +234,12 @@ pub struct AppTone {
     /// terminal where rewriting is unwanted. `None` follows the global setting.
     #[serde(default)]
     pub skip_cleanup: Option<bool>,
+    /// Output formatting for this app; `None` follows the global setting. A
+    /// chat app usually wants no final full stop, while a document wants one.
+    #[serde(default)]
+    pub cjk_spacing: Option<bool>,
+    #[serde(default)]
+    pub drop_trailing_period: Option<bool>,
 }
 
 impl DictationSettings {
@@ -261,6 +267,21 @@ impl DictationSettings {
     pub fn skips_cleanup_for_app(&self, app_name: Option<&str>) -> bool {
         self.rule_for_app(app_name)
             .is_some_and(|tone| tone.skip_cleanup == Some(true))
+    }
+
+    /// Settings used by [`crate::postprocess::format_output`] for one target
+    /// app: the global output formatting with the matching app rule applied.
+    pub fn formatting_for_app(&self, app_name: Option<&str>) -> DictationSettings {
+        let mut effective = self.clone();
+        if let Some(rule) = self.rule_for_app(app_name) {
+            if let Some(value) = rule.cjk_spacing {
+                effective.cjk_spacing = value;
+            }
+            if let Some(value) = rule.drop_trailing_period {
+                effective.drop_trailing_period = value;
+            }
+        }
+        effective
     }
 }
 
@@ -1252,11 +1273,15 @@ mod tests {
             app: "Slack".into(),
             style: "brief".into(),
             skip_cleanup: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
         });
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
             style: "other".into(),
             skip_cleanup: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
@@ -1275,6 +1300,8 @@ mod tests {
             app: "slack".into(),
             style: "friendly".into(),
             skip_cleanup: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
         });
         assert_eq!(
             settings.dictation.tone_for_app(Some("Slack")),
@@ -1286,11 +1313,15 @@ mod tests {
                 app: " Code ".into(),
                 style: "technical".into(),
                 skip_cleanup: None,
+                cjk_spacing: None,
+                drop_trailing_period: None,
             },
             AppTone {
                 app: "notepad".into(),
                 style: "  ".into(),
                 skip_cleanup: Some(true),
+                cjk_spacing: None,
+                drop_trailing_period: None,
             },
         ];
         assert_eq!(
@@ -1304,6 +1335,32 @@ mod tests {
         assert!(settings.dictation.skips_cleanup_for_app(Some("Notepad")));
         assert!(!settings.dictation.skips_cleanup_for_app(Some("Code")));
         assert!(!settings.dictation.skips_cleanup_for_app(None));
+    }
+
+    #[test]
+    fn app_rule_overrides_output_formatting() {
+        let mut settings = Settings::default();
+        settings.dictation.cjk_spacing = true;
+        settings.dictation.drop_trailing_period = false;
+        // No rule: the global formatting is used unchanged.
+        let plain = settings.dictation.formatting_for_app(Some("Notepad"));
+        assert!(plain.cjk_spacing);
+        assert!(!plain.drop_trailing_period);
+        settings.dictation.app_tones = vec![AppTone {
+            app: "slack".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            cjk_spacing: Some(false),
+            drop_trailing_period: Some(true),
+        }];
+        let slack = settings.dictation.formatting_for_app(Some("Slack"));
+        assert!(!slack.cjk_spacing);
+        assert!(slack.drop_trailing_period);
+        // Fields the rule does not set keep following the global settings.
+        settings.dictation.app_tones[0].cjk_spacing = None;
+        let partial = settings.dictation.formatting_for_app(Some("Slack"));
+        assert!(partial.cjk_spacing);
+        assert!(partial.drop_trailing_period);
     }
 
     #[test]
@@ -1353,6 +1410,8 @@ mod tests {
             app: "slack".into(),
             style: "concise".into(),
             skip_cleanup: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
         });
         legacy.dictation.translate_target = "Chinese".into();
         legacy.asr = LegacyAsrSettings {

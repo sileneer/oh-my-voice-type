@@ -1665,7 +1665,10 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
         .await
         .map(|text| ovt_core::dictation::strip_reasoning(&text))?;
     let cleanup_ms = started.elapsed().as_millis() as u64;
-    let final_text = ovt_core::postprocess::format_output(&settings.dictation, translated.trim());
+    let formatting = settings
+        .dictation
+        .formatting_for_app(target.app_name.as_deref());
+    let final_text = ovt_core::postprocess::format_output(&formatting, translated.trim());
     if final_text.trim().is_empty() || final_text.trim() == ovt_core::prompt::EMPTY_SENTINEL {
         return Err(ovt_core::Error::ProviderResponse(
             "the translation came back empty".into(),

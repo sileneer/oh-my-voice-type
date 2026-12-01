@@ -377,7 +377,17 @@ impl DictationEngine {
         // punctuation normalisation and snippet cues must not rewrite it. Notes
         // are still the user's own words, so the output formatting applies.
         if matches!(input.mode, Mode::Dictate | Mode::Translate | Mode::Notes) {
-            final_text = crate::postprocess::format_output(&self.settings.dictation, &final_text);
+            // Output formatting can be tuned per app (a chat window wants no
+            // final full stop, a document does). History reprocessing has no
+            // app, so it always uses the global formatting.
+            let formatting = if input.apply_app_rules {
+                self.settings
+                    .dictation
+                    .formatting_for_app(input.app_name.as_deref())
+            } else {
+                self.settings.dictation.clone()
+            };
+            final_text = crate::postprocess::format_output(&formatting, &final_text);
         }
         if input.mode == Mode::Dictate {
             final_text =

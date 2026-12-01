@@ -235,7 +235,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
   // "Add" inserts an empty rule, and the backend rejects a rule without an app,
   // so a blank row made every save of this page fail. Drop fully blank rows;
   // a style without an app is flagged instead of silently discarded.
-  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true));
+  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.cjk_spacing != null || tone.drop_trailing_period != null));
   const save = async () => {
     if (toneMissingApp) return;
     setSaving(true);
@@ -273,14 +273,30 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
           <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-medium">{t("settings.appTone")}</h3><Button type="button" variant="outline" size="sm" onClick={addTone}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></div>
           {toneMissingApp && <p className="text-xs text-destructive" role="alert">{t("settings.appToneMissingApp")}</p>}
           {dictation.app_tones.map((tone, index) => (
-            <div key={index} className="flex flex-wrap items-end gap-2">
-              <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
-              <Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field>
-              <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm">
-                <Checkbox checked={tone.skip_cleanup === true} onCheckedChange={(checked) => updateTone(index, { skip_cleanup: checked === true })} aria-label={t("settings.appToneSkipCleanup")} />
-                {t("settings.appToneSkipCleanup")}
-              </label>
-              <Button type="button" variant="ghost" size="icon" aria-label={t("common.delete")} onClick={() => setDictation({ ...dictation, app_tones: dictation.app_tones.filter((_, i) => i !== index) })}><X className="size-4" /></Button>
+            <div key={index} className="space-y-2 rounded-md border border-border p-3">
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.cjk_spacing != null || tone.drop_trailing_period != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
+                <Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field>
+                <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm">
+                  <Checkbox checked={tone.skip_cleanup === true} onCheckedChange={(checked) => updateTone(index, { skip_cleanup: checked === true })} aria-label={t("settings.appToneSkipCleanup")} />
+                  {t("settings.appToneSkipCleanup")}
+                </label>
+                <Button type="button" variant="ghost" size="icon" aria-label={t("common.delete")} onClick={() => setDictation({ ...dictation, app_tones: dictation.app_tones.filter((_, i) => i !== index) })}><X className="size-4" /></Button>
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label={t("settings.appToneSpacing")}>
+                  <Select value={triState(tone.cjk_spacing)} onValueChange={(value) => updateTone(index, { cjk_spacing: value === "follow" ? null : value === "on" })}>
+                    <SelectTrigger className="w-44" aria-label={t("settings.appToneSpacing")}><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="follow">{t("settings.appToneFollowGlobal")}</SelectItem><SelectItem value="on">{t("settings.appToneSpacing.on")}</SelectItem><SelectItem value="off">{t("settings.appToneSpacing.off")}</SelectItem></SelectContent>
+                  </Select>
+                </Field>
+                <Field label={t("settings.appTonePeriod")}>
+                  <Select value={triState(tone.drop_trailing_period)} onValueChange={(value) => updateTone(index, { drop_trailing_period: value === "follow" ? null : value === "on" })}>
+                    <SelectTrigger className="w-44" aria-label={t("settings.appTonePeriod")}><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="follow">{t("settings.appToneFollowGlobal")}</SelectItem><SelectItem value="on">{t("settings.appTonePeriod.drop")}</SelectItem><SelectItem value="off">{t("settings.appTonePeriod.keep")}</SelectItem></SelectContent>
+                  </Select>
+                </Field>
+              </div>
             </div>
           ))}
         </div>
@@ -415,6 +431,11 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 /** Whether a section's local draft differs from the saved settings. */
 function changed(draft: unknown, saved: unknown) {
   return JSON.stringify(draft) !== JSON.stringify(saved);
+}
+
+/** A nullable per-app override as a three-state select value. */
+function triState(value: boolean | null | undefined) {
+  return value == null ? "follow" : value ? "on" : "off";
 }
 
 function clampNumber(value: number, min: number, max: number) { return Math.min(max, Math.max(min, Number.isFinite(value) ? value : min)); }
