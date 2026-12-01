@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Translate a selection without recording**: select text in any app and use *Translate selection* from the tray or the button on Home (Translate mode). The translation replaces the selection in place and is saved to history; if the selection moved meanwhile, it is copied to the clipboard instead.
 - **Tone presets** (Settings → Personalization): Professional, Friendly, Direct and Detailed fill the default tone with one click, alongside the free-form instruction.
 - **More translation languages**: 33 additional targets, from Afrikaans to Urdu.
+- **Per-app cleanup bypass** (Settings → Personalization → Tone by app): tick *Skip AI cleanup* for an app such as an IDE or terminal to insert the raw transcript there while cleanup stays on everywhere else.
+- **Translate-selection hotkey**: bind a global key in Settings → Modes and hotkeys. Releasing the key translates the selected text in place, without recording; chords such as the key plus Tab never trigger it.
 
 ## [0.1.4] - 2026-12-01
 

@@ -59,6 +59,8 @@ pub struct HotkeySettings {
     pub edit_selection: String,
     /// Ask (spoken question answered by the LLM); empty means unbound.
     pub ask: String,
+    /// Translate the current selection without recording; empty means unbound.
+    pub translate_selection: String,
 }
 
 impl Default for HotkeySettings {
@@ -70,6 +72,7 @@ impl Default for HotkeySettings {
             translate: String::new(),
             edit_selection: String::new(),
             ask: String::new(),
+            translate_selection: String::new(),
         }
     }
 }
@@ -218,26 +221,37 @@ pub struct AppTone {
     pub app: String,
     /// Free-form style instruction injected into the cleanup prompt.
     pub style: String,
+    /// `Some(true)` inserts the raw transcript for this app, e.g. in an IDE or
+    /// terminal where rewriting is unwanted. `None` follows the global setting.
+    #[serde(default)]
+    pub skip_cleanup: Option<bool>,
 }
 
 impl DictationSettings {
-    pub fn tone_for_app(&self, app_name: Option<&str>) -> Option<String> {
+    /// The first app rule whose `app` occurs in the foreground app name.
+    pub fn rule_for_app(&self, app_name: Option<&str>) -> Option<&AppTone> {
         let app_lc = app_name.unwrap_or("").to_lowercase();
-        // Trim the rule's app name (" Slack" never matched) and skip rules
-        // without a style so they fall through to the default tone.
-        self.app_tones
-            .iter()
-            .find(|tone| {
-                let app = tone.app.trim().to_lowercase();
-                !app.is_empty() && !tone.style.trim().is_empty() && app_lc.contains(&app)
-            })
-            .map(|tone| tone.style.as_str())
-            .or_else(|| {
-                (!self.default_tone.trim().is_empty()).then_some(self.default_tone.as_str())
-            })
-            .map(str::trim)
-            .filter(|style| !style.is_empty())
-            .map(str::to_string)
+        self.app_tones.iter().find(|tone| {
+            let app = tone.app.trim().to_lowercase();
+            !app.is_empty() && app_lc.contains(&app)
+        })
+    }
+
+    pub fn tone_for_app(&self, app_name: Option<&str>) -> Option<String> {
+        if let Some(tone) = self.rule_for_app(app_name) {
+            let style = tone.style.trim();
+            if !style.is_empty() {
+                return Some(style.to_string());
+            }
+        }
+        let default = self.default_tone.trim();
+        (!default.is_empty()).then(|| default.to_string())
+    }
+
+    /// Whether AI cleanup must be skipped for this app.
+    pub fn skips_cleanup_for_app(&self, app_name: Option<&str>) -> bool {
+        self.rule_for_app(app_name)
+            .is_some_and(|tone| tone.skip_cleanup == Some(true))
     }
 }
 
@@ -1225,10 +1239,12 @@ mod tests {
         settings.dictation.app_tones.push(AppTone {
             app: "Slack".into(),
             style: "brief".into(),
+            skip_cleanup: None,
         });
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
             style: "other".into(),
+            skip_cleanup: None,
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
@@ -1246,6 +1262,7 @@ mod tests {
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
             style: "friendly".into(),
+            skip_cleanup: None,
         });
         assert_eq!(
             settings.dictation.tone_for_app(Some("Slack")),
@@ -1256,10 +1273,12 @@ mod tests {
             AppTone {
                 app: " Code ".into(),
                 style: "technical".into(),
+                skip_cleanup: None,
             },
             AppTone {
                 app: "notepad".into(),
                 style: "  ".into(),
+                skip_cleanup: Some(true),
             },
         ];
         assert_eq!(
@@ -1270,6 +1289,9 @@ mod tests {
             settings.dictation.tone_for_app(Some("Notepad")),
             Some("concise".into())
         );
+        assert!(settings.dictation.skips_cleanup_for_app(Some("Notepad")));
+        assert!(!settings.dictation.skips_cleanup_for_app(Some("Code")));
+        assert!(!settings.dictation.skips_cleanup_for_app(None));
     }
 
     #[test]
@@ -1318,6 +1340,7 @@ mod tests {
         legacy.dictation.app_tones.push(AppTone {
             app: "slack".into(),
             style: "concise".into(),
+            skip_cleanup: None,
         });
         legacy.dictation.translate_target = "Chinese".into();
         legacy.asr = LegacyAsrSettings {

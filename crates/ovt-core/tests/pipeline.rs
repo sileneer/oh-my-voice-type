@@ -3,7 +3,7 @@
 //! cleanup, insertion and history — including fallbacks.
 
 use async_trait::async_trait;
-use ovt_core::config::Settings;
+use ovt_core::config::{AppTone, Settings};
 use ovt_core::dictation::{prepare_audio, DictationEngine, DictationInput};
 use ovt_core::dictionary::Dictionary;
 use ovt_core::history::HistoryRepo;
@@ -201,6 +201,37 @@ async fn ask_mode_answers_and_leaves_the_answer_unformatted() {
         .contains("reply is typed into the application"));
     assert!(request.user.contains("Spoken request:"));
     assert!(request.user.contains("App: Slack"));
+}
+
+#[tokio::test]
+async fn app_rule_can_skip_cleanup_entirely() {
+    let asr = mock_asr("um keep this raw");
+    let llm = Arc::new(MockLlm {
+        reply: Ok("Cleaned text.".into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    });
+    let mut settings = Settings::default();
+    settings.dictation.app_tones.push(AppTone {
+        app: "code".into(),
+        style: String::new(),
+        skip_cleanup: Some(true),
+    });
+    let engine = engine_with_dict(asr, llm.clone(), settings, Dictionary::default());
+    let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
+    input.app_name = Some("Visual Studio Code".into());
+    let mut inserted = String::new();
+    let outcome = engine
+        .process(input, |text| {
+            inserted = text.to_string();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(outcome.final_text, "um keep this raw");
+    assert_eq!(inserted, "um keep this raw");
+    assert_eq!(llm.calls.load(Ordering::SeqCst), 0);
+    assert!(outcome.warnings.is_empty());
 }
 
 #[tokio::test]

@@ -18,10 +18,10 @@ export const mockSettings: Settings = {
   active_asr_profile_id: "asr-demo",
   active_llm_profile_id: "llm-demo",
   cleanup: { max_tokens: 1024, temperature: 0 },
-  hotkey: { dictate: "right-alt", smart_gestures: true, dictate_alt: "right-opt", translate: "f8", edit_selection: "f9", ask: "f10" },
+  hotkey: { dictate: "right-alt", smart_gestures: true, dictate_alt: "right-opt", translate: "f8", edit_selection: "f9", ask: "f10", translate_selection: "f6" },
   dictation: {
     language: null, cleanup_enabled: true, preserve_wording: true, no_list_formatting: false,
-    app_tones: [{ app: "Slack", style: " concise and friendly" }], translate_target: "English",
+    app_tones: [{ app: "Slack", style: " concise and friendly" }, { app: "Visual Studio Code", style: "", skip_cleanup: true }], translate_target: "English",
     default_mode: "dictate", default_tone: "Clear and natural",
     snippets: [{ trigger: "my email", text: "me@example.com" }], cjk_spacing: true, drop_trailing_period: false, voice_commands: true, punctuation_style: "cjk_full_width",
   },

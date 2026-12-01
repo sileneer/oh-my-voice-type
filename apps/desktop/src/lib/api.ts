@@ -7,6 +7,8 @@ export type SessionState = "idle" | "starting" | "recording" | "processing" | "c
 export interface AppTone {
   app: string;
   style: string;
+  /** Insert the raw transcript for this app instead of running AI cleanup. */
+  skip_cleanup?: boolean | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */
@@ -114,6 +116,7 @@ export interface Settings {
     translate?: string | null;
     edit_selection?: string | null;
     ask?: string | null;
+    translate_selection?: string | null;
   };
   dictation: {
     language: string | null;

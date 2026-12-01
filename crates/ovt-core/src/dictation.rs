@@ -28,6 +28,9 @@ pub struct DictationInput {
     /// Relative path in the app audio directory, when retention is enabled.
     pub audio_path: Option<String>,
     pub source_pending_id: Option<String>,
+    /// Whether per-app rules (cleanup bypass) apply. History reprocessing is an
+    /// explicit request and ignores them.
+    pub apply_app_rules: bool,
 }
 
 impl DictationInput {
@@ -43,6 +46,7 @@ impl DictationInput {
             target_language: None,
             audio_path: None,
             source_pending_id: None,
+            apply_app_rules: true,
         }
     }
 }
@@ -294,6 +298,14 @@ impl DictationEngine {
         let mut user = user_prefix;
         user.push_str(&raw_text);
 
+        // An app rule can opt out of rewriting (IDE, terminal) even when
+        // cleanup is enabled globally.
+        let skips_cleanup = input.apply_app_rules
+            && input.mode == Mode::Dictate
+            && self
+                .settings
+                .dictation
+                .skips_cleanup_for_app(input.app_name.as_deref());
         let requires_llm = input.mode != Mode::Dictate;
         let llm = if requires_llm {
             Some(self.llm.as_ref().ok_or_else(|| {
@@ -302,7 +314,7 @@ impl DictationEngine {
                     mode_label
                 ))
             })?)
-        } else if self.settings.dictation.cleanup_enabled {
+        } else if self.settings.dictation.cleanup_enabled && !skips_cleanup {
             self.llm.as_ref()
         } else {
             None
@@ -345,7 +357,10 @@ impl DictationEngine {
                     }
                 }
             }
-            None if input.mode == Mode::Dictate && self.settings.dictation.cleanup_enabled => {
+            None if input.mode == Mode::Dictate
+                && self.settings.dictation.cleanup_enabled
+                && !skips_cleanup =>
+            {
                 warnings.push(
                     "AI cleanup is off (no cleanup provider available) — used the raw transcript."
                         .into(),

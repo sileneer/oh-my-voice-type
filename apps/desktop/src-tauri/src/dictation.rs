@@ -234,29 +234,37 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
     } else {
         None
     };
-    let providers =
-        build_session_providers(&settings, request.mode).map_err(ovt_core::Error::Config)?;
-    let mut target = if request.mode == SessionMode::EditSelection {
-        state.inserters.context.capture_selection()?
-    } else {
-        state.inserters.context.capture()?
+    // Capture the target first: an app rule may skip cleanup, in which case
+    // the LLM (and its keychain lookup) is not needed at all.
+    let (target, skip_cleanup) = {
+        let mut target = if request.mode == SessionMode::EditSelection {
+            state.inserters.context.capture_selection()?
+        } else {
+            state.inserters.context.capture()?
+        };
+        // The "text near the caret" setting was a no-op: nothing ever read it.
+        if request.mode != SessionMode::EditSelection && settings.context.include_caret_context {
+            target.caret_text = state
+                .inserters
+                .context
+                .text_before_caret(settings.context.max_caret_chars);
+        }
+        if platform::is_own_target(&target) {
+            return Err(ovt_core::Error::Insert(
+                "focus the destination app before starting a session; text is never inserted into oh-my-voice-type itself"
+                    .into(),
+            ));
+        }
+        if request.mode == SessionMode::EditSelection {
+            validate_edit_target(&target)?;
+        }
+        let skip_cleanup = settings
+            .dictation
+            .skips_cleanup_for_app(target.app_name.as_deref());
+        (target, skip_cleanup)
     };
-    // The "text near the caret" setting was a no-op: nothing ever read it.
-    if request.mode != SessionMode::EditSelection && settings.context.include_caret_context {
-        target.caret_text = state
-            .inserters
-            .context
-            .text_before_caret(settings.context.max_caret_chars);
-    }
-    if platform::is_own_target(&target) {
-        return Err(ovt_core::Error::Insert(
-            "focus the destination app before starting a session; text is never inserted into oh-my-voice-type itself"
-                .into(),
-        ));
-    }
-    if request.mode == SessionMode::EditSelection {
-        validate_edit_target(&target)?;
-    }
+    let providers = build_session_providers(&settings, request.mode, skip_cleanup)
+        .map_err(ovt_core::Error::Config)?;
     let pending = state
         .pending
         .clone()
@@ -591,6 +599,7 @@ async fn run_session_inner(
         target_language: target_language.clone(),
         audio_path,
         source_pending_id: Some(meta.pending_id.clone()),
+        apply_app_rules: true,
     };
     let app_for_insert = app.clone();
     let pending_for_insert = pending.clone();
@@ -1098,7 +1107,49 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         )?;
         slot.push(handle);
     }
+    // One-shot action key: no session, no latch. Its listener always uses
+    // hold semantics so a tap produces Start then Stop on release, while a
+    // chord produces PassThrough and never fires the action.
+    let action_key = settings.hotkey.translate_selection.trim();
+    if !action_key.is_empty() {
+        let events = spawn_action_worker(app.clone())?;
+        let handle = listener.start(
+            action_key,
+            false,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        )?;
+        slot.push(handle);
+    }
     Ok(())
+}
+
+/// Fires the translate-selection action when the key gesture completes.
+fn spawn_action_worker(
+    app: AppHandle,
+) -> ovt_core::Result<std::sync::mpsc::Sender<ovt_core::hotkey::HotkeyEvent>> {
+    use ovt_core::hotkey::HotkeyEvent;
+    let (tx, rx) = std::sync::mpsc::channel::<HotkeyEvent>();
+    std::thread::Builder::new()
+        .name("ovt-hotkey-action".into())
+        .spawn(move || {
+            for event in rx {
+                if event != HotkeyEvent::Stop {
+                    continue;
+                }
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = translate_selection(&app).await {
+                        report_start_error(&app, &error.to_string());
+                    }
+                });
+            }
+        })
+        .map_err(|error| {
+            ovt_core::Error::Unsupported(format!("cannot start hotkey action worker: {error}"))
+        })?;
+    Ok(tx)
 }
 
 /// One ordered worker per activation key. The OS hook callback only enqueues
@@ -1236,6 +1287,7 @@ pub fn reload_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
 fn build_session_providers(
     settings: &Settings,
     mode: SessionMode,
+    skip_cleanup: bool,
 ) -> Result<SessionProviders, String> {
     let asr = settings
         .asr_profiles
@@ -1250,7 +1302,7 @@ fn build_session_providers(
         .ok_or("ASR API key missing — open Settings and add it")?;
     let asr_provider = build_asr(asr, &asr_key).ok_or("ASR profile is not configured")?;
     let strictly_requires_llm = mode != SessionMode::Dictate;
-    if !strictly_requires_llm && !settings.dictation.cleanup_enabled {
+    if !strictly_requires_llm && (!settings.dictation.cleanup_enabled || skip_cleanup) {
         return Ok((asr_provider, None));
     }
     let Some(llm) = settings
@@ -1353,8 +1405,11 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
         ));
     }
     let settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
-    let providers =
-        build_session_providers(&settings, task.mode).map_err(ovt_core::Error::Config)?;
+    let skip_cleanup = settings
+        .dictation
+        .skips_cleanup_for_app(task.app_name.as_deref());
+    let providers = build_session_providers(&settings, task.mode, skip_cleanup)
+        .map_err(ovt_core::Error::Config)?;
     let audio_path =
         crate::pending::resolve_audio_path(&commands::app_data_dir(), &task.audio_path)?;
     // A transcript that was already produced only needs the rewrite step.
@@ -1412,6 +1467,7 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
             .keep_audio
             .then(|| format!("audio/{}.wav", task.id)),
         source_pending_id: Some(task.id.clone()),
+        apply_app_rules: true,
     };
     let result = if task.raw_text.is_empty() {
         engine
@@ -1496,7 +1552,10 @@ pub async fn reprocess_history(
         ));
     }
     let settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
-    let providers = build_session_providers(&settings, mode).map_err(ovt_core::Error::Config)?;
+    // Reprocessing is an explicit request to run cleanup again, so per-app
+    // cleanup bypasses do not apply here.
+    let providers =
+        build_session_providers(&settings, mode, false).map_err(ovt_core::Error::Config)?;
     let engine = DictationEngine::new(
         providers.0,
         providers.1,
@@ -1516,6 +1575,7 @@ pub async fn reprocess_history(
         target_language: requested_target.or(entry.target_language.clone()),
         audio_path: entry.audio_path.clone(),
         source_pending_id: None,
+        apply_app_rules: false,
     };
     let outcome = engine
         .rewrite_raw(new_id, entry.raw_text.clone(), input, |_| {

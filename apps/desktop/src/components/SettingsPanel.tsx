@@ -15,6 +15,7 @@ import { hotkeyOptions } from "../lib/hotkeys";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Switch } from "./ui/switch";
+import { Checkbox } from "./ui/checkbox";
 import { Badge } from "./ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
@@ -192,6 +193,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
         <HotkeyField label={t("settings.translateHotkey")} value={hotkey.translate || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.translate ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, translate: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.editHotkey")} value={hotkey.edit_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.edit_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, edit_selection: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.askHotkey")} value={hotkey.ask || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.ask ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, ask: value === NONE ? "" : value })} optional />
+        <HotkeyField label={t("settings.translateSelectionHotkey")} value={hotkey.translate_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.translate_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, translate_selection: value === NONE ? "" : value })} optional />
       </div>
       <ToggleRow label={t("hotkey.smart")} description={t("hotkey.hint.smart")} checked={hotkey.smart_gestures} onChange={(checked) => setHotkey({ ...hotkey, smart_gestures: checked })} />
       <Field label={t("settings.maxRecording")} hint={t("settings.maxRecordingHint")}>
@@ -231,7 +233,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
   // "Add" inserts an empty rule, and the backend rejects a rule without an app,
   // so a blank row made every save of this page fail. Drop fully blank rows;
   // a style without an app is flagged instead of silently discarded.
-  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && tone.style.trim() !== "");
+  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true));
   const save = async () => {
     if (toneMissingApp) return;
     setSaving(true);
@@ -257,7 +259,17 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-medium">{t("settings.appTone")}</h3><Button type="button" variant="outline" size="sm" onClick={addTone}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></div>
           {toneMissingApp && <p className="text-xs text-destructive" role="alert">{t("settings.appToneMissingApp")}</p>}
-          {dictation.app_tones.map((tone, index) => <div key={index} className="flex flex-wrap items-end gap-2"><Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && tone.style.trim() !== "" ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field><Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field><Button type="button" variant="ghost" size="icon" aria-label={t("common.delete")} onClick={() => setDictation({ ...dictation, app_tones: dictation.app_tones.filter((_, i) => i !== index) })}><X className="size-4" /></Button></div>)}
+          {dictation.app_tones.map((tone, index) => (
+            <div key={index} className="flex flex-wrap items-end gap-2">
+              <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
+              <Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field>
+              <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm">
+                <Checkbox checked={tone.skip_cleanup === true} onCheckedChange={(checked) => updateTone(index, { skip_cleanup: checked === true })} aria-label={t("settings.appToneSkipCleanup")} />
+                {t("settings.appToneSkipCleanup")}
+              </label>
+              <Button type="button" variant="ghost" size="icon" aria-label={t("common.delete")} onClick={() => setDictation({ ...dictation, app_tones: dictation.app_tones.filter((_, i) => i !== index) })}><X className="size-4" /></Button>
+            </div>
+          ))}
         </div>
       </Section>
       <SnippetSettings settings={settings} t={t} onSave={onSave} onError={onError} />
@@ -356,7 +368,7 @@ function HotkeyField({ label, value, locale, t, onChange, optional = false, erro
 
 /** The same key bound to two modes makes both hooks fire, so one start always fails. */
 function duplicateHotkey(hotkey: Settings["hotkey"]): string | null {
-  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection, hotkey.ask]
+  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection, hotkey.ask, hotkey.translate_selection]
     .filter((key): key is string => typeof key === "string" && key.trim() !== "");
   return bound.find((key, index) => bound.indexOf(key) !== index) ?? null;
 }
