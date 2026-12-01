@@ -21,6 +21,13 @@ describe("backend message localization", () => {
       .toBe("插入前焦点应用已改变，文字已复制到剪贴板。");
   });
 
+  it("localizes undo, selection and login-item failures", () => {
+    expect(localizeMessage("there is no recent insertion to undo", "zh-CN", zh)).toBe("没有可撤销的最近插入。");
+    expect(localizeMessage("the focused app changed, so the last insertion was left alone", "zh-CN", zh)).toBe("当前应用已切换，未撤销上次插入。");
+    expect(localizeMessage("select some text first", "zh-CN", zh)).toBe("请先选中文字。");
+    expect(localizeMessage("launch at login could not be changed: permission denied", "zh-CN", zh)).toBe("无法修改开机自动启动：permission denied");
+  });
+
   it("leaves English and unknown messages unchanged", () => {
     const en = makeT("en");
     expect(localizeMessage("Nothing heard — try again.", "en", en)).toBe("Nothing heard — try again.");

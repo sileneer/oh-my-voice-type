@@ -5,7 +5,7 @@
 - **`crates/ovt-core`**: everything that isn't OS-specific.
   - `config`: settings model (serde, backward-compatible defaults), validation.
   - `dictation`: the session engine — ASR → prompt → LLM → insertion callback → history; timing instrumentation; warnings that never lose a transcript.
-  - `prompt`: golden-tested prompt builders for `dictate` / `translate` / `edit_selection` / `ask`. The full prompt templates live here.
+  - `prompt`: golden-tested prompt builders for `dictate` / `translate` / `edit_selection` / `ask` / `notes`. The full prompt templates live here.
   - `dictionary`: ranked hotwords with a character budget for ASR priming.
   - `providers`: `AsrProvider`/`LlmProvider` traits + OpenAI-compatible adapters (`providers/openai.rs`). Add a new dialect as one adapter module.
   - `history`: SQLite repo (mutex-guarded so it's `Send + Sync`), retention pruning, pin/delete/search.

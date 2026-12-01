@@ -135,7 +135,7 @@ Signing: the updater public key is in `tauri.conf.json` and the private key live
 
 ## Status / known limits (v1)
 
-- Dictate, Translate, Edit Selection, and Ask (spoken question answered by the LLM) modes are wired end-to-end, backed by a crash-safe SQLite pending recovery queue (`pending_*`).
+- Dictate, Translate, Edit Selection, Ask (spoken question answered by the LLM), and Notes (structured notes) modes are wired end-to-end, backed by a crash-safe SQLite pending recovery queue (`pending_*`).
 - Insertion: direct AX (macOS `AXSelectedText`, verified) / Win32 `EM_REPLACESEL` or UIA value pattern (Windows) writes at the caret when the target supports them, falling back to clipboard + synthetic paste with clipboard restore and per-app terminal routing; the transcript is never lost.
 - Wayland/Linux and mobile hosts are phase 2/3 (the core crate is already host-agnostic).
 - The global hotkey is observed, not swallowed: it still reaches the focused app, so function-key bindings can collide with app shortcuts (F8 is "Go to Next Problem" in VS Code). Prefer a modifier key or one your apps don't use.

@@ -7,6 +7,17 @@ import type { Locale, MessageKey, TFunc } from "../i18n";
  * most specific first; anything unknown (provider details) passes through.
  */
 const rules: Array<{ match: RegExp; key: MessageKey; detail?: number }> = [
+  { match: /target or selection changed/i, key: "msg.selectionChanged" },
+  { match: /select some text first/i, key: "msg.selectText" },
+  { match: /translation came back empty/i, key: "msg.translationEmpty" },
+  { match: /no recent insertion to undo/i, key: "msg.undoEmpty" },
+  { match: /last insertion is too old/i, key: "msg.undoTooOld" },
+  { match: /focused app changed, so the last insertion/i, key: "msg.undoAppChanged" },
+  { match: /text around the cursor changed/i, key: "msg.undoTextChanged" },
+  { match: /focused field is secure; nothing was removed/i, key: "msg.undoSecure" },
+  { match: /launch at login could not be changed: (.*)/i, key: "msg.launchAtLogin", detail: 1 },
+  { match: /write history export: (.*)/i, key: "msg.exportFailed", detail: 1 },
+  { match: /blocks simulated input/i, key: "msg.elevatedInput" },
   { match: /focused target changed before delivery/i, key: "msg.targetChanged" },
   { match: /runs as administrator/i, key: "msg.elevated" },
   { match: /focus the destination app/i, key: "msg.focusTarget" },
