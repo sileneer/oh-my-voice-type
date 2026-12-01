@@ -10,7 +10,7 @@ use crate::prompt::{self, Mode, PromptContext, EMPTY_SENTINEL};
 use crate::providers::{AsrProvider, CleanupRequest, LlmProvider, TranscribeRequest};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tracing::{debug, warn};
 use uuid::Uuid;
 
@@ -559,4 +559,87 @@ pub fn ensure_has_audio(peak_dbfs: f32) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Microphone level at or below which a tick counts as silence (the capture
+/// backend's noise floor).
+pub const SILENCE_LEVEL: f32 = 0.003;
+
+/// Hands-free auto-stop: once speech has been heard, a long enough quiet
+/// stretch ends the take, so the user does not have to press the hotkey a
+/// second time.
+#[derive(Debug, Clone)]
+pub struct SilenceAutoStop {
+    limit: Duration,
+    speech: Duration,
+    silence: Duration,
+}
+
+impl SilenceAutoStop {
+    /// This much speech must be heard before the timer arms, so a click or a
+    /// cough does not end the take immediately.
+    const MIN_SPEECH: Duration = Duration::from_millis(400);
+
+    pub fn new(limit: Duration) -> Self {
+        Self {
+            limit,
+            speech: Duration::ZERO,
+            silence: Duration::ZERO,
+        }
+    }
+
+    /// Feed one microphone tick; returns true when the take should stop.
+    pub fn tick(&mut self, level: f32, tick: Duration) -> bool {
+        if level <= SILENCE_LEVEL {
+            self.silence += tick;
+        } else {
+            self.speech += tick;
+            self.silence = Duration::ZERO;
+        }
+        self.speech >= Self::MIN_SPEECH && self.silence >= self.limit
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SilenceAutoStop;
+    use std::time::Duration;
+
+    const TICK: Duration = Duration::from_millis(50);
+
+    fn ticks(auto: &mut SilenceAutoStop, level: f32, count: usize) -> bool {
+        let mut stop = false;
+        for _ in 0..count {
+            stop = auto.tick(level, TICK) || stop;
+        }
+        stop
+    }
+
+    #[test]
+    fn auto_stop_waits_for_speech_then_a_full_pause() {
+        let mut auto = SilenceAutoStop::new(Duration::from_secs(3));
+        // Quiet from the start: no speech, so the take keeps running.
+        assert!(!ticks(&mut auto, 0.0, 200));
+        // Half a second of speech arms the timer…
+        assert!(!ticks(&mut auto, 0.2, 10));
+        // …and a pause shorter than the limit does not stop the take.
+        assert!(!ticks(&mut auto, 0.0, 59));
+        // Three seconds of silence does.
+        assert!(ticks(&mut auto, 0.0, 1));
+    }
+
+    #[test]
+    fn auto_stop_ignores_a_blip_and_restarts_the_pause_on_speech() {
+        let mut auto = SilenceAutoStop::new(Duration::from_secs(2));
+        // A single 50ms blip is not speech.
+        assert!(!ticks(&mut auto, 0.4, 1));
+        assert!(!ticks(&mut auto, 0.0, 100));
+        // Real speech, then a pause long enough to stop.
+        assert!(!ticks(&mut auto, 0.2, 20));
+        assert!(!ticks(&mut auto, 0.0, 38));
+        // Anything said during the pause restarts it.
+        assert!(!ticks(&mut auto, 0.2, 1));
+        assert!(!ticks(&mut auto, 0.0, 38));
+        assert!(ticks(&mut auto, 0.0, 2));
+    }
 }

@@ -148,6 +148,7 @@ export interface Settings {
     mute_output_while_dictating: boolean;
     prewarm?: boolean;
     max_recording_seconds?: number;
+    auto_stop_silence_seconds?: number | null;
   };
   ui: { locale: string; theme: string; onboarding_completed?: boolean | null; close_to_tray?: boolean; check_for_updates?: boolean; launch_at_login?: boolean };
 }

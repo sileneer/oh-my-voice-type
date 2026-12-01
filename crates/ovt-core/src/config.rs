@@ -539,6 +539,9 @@ pub struct AudioSettings {
     pub prewarm: bool,
     /// Hard recording limit in seconds (60–900).
     pub max_recording_seconds: u32,
+    /// Stop a take automatically once the microphone has been quiet for this
+    /// many seconds after speech; `None` needs an explicit stop.
+    pub auto_stop_silence_seconds: Option<u32>,
 }
 
 impl Default for AudioSettings {
@@ -548,6 +551,7 @@ impl Default for AudioSettings {
             mute_output_while_dictating: false,
             prewarm: false,
             max_recording_seconds: 540,
+            auto_stop_silence_seconds: None,
         }
     }
 }
@@ -749,6 +753,13 @@ impl Settings {
             return Err(config_error(
                 "audio.max_recording_seconds must be between 60 and 900",
             ));
+        }
+        if let Some(seconds) = self.audio.auto_stop_silence_seconds {
+            if !(2..=10).contains(&seconds) {
+                return Err(config_error(
+                    "audio.auto_stop_silence_seconds must be off or between 2 and 10",
+                ));
+            }
         }
         if !(1..=30).contains(&self.history.pending_retention_days) {
             return Err(config_error(
@@ -1261,6 +1272,14 @@ mod tests {
         settings.audio.max_recording_seconds = 59;
         assert!(settings.validate().is_err());
         settings.audio.max_recording_seconds = 900;
+        settings.audio.auto_stop_silence_seconds = Some(1);
+        assert!(settings.validate().is_err());
+        settings.audio.auto_stop_silence_seconds = Some(11);
+        assert!(settings.validate().is_err());
+        settings.audio.auto_stop_silence_seconds = Some(3);
+        settings.validate().unwrap();
+        settings.audio.auto_stop_silence_seconds = None;
+        settings.validate().unwrap();
         settings.history.pending_retention_days = 0;
         assert!(settings.validate().is_err());
         settings.history.pending_retention_days = 31;

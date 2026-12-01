@@ -198,12 +198,23 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
         <HotkeyField label={t("settings.translateSelectionHotkey")} value={hotkey.translate_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.translate_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, translate_selection: value === NONE ? "" : value })} optional />
       </div>
       <ToggleRow label={t("hotkey.smart")} description={t("hotkey.hint.smart")} checked={hotkey.smart_gestures} onChange={(checked) => setHotkey({ ...hotkey, smart_gestures: checked })} />
-      <Field label={t("settings.maxRecording")} hint={t("settings.maxRecordingHint")}>
-        <div className="relative max-w-48">
-          <Input type="number" min={60} max={900} step={30} className="pr-12" value={audio.max_recording_seconds ?? 540} onChange={(event) => setAudio({ ...audio, max_recording_seconds: Number(event.target.value) })} />
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{t("settings.secondsSuffix")}</span>
-        </div>
-      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t("settings.maxRecording")} hint={t("settings.maxRecordingHint")}>
+          <div className="relative max-w-48">
+            <Input type="number" min={60} max={900} step={30} className="pr-12" value={audio.max_recording_seconds ?? 540} onChange={(event) => setAudio({ ...audio, max_recording_seconds: Number(event.target.value) })} />
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{t("settings.secondsSuffix")}</span>
+          </div>
+        </Field>
+        <Field label={t("settings.autoStop")} hint={t("settings.autoStopHint")}>
+          <Select value={String(audio.auto_stop_silence_seconds ?? "off")} onValueChange={(value) => setAudio({ ...audio, auto_stop_silence_seconds: value === "off" ? null : Number(value) })}>
+            <SelectTrigger className="max-w-48"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="off">{t("settings.autoStopOff")}</SelectItem>
+              {[2, 3, 5, 8].map((seconds) => <SelectItem key={seconds} value={String(seconds)}>{t("settings.autoStopSeconds", { seconds })}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
       <ToggleRow label={t("settings.behavior.cleanup")} description={t("settings.behavior.cleanupOn")} checked={dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, cleanup_enabled: checked })} />
       <ToggleRow label={t("settings.behavior.preserve")} checked={dictation.preserve_wording} disabled={!dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, preserve_wording: checked })} />
       <ToggleRow label={t("settings.behavior.noLists")} checked={dictation.no_list_formatting} disabled={!dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, no_list_formatting: checked })} />

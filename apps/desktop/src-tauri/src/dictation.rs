@@ -6,7 +6,7 @@ use crate::keys::CredentialStore;
 use crate::platform::{self, TargetInfo};
 use crate::{audio, commands, keys};
 use ovt_core::config::{AsrProfile, LlmProfile, SessionMode, Settings};
-use ovt_core::dictation::{DictationEngine, DictationInput};
+use ovt_core::dictation::{DictationEngine, DictationInput, SilenceAutoStop, SILENCE_LEVEL};
 use ovt_core::history::HistoryEntry;
 use ovt_core::pending::{PendingStatus, PendingTask};
 use ovt_core::prompt::Mode;
@@ -497,13 +497,19 @@ async fn run_session_inner(
     let mut silence_since = Instant::now();
     let mut silence_warned = false;
     let mut duration_warned = false;
+    // Hands-free mode: a long pause after speech ends the take without the
+    // user pressing the hotkey again.
+    let mut auto_stop = settings
+        .audio
+        .auto_stop_silence_seconds
+        .map(|seconds| SilenceAutoStop::new(Duration::from_secs(u64::from(seconds))));
     let mut stop = false;
     while !stop {
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_millis(50)) => {
                 let level = state.inserters.audio.level();
                 emit_level(app, meta, level);
-                if level <= 0.003 {
+                if level <= SILENCE_LEVEL {
                     if silence_since.elapsed() >= Duration::from_secs(3) && !silence_warned {
                         silence_warned = true;
                         emit_warning(app, meta, "No microphone activity for 3 seconds — check the input device.");
@@ -511,6 +517,12 @@ async fn run_session_inner(
                 } else {
                     silence_since = Instant::now();
                     silence_warned = false;
+                }
+                if auto_stop
+                    .as_mut()
+                    .is_some_and(|auto| auto.tick(level, Duration::from_millis(50)))
+                {
+                    stop = true;
                 }
                 let elapsed = recording_started.elapsed().as_secs();
                 if elapsed >= 480 && !duration_warned {
