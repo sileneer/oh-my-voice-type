@@ -31,6 +31,10 @@ pub struct DictationInput {
     /// Whether per-app rules (cleanup bypass) apply. History reprocessing is an
     /// explicit request and ignores them.
     pub apply_app_rules: bool,
+    /// Let a take that is only "scratch that" / "撤销" undo the previous
+    /// insertion instead of typing the words. The host only enables this when
+    /// there is a recent insertion it can still take back safely.
+    pub allow_scratch_command: bool,
 }
 
 impl DictationInput {
@@ -47,6 +51,7 @@ impl DictationInput {
             audio_path: None,
             source_pending_id: None,
             apply_app_rules: true,
+            allow_scratch_command: false,
         }
     }
 }
@@ -124,6 +129,10 @@ pub struct DictationOutcome {
     pub mode: String,
     pub timings: UiTimings,
     pub inserted: bool,
+    /// The take was a spoken "scratch that": nothing was typed, and the host
+    /// should remove the previous insertion.
+    #[serde(default)]
+    pub scratch: bool,
     pub warnings: Vec<String>,
 }
 
@@ -264,6 +273,7 @@ impl DictationEngine {
                     total_ms: started.elapsed().as_millis() as u64,
                 },
                 inserted: false,
+                scratch: false,
                 warnings: vec!["Nothing heard — try again.".into()],
             });
         }
@@ -451,39 +461,50 @@ impl DictationEngine {
     ) -> Result<DictationOutcome> {
         let mode_label = input.mode.as_str().to_string();
         on_stage("needs_delivery");
-        let inserted = match insert(&final_text) {
-            Ok(()) => true,
-            // Recovery/reprocessing: stored a "Could not insert text" warning
-            // on every recovered entry although nothing went wrong.
-            Err(Error::DeliverySkipped) => false,
-            Err(error) => {
-                warn!(error = %error, "insertion failed");
-                warnings.push(format!("Could not insert text: {error}"));
-                false
+        // A take that is only "scratch that" types nothing: the host takes back
+        // the previous insertion. It is never stored as a dictation either.
+        let scratch = input.allow_scratch_command
+            && matches!(input.mode, Mode::Dictate | Mode::Notes)
+            && crate::postprocess::is_scratch_command(&final_text);
+        let inserted = if scratch {
+            false
+        } else {
+            match insert(&final_text) {
+                Ok(()) => true,
+                // Recovery/reprocessing: stored a "Could not insert text" warning
+                // on every recovered entry although nothing went wrong.
+                Err(Error::DeliverySkipped) => false,
+                Err(error) => {
+                    warn!(error = %error, "insertion failed");
+                    warnings.push(format!("Could not insert text: {error}"));
+                    false
+                }
             }
         };
         let total_ms = started.elapsed().as_millis() as u64;
-        if let Some(history) = &self.history {
-            let entry = HistoryEntry {
-                id: id.clone(),
-                created_at_ms: unix_now_ms(),
-                mode: mode_label.clone(),
-                app_name: input.app_name.clone(),
-                raw_text: raw_text.clone(),
-                final_text: final_text.clone(),
-                asr_ms,
-                cleanup_ms,
-                insert_ok: inserted,
-                pinned: false,
-                target_language: input.target_language.clone(),
-                audio_path: input.audio_path.clone(),
-                delivery_status: if inserted { "inserted" } else { "failed" }.into(),
-                warnings_json: serde_json::to_string(&warnings).unwrap_or_else(|_| "[]".into()),
-                source_pending_id: input.source_pending_id.clone(),
-            };
-            if let Err(error) = history.insert(&entry) {
-                warn!(error = %error, "history save failed");
-                warnings.push("History could not save this dictation.".into());
+        if !scratch {
+            if let Some(history) = &self.history {
+                let entry = HistoryEntry {
+                    id: id.clone(),
+                    created_at_ms: unix_now_ms(),
+                    mode: mode_label.clone(),
+                    app_name: input.app_name.clone(),
+                    raw_text: raw_text.clone(),
+                    final_text: final_text.clone(),
+                    asr_ms,
+                    cleanup_ms,
+                    insert_ok: inserted,
+                    pinned: false,
+                    target_language: input.target_language.clone(),
+                    audio_path: input.audio_path.clone(),
+                    delivery_status: if inserted { "inserted" } else { "failed" }.into(),
+                    warnings_json: serde_json::to_string(&warnings).unwrap_or_else(|_| "[]".into()),
+                    source_pending_id: input.source_pending_id.clone(),
+                };
+                if let Err(error) = history.insert(&entry) {
+                    warn!(error = %error, "history save failed");
+                    warnings.push("History could not save this dictation.".into());
+                }
             }
         }
         Ok(DictationOutcome {
@@ -497,6 +518,7 @@ impl DictationEngine {
                 total_ms,
             },
             inserted,
+            scratch,
             warnings,
         })
     }

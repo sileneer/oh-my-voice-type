@@ -912,3 +912,55 @@ async fn output_formatting_applies_to_dictation_but_not_selection_edits() {
     let outcome = e.process(input, |_| Ok(())).await.unwrap();
     assert_eq!(outcome.final_text, "用Rust写的工具。");
 }
+
+#[tokio::test]
+async fn scratch_command_is_not_typed_nor_stored() {
+    let e = engine_with_dict(
+        mock_asr("scratch that"),
+        mock_llm("scratch that"),
+        Settings::default(),
+        Dictionary::default(),
+    );
+    let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
+    input.allow_scratch_command = true;
+    let typed = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = typed.clone();
+    let outcome = e
+        .process(input, move |text| {
+            sink.lock().unwrap().push(text.to_string());
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(outcome.scratch);
+    assert!(!outcome.inserted);
+    assert!(
+        typed.lock().unwrap().is_empty(),
+        "the command must not be typed"
+    );
+}
+
+#[tokio::test]
+async fn scratch_phrase_is_dictated_when_undo_is_not_allowed() {
+    let e = engine_with_dict(
+        mock_asr("scratch that"),
+        mock_llm("scratch that"),
+        Settings::default(),
+        Dictionary::default(),
+    );
+    let typed = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = typed.clone();
+    let outcome = e
+        .process(
+            DictationInput::new(speech_wav(), Mode::Dictate),
+            move |text| {
+                sink.lock().unwrap().push(text.to_string());
+                Ok(())
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!outcome.scratch);
+    assert!(outcome.inserted);
+    assert_eq!(typed.lock().unwrap().as_slice(), ["scratch that"]);
+}

@@ -193,6 +193,32 @@ const VOICE_COMMANDS: &[(&str, &str)] = &[
     ("换行", "\n"),
 ];
 
+/// Whole-utterance commands that take back the previous insertion instead of
+/// typing anything. Only the exact phrase counts ("scratch that sentence" is
+/// dictated as usual), and trailing punctuation is ignored because speech
+/// recognition usually adds it.
+pub fn is_scratch_command(text: &str) -> bool {
+    const COMMANDS: &[&str] = &[
+        "scratch that",
+        "undo that",
+        "delete that",
+        "撤销",
+        "撤回",
+        "撤销刚才的",
+        "撤回刚才的",
+        "删除刚才的",
+        "删掉刚才的",
+    ];
+    let trimmed = text
+        .trim()
+        .trim_end_matches(|c: char| {
+            c.is_whitespace() || matches!(c, '.' | ',' | '!' | '?' | '。' | '，' | '！' | '？')
+        })
+        .to_lowercase();
+    let collapsed = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
+    COMMANDS.contains(&collapsed.as_str())
+}
+
 /// Replace spoken "new line" / "new paragraph" / "换行" / "另起一段" with line
 /// breaks. A phrase only counts as a command when it stands on its own:
 /// at the start or end of the text, or set off by whitespace or punctuation
@@ -591,6 +617,20 @@ mod tests {
             "a new line of products"
         );
         assert_eq!(apply_voice_commands("renewline"), "renewline");
+    }
+
+    #[test]
+    fn scratch_commands_are_whole_utterances_only() {
+        assert!(is_scratch_command("scratch that"));
+        assert!(is_scratch_command("Scratch that."));
+        assert!(is_scratch_command(" undo   that! "));
+        assert!(is_scratch_command("撤销。"));
+        assert!(is_scratch_command("删除刚才的"));
+        // Extra words mean the user is dictating, not undoing.
+        assert!(!is_scratch_command("scratch that sentence"));
+        assert!(!is_scratch_command("please undo that"));
+        assert!(!is_scratch_command("撤销刚才的插入"));
+        assert!(!is_scratch_command(""));
     }
 
     #[test]

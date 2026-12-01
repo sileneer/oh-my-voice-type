@@ -650,6 +650,7 @@ async fn run_session_inner(
         audio_path,
         source_pending_id: Some(meta.pending_id.clone()),
         apply_app_rules: true,
+        allow_scratch_command: settings.dictation.voice_commands && has_undoable_insertion(),
     };
     let app_for_insert = app.clone();
     let pending_for_insert = pending.clone();
@@ -766,6 +767,19 @@ async fn run_session_inner(
         return Ok(());
     }
     let mut outcome = outcome;
+    if outcome.scratch {
+        // "scratch that": the engine typed nothing and stored nothing; take
+        // back the previous insertion, or say why it could not.
+        let undone = undo_last_insertion(app);
+        let _ = pending.delete(&meta.pending_id);
+        remove_pending_audio(app, &meta.pending_id);
+        notify_pending(app);
+        if let Err(error) = undone {
+            emit_warnings(app, meta, &[error.to_string()]);
+        }
+        finish_quietly(app, meta);
+        return Ok(());
+    }
     if outcome.final_text.trim().is_empty() {
         // ASR heard nothing. The engine stops before any delivery stage, so the
         // task is still `transcribing`: copying would wipe the user's clipboard
@@ -885,6 +899,22 @@ fn finish_with_message(app: &AppHandle, meta: &SessionMeta, message: &str) {
     let meta = meta.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(1500)).await;
+        if !is_active() {
+            pill_hide(&app);
+        }
+        emit_state(&app, "idle", &meta, None);
+    });
+}
+
+/// End a session that succeeded without inserting text (a spoken
+/// "scratch that"): no error toast, just back to idle.
+fn finish_quietly(app: &AppHandle, meta: &SessionMeta) {
+    finish_active(app, meta);
+    emit_state(app, "done", meta, None);
+    let app = app.clone();
+    let meta = meta.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(1200)).await;
         if !is_active() {
             pill_hide(&app);
         }
@@ -1519,6 +1549,7 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
             .then(|| format!("audio/{}.wav", task.id)),
         source_pending_id: Some(task.id.clone()),
         apply_app_rules: true,
+        allow_scratch_command: false,
     };
     let result = if task.raw_text.is_empty() {
         engine
@@ -1627,6 +1658,7 @@ pub async fn reprocess_history(
         audio_path: entry.audio_path.clone(),
         source_pending_id: None,
         apply_app_rules: false,
+        allow_scratch_command: false,
     };
     let outcome = engine
         .rewrite_raw(new_id, entry.raw_text.clone(), input, |_| {
