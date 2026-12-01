@@ -920,6 +920,28 @@ async fn run_session_inner(
     if let Some(history) = &history {
         history.set_delivery(&outcome.id, delivery_status)?;
     }
+    // Opt-in: learn the names the cleanup stage corrected, without asking.
+    // Answers and translations are model prose, so only dictated text counts.
+    if settings.dictation.auto_learn_terms
+        && matches!(mode, SessionMode::Dictate | SessionMode::Notes)
+    {
+        let existing: Vec<String> = state
+            .dictionary
+            .snapshot()
+            .entries
+            .into_iter()
+            .map(|entry| entry.term)
+            .collect();
+        let learned =
+            ovt_core::dictionary::suggest_terms(&outcome.raw_text, &outcome.final_text, &existing);
+        if !learned.is_empty() {
+            let entries: Vec<ovt_core::dictionary::DictEntry> = learned
+                .into_iter()
+                .map(|term| ovt_core::dictionary::DictEntry { term, hits: 1 })
+                .collect();
+            let _ = state.dictionary.merge(&entries);
+        }
+    }
     finalize_audio(app, &meta.pending_id, settings.history.keep_audio)?;
     pending.delete(&meta.pending_id)?;
     notify_pending(app);

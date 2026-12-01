@@ -163,6 +163,7 @@ export interface Settings {
     drop_trailing_period?: boolean;
     voice_commands?: boolean;
     copy_only?: boolean;
+    auto_learn_terms?: boolean;
     punctuation_style?: PunctuationStyle;
   };
   context: {

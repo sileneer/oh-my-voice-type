@@ -180,6 +180,9 @@ pub struct DictationSettings {
     /// Put the result on the clipboard instead of typing it, for apps that
     /// block synthetic keystrokes (remote desktops, some secure fields).
     pub copy_only: bool,
+    /// When AI cleanup fixes a name, add the corrected spelling to the
+    /// personal dictionary without asking.
+    pub auto_learn_terms: bool,
     /// Normalise punctuation width (see [`PunctuationStyle`]).
     pub punctuation_style: PunctuationStyle,
 }
@@ -241,6 +244,7 @@ impl Default for DictationSettings {
             drop_trailing_period: false,
             voice_commands: true,
             copy_only: false,
+            auto_learn_terms: false,
             punctuation_style: PunctuationStyle::Keep,
         }
     }

@@ -252,7 +252,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
     if (toneMissingApp) return;
     setSaving(true);
     try {
-      await onSave({ ...settings, dictation: { ...settings.dictation, default_tone: dictation.default_tone, app_tones: dictation.app_tones.filter((tone) => tone.app.trim() !== "") } });
+      await onSave({ ...settings, dictation: { ...settings.dictation, default_tone: dictation.default_tone, auto_learn_terms: dictation.auto_learn_terms, app_tones: dictation.app_tones.filter((tone) => tone.app.trim() !== "") } });
     } catch (cause) { onError(String(cause)); } finally { setSaving(false); }
   };
   const add = async () => {
@@ -337,7 +337,8 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
       </Section>
       <SnippetSettings settings={settings} t={t} onSave={onSave} onError={onError} />
       <ReplacementSettings settings={settings} t={t} onSave={onSave} onError={onError} />
-      <Section title={t("settings.dictionary")} description={t("settings.dictionaryHint")}>
+      <Section title={t("settings.dictionary")} description={t("settings.dictionaryHint")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
+        <ToggleRow label={t("settings.autoLearn")} description={t("settings.autoLearnHint")} checked={dictation.auto_learn_terms ?? false} onChange={(checked) => setDictation({ ...dictation, auto_learn_terms: checked })} />
         <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void add(); }}><Input value={term} onChange={(event) => setTerm(event.target.value)} placeholder={t("settings.dictionaryPlaceholder")} /><Button type="submit" disabled={!term.trim()}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></form>
         {entries.length === 0 ? <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p> : <ul className="divide-y divide-border rounded-md border border-border">{entries.map((entry) => <li key={entry.term} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"><span className="truncate">{entry.term}</span><div className="flex gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => { setRenameEntry(entry); setRenameValue(entry.term); }}>{t("common.rename")}</Button><Button type="button" variant="ghost" size="icon" aria-label={`${t("common.delete")} ${entry.term}`} onClick={() => void remove(entry)}><Trash2 className="size-4" /></Button></div></li>)}</ul>}
       </Section>
