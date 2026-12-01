@@ -262,6 +262,61 @@ pub fn export_history(app: AppHandle, markdown: String) -> Result<bool, String> 
     Ok(true)
 }
 
+/// The portable backup: every entry, ids included, so *Restore* can merge it
+/// back on another machine. Built in the backend so the format lives next to
+/// the importer.
+#[tauri::command(async)]
+pub fn export_history_backup(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let backup = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .backup()
+        .map_err(|error| error.to_string())?;
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("oh-my-voice-type history backup", &["json"])
+        .set_file_name("oh-my-voice-type-history.json")
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    let json = serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())?;
+    std::fs::write(path, json).map_err(|error| format!("write history backup: {error}"))?;
+    Ok(true)
+}
+
+/// Merge a backup into the current history: ids that already exist are kept
+/// as they are, so an old backup never overwrites newer text.
+#[tauri::command(async)]
+pub fn import_history_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<ovt_core::history::ImportSummary>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("oh-my-voice-type history backup", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    let json =
+        std::fs::read_to_string(path).map_err(|error| format!("read history backup: {error}"))?;
+    let summary = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .import_backup(&json)
+        .map_err(|error| error.to_string())?;
+    Ok(Some(summary))
+}
+
 #[tauri::command]
 pub fn history_set_pinned(
     state: State<'_, AppState>,

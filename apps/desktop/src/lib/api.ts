@@ -22,6 +22,12 @@ export interface Snippet {
   text: string;
 }
 
+/** Result of restoring a JSON history backup. */
+export interface HistoryImportSummary {
+  imported: number;
+  skipped: number;
+}
+
 export interface HistoryStats {
   sessions: number;
   words: number;
@@ -297,6 +303,8 @@ export const api = {
   historyAddToDictionary: (id: string, term: string) =>
     invoke<DictionaryEntry[]>("history_add_to_dictionary", { id, term }),
   exportHistory: (markdown: string) => invoke<boolean>("export_history", { markdown }),
+  exportHistoryBackup: () => invoke<boolean>("export_history_backup"),
+  importHistoryBackup: () => invoke<HistoryImportSummary | null>("import_history_backup"),
   pendingList: () => invoke<PendingRecord[]>("pending_list"),
   pendingRetry: (id: string) => invoke<PendingRecord>("pending_retry", { id }),
   pendingCopy: (id: string) => invoke<void>("pending_copy", { id }),

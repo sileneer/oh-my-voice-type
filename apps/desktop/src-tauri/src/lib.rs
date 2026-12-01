@@ -86,6 +86,8 @@ pub fn run() {
             commands::history_delete_all,
             commands::history_set_pinned,
             commands::export_history,
+            commands::export_history_backup,
+            commands::import_history_backup,
             commands::history_reprocess,
             commands::history_export_audio,
             commands::history_add_to_dictionary,

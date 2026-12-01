@@ -62,6 +62,31 @@ pub struct HistoryStats {
     pub first_at_ms: Option<u64>,
 }
 
+/// Shape of the JSON backup written by *Export JSON backup* and read by
+/// *Restore*. Versioned so a future release can migrate older files instead of
+/// guessing what they contain.
+pub const HISTORY_BACKUP_VERSION: u32 = 1;
+pub const HISTORY_BACKUP_APP: &str = "oh-my-voice-type";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HistoryBackup {
+    /// Always [`HISTORY_BACKUP_APP`]; a wrong file is rejected with a clear
+    /// message instead of importing nothing silently.
+    pub app: String,
+    pub version: u32,
+    pub exported_at_ms: u64,
+    /// Newest first. Audio files are not part of a backup, so `audio_path` is
+    /// empty (a stale path would break "export audio" on the new device).
+    pub entries: Vec<HistoryEntry>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportSummary {
+    pub imported: u64,
+    /// Entries already stored with the same id, or with nothing to show.
+    pub skipped: u64,
+}
+
 /// Words as a reader counts them: runs of letters/digits for space-separated
 /// scripts, and one word per Chinese character or Japanese kana.
 pub fn count_words(text: &str) -> u64 {
@@ -408,6 +433,91 @@ impl HistoryRepo {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(apps)
     }
+
+    /// The whole history as the portable JSON backup format, newest first.
+    pub fn backup(&self) -> Result<HistoryBackup> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, created_at_ms, mode, app_name, raw_text, final_text, asr_ms, cleanup_ms,
+                    insert_ok, pinned, target_language, audio_path, delivery_status,
+                    warnings_json, source_pending_id
+             FROM history ORDER BY created_at_ms DESC, id ASC",
+        )?;
+        let entries = stmt
+            .query_map([], row_to_entry)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(HistoryBackup {
+            app: HISTORY_BACKUP_APP.into(),
+            version: HISTORY_BACKUP_VERSION,
+            exported_at_ms: crate::dictation::unix_now_ms(),
+            entries: entries
+                .into_iter()
+                .map(|mut entry| {
+                    // Audio files are not part of a backup.
+                    entry.audio_path = None;
+                    entry
+                })
+                .collect(),
+        })
+    }
+
+    /// Insert a restored entry with its original id unless that id already
+    /// exists. Returns whether a row was added, so restoring the same file
+    /// twice is harmless.
+    fn insert_if_absent(&self, entry: &HistoryEntry) -> Result<bool> {
+        let changed = self.conn.lock().unwrap().execute(
+            "INSERT OR IGNORE INTO history
+             (id, created_at_ms, mode, app_name, raw_text, final_text, asr_ms, cleanup_ms, insert_ok, pinned,
+              target_language, audio_path, delivery_status, warnings_json, source_pending_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            params![
+                entry.id,
+                entry.created_at_ms as i64,
+                entry.mode,
+                entry.app_name,
+                entry.raw_text,
+                entry.final_text,
+                entry.asr_ms.map(|v| v as i64),
+                entry.cleanup_ms.map(|v| v as i64),
+                entry.insert_ok as i64,
+                entry.pinned as i64,
+                entry.target_language,
+                entry.audio_path,
+                entry.delivery_status,
+                entry.warnings_json,
+                entry.source_pending_id
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Restore entries from a JSON backup. Existing ids are kept untouched, so
+    /// a restore never overwrites newer text with an older copy.
+    pub fn import_backup(&self, json: &str) -> Result<ImportSummary> {
+        let backup: HistoryBackup = serde_json::from_str(json).map_err(|error| {
+            crate::Error::Config(format!("not an oh-my-voice-type JSON backup: {error}"))
+        })?;
+        if backup.app != HISTORY_BACKUP_APP || backup.version != HISTORY_BACKUP_VERSION {
+            return Err(crate::Error::Config(format!(
+                "unsupported backup: app \"{}\" version {}",
+                backup.app, backup.version
+            )));
+        }
+        let mut summary = ImportSummary::default();
+        for mut entry in backup.entries {
+            entry.audio_path = None;
+            if entry.id.trim().is_empty() || entry.final_text.trim().is_empty() {
+                summary.skipped += 1;
+                continue;
+            }
+            if self.insert_if_absent(&entry)? {
+                summary.imported += 1;
+            } else {
+                summary.skipped += 1;
+            }
+        }
+        Ok(summary)
+    }
 }
 
 fn row_to_entry(r: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryEntry> {
@@ -456,6 +566,92 @@ mod tests {
         assert_eq!(stats.sessions_since, 1);
         assert_eq!(stats.words_since, 2);
         assert_eq!(stats.first_at_ms, Some(1_000));
+    }
+
+    #[test]
+    fn backup_round_trips_and_never_drops_existing_entries() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        let mut first = entry("a", 1_000);
+        first.audio_path = Some("audio/a.wav".into());
+        repo.insert(&first).unwrap();
+        let json = serde_json::to_string(&repo.backup().unwrap()).unwrap();
+        let backup: HistoryBackup = serde_json::from_str(&json).unwrap();
+        assert_eq!(backup.app, HISTORY_BACKUP_APP);
+        assert_eq!(backup.version, HISTORY_BACKUP_VERSION);
+        assert_eq!(backup.entries.len(), 1);
+        // A backup carries no audio: the file stays on the old device.
+        assert_eq!(backup.entries[0].audio_path, None);
+
+        // Restoring into a fresh install brings the entry back with its id.
+        let fresh = HistoryRepo::open_in_memory().unwrap();
+        let summary = fresh.import_backup(&json).unwrap();
+        assert_eq!(
+            summary,
+            ImportSummary {
+                imported: 1,
+                skipped: 0
+            }
+        );
+        assert_eq!(fresh.get("a").unwrap().unwrap().final_text, "Hello, world.");
+
+        // Restoring the same file again changes nothing.
+        let again = fresh.import_backup(&json).unwrap();
+        assert_eq!(
+            again,
+            ImportSummary {
+                imported: 0,
+                skipped: 1
+            }
+        );
+
+        // A newer local copy of the same id is not overwritten by a restore.
+        let mut newer = entry("a", 2_000);
+        newer.final_text = "Edited locally.".into();
+        fresh.insert(&newer).unwrap();
+        assert_eq!(fresh.import_backup(&json).unwrap().skipped, 1);
+        assert_eq!(
+            fresh.get("a").unwrap().unwrap().final_text,
+            "Edited locally."
+        );
+    }
+
+    #[test]
+    fn backup_rejects_foreign_files_and_skips_empty_entries() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        assert!(repo.import_backup("not json").is_err());
+        assert!(repo.import_backup("{").is_err());
+        let mut foreign = HistoryBackup {
+            app: "some-other-app".into(),
+            version: HISTORY_BACKUP_VERSION,
+            exported_at_ms: 0,
+            entries: Vec::new(),
+        };
+        assert!(repo
+            .import_backup(&serde_json::to_string(&foreign).unwrap())
+            .is_err());
+        foreign.app = HISTORY_BACKUP_APP.into();
+        foreign.version = HISTORY_BACKUP_VERSION + 1;
+        assert!(repo
+            .import_backup(&serde_json::to_string(&foreign).unwrap())
+            .is_err());
+        let mut empty = entry("empty", 1_000);
+        empty.final_text = "   ".into();
+        let backup = HistoryBackup {
+            app: HISTORY_BACKUP_APP.into(),
+            version: HISTORY_BACKUP_VERSION,
+            exported_at_ms: 0,
+            entries: vec![empty, entry("ok", 2_000)],
+        };
+        let summary = repo
+            .import_backup(&serde_json::to_string(&backup).unwrap())
+            .unwrap();
+        assert_eq!(
+            summary,
+            ImportSummary {
+                imported: 1,
+                skipped: 1
+            }
+        );
     }
 
     fn entry(id: &str, ts: u64) -> HistoryEntry {

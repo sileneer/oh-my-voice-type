@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BookPlus, Check, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
-  Pin, RotateCcw, Search, Trash2, TriangleAlert, X,
+  BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
+  Pin, RotateCcw, Search, Trash2, TriangleAlert, Upload, X,
 } from "lucide-react";
 import {
   api, events, type HistoryEntry, type HistoryQuery, type Mode, type PendingRecord,
@@ -15,6 +15,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./ui/sheet";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -49,6 +50,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const requestId = useRef(0);
   const entriesRef = useRef(0);
   useEffect(() => { entriesRef.current = entries.length; }, [entries.length]);
@@ -216,6 +218,26 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       setExporting(false);
     }
   };
+  const exportBackup = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try { if (await api.exportHistoryBackup()) notify.success(t("history.backupSaved")); } catch (cause) { fail(cause); } finally { setExporting(false); }
+  };
+  // A restore merges into the current history, so the list has to be reloaded
+  // and the app picker refreshed; nothing is deleted or overwritten.
+  const restoreBackup = async () => {
+    if (restoring) return;
+    setRestoring(true);
+    try {
+      const summary = await api.importHistoryBackup();
+      if (summary) {
+        notify.success(t("history.restored", { imported: summary.imported, skipped: summary.skipped }));
+        await load();
+        await loadApps();
+        await loadPending();
+      }
+    } catch (cause) { fail(cause); } finally { setRestoring(false); }
+  };
   const discardPending = async () => {
     if (!discardTarget) return;
     try { await api.pendingDiscard(discardTarget.id); setDiscardTarget(null); await loadPending(); } catch (cause) { fail(cause); }
@@ -229,8 +251,20 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
         title={t("history.title")}
         description={t("history.subtitle")}
         actions={<div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => void exportAll()} disabled={exporting || total === 0}>
-            {exporting ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}{t("history.export")}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" disabled={exporting || total === 0}>
+                {exporting ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}{t("history.export")}
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={total === 0} onSelect={() => void exportAll()}>{t("history.exportMarkdown")}</DropdownMenuItem>
+              <DropdownMenuItem disabled={total === 0} onSelect={() => void exportBackup()}>{t("history.exportBackup")}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button type="button" variant="outline" size="sm" onClick={() => void restoreBackup()} disabled={restoring}>
+            {restoring ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Upload className="size-4" aria-hidden="true" />}{t("history.restore")}
           </Button>
           {entries.length > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget("all")}><Trash2 className="size-4" aria-hidden="true" />{t("history.deleteAll")}</Button>}
         </div>}

@@ -152,6 +152,8 @@ export function installTauriMock() {
       }
       case "history_add_to_dictionary": return [{ term: String(args.term) }];
       case "export_history": return true;
+      case "export_history_backup": return true;
+      case "import_history_backup": return { imported: 2, skipped: 1 };
       case "copy_text": return undefined;
       case "pending_list": return structuredClone(pending);
       case "pending_retry":

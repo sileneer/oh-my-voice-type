@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Suggested vocabulary**: history details suggest terms the AI corrected (for example a misheard product name) and add them to the personal dictionary with one click.
 - **Output formatting per app**: each app rule in Settings → Personalization → Tone by app can now override the global Chinese–Latin spacing and final full stop, so a chat window can drop the period while a document keeps it.
 - **Auto-stop after a pause** (Settings → Modes and hotkeys, off by default): hands-free dictation ends the take on its own after 2–8 seconds of silence once you have clearly started speaking, so the hotkey only has to start it.
+- **History backup and restore**: History → Export now offers a JSON backup next to the Markdown document, and *Restore* merges a backup back into the current history. Entries that already exist keep their newer text, and audio files stay on the original device.
 
 ## [0.1.4] - 2026-12-01
 
