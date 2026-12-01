@@ -320,6 +320,7 @@ export const api = {
     invoke<void>("history_set_pinned", { id, pinned }),
   historyReprocess: (id: string, mode: Mode, targetLanguage?: string | null) =>
     invoke<HistoryEntry>("history_reprocess", { id, mode, targetLanguage: targetLanguage ?? null }),
+  historyReinsert: (id: string) => invoke<void>("history_reinsert", { id }),
   historyExportAudio: (id: string) => invoke<boolean>("history_export_audio", { id }),
   historySuggestTerms: (id: string) => invoke<string[]>("history_suggest_terms", { id }),
   historySuggestReplacement: (id: string) =>

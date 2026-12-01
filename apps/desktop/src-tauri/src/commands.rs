@@ -426,6 +426,30 @@ pub async fn history_reprocess(
         .map_err(|e| e.to_string())
 }
 
+/// Type a stored entry into the app the user was in (*Insert again*). The
+/// History sheet is part of this app, so focus has to be handed back first;
+/// the command blocks on that hand-off and must not run on the main thread.
+#[tauri::command(async)]
+pub fn history_reinsert(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    let entry = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("history entry not found")?;
+    let text = if entry.final_text.trim().is_empty() {
+        entry.raw_text
+    } else {
+        entry.final_text
+    };
+    dictation::insert_stored_text(&app, &text).map_err(|e| e.to_string())
+}
+
 #[tauri::command(async)]
 pub fn history_export_audio(
     app: AppHandle,

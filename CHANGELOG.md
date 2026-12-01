@@ -32,6 +32,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Fix a misheard name for good**: history details now offer *Always replace “cube cronets” with “Kubernetes”* next to the dictionary suggestion, adding a text replacement rule in one click.
 - **Auto-stop after a pause** (Settings → Modes and hotkeys, off by default): hands-free dictation ends the take on its own after 2–8 seconds of silence once you have clearly started speaking, so the hotkey only has to start it.
 - **History backup and restore**: History → Export now offers a JSON backup next to the Markdown document, and *Restore* merges a backup back into the current history. The backup also carries the personal dictionary, so names learned on one machine keep working on another; entries and terms that already exist keep their newer text and spelling, and audio files stay on the original device.
+- **Insert again from history**: history details can type a stored entry into the app you were just using, without recording it again. The main window steps aside first, and the usual spacing rules and *Undo last insertion* still apply.
 
 ## [0.1.4] - 2026-12-01
 

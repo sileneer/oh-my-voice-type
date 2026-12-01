@@ -90,6 +90,7 @@ pub fn run() {
             commands::export_history_backup,
             commands::import_history_backup,
             commands::history_reprocess,
+            commands::history_reinsert,
             commands::history_export_audio,
             commands::history_add_to_dictionary,
             commands::history_suggest_terms,

@@ -191,6 +191,44 @@ pub fn undo_last_insertion(app: &AppHandle) -> ovt_core::Result<()> {
     Ok(())
 }
 
+/// Type text that did not come from a live take (history → *Insert again*).
+/// The History sheet runs inside this app, so focus is handed back to the
+/// previous app first; the rest matches a normal delivery, including the
+/// leading space between Latin words and "undo last insertion" support.
+pub fn insert_stored_text(app: &AppHandle, text: &str) -> ovt_core::Result<()> {
+    if text.trim().is_empty() {
+        return Err(ovt_core::Error::Insert("there is no text to insert".into()));
+    }
+    let state = app.state::<commands::AppState>();
+    let own_foreground = state
+        .inserters
+        .context
+        .capture()
+        .is_ok_and(|target| platform::is_own_target(&target));
+    platform::yield_focus_to_previous_app(app, own_foreground);
+    let target = state.inserters.context.capture()?;
+    if platform::is_own_target(&target) {
+        return Err(ovt_core::Error::Insert(
+            "focus the destination app before inserting from history".into(),
+        ));
+    }
+    if target.secure_field {
+        return Err(ovt_core::Error::Insert(
+            "the focused field is secure; nothing was inserted".into(),
+        ));
+    }
+    let before = state.inserters.context.text_before_caret(2);
+    let insert_text = if before.is_some_and(|before| needs_leading_space(&before, text)) {
+        format!(" {text}")
+    } else {
+        text.to_string()
+    };
+    state.inserters.inserter.insert(&insert_text)?;
+    remember_insertion(&target, &insert_text);
+    update_tray(app);
+    Ok(())
+}
+
 fn lock_active() -> std::sync::MutexGuard<'static, Option<ActiveSession>> {
     ACTIVE.lock().unwrap_or_else(|error| error.into_inner())
 }

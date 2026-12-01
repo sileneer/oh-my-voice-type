@@ -168,6 +168,11 @@ export function installTauriMock() {
         return entry ? structuredClone(entry) : null;
       }
       case "history_export_audio": return false;
+      case "history_reinsert": {
+        const entry = activeHistory.find((item) => item.id === args.id);
+        if (!entry) throw new Error("history entry not found");
+        return undefined;
+      }
       case "history_suggest_terms": {
         const entry = activeHistory.find((item) => item.id === args.id);
         return entry && entry.raw_text !== entry.final_text ? ["Kubernetes"] : [];

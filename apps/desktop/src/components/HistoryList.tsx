@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
-  Pin, Replace, RotateCcw, Search, Trash2, TriangleAlert, Upload, X,
+  Pin, Replace, RotateCcw, Search, TextCursorInput, Trash2, TriangleAlert, Upload, X,
 } from "lucide-react";
 import {
   api, events, type HistoryEntry, type HistoryQuery, type Mode, type PendingRecord, type Replacement,
@@ -160,6 +160,14 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       setDeleteTarget(null);
       setSelected(null);
       await load();
+    } catch (cause) { fail(cause); }
+  };
+  // The window steps aside so the text lands in the app the user came from;
+  // the toast is only visible if that hand-off fails and focus stays here.
+  const reinsert = async (entry: HistoryEntry) => {
+    try {
+      await api.historyReinsert(entry.id);
+      notify.success(t("history.insertedAgain"));
     } catch (cause) { fail(cause); }
   };
   const reprocess = async (entry: HistoryEntry) => {
@@ -396,6 +404,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
         onClose={() => setSelected(null)}
         onCopy={(text) => void copy(text)}
         onDelete={(entry) => setDeleteTarget(entry)}
+        onReinsert={(entry) => void reinsert(entry)}
         onReprocess={(entry) => void reprocess(entry)}
         onExportAudio={(id) => void exportAudio(id)}
         onAddDictionary={openDictionary}
@@ -428,13 +437,14 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   );
 }
 
-function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReprocess, onExportAudio, onAddDictionary, suggestions, onLearnTerm, replacement, onAddReplacement }: {
+function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onReprocess, onExportAudio, onAddDictionary, suggestions, onLearnTerm, replacement, onAddReplacement }: {
   entry: HistoryEntry | null;
   locale: Locale;
   t: TFunc;
   onClose: () => void;
   onCopy: (text: string) => void;
   onDelete: (entry: HistoryEntry) => void;
+  onReinsert: (entry: HistoryEntry) => void;
   onReprocess: (entry: HistoryEntry) => void;
   onExportAudio: (id: string) => void;
   onAddDictionary: () => void;
@@ -478,6 +488,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRep
           <div className="flex flex-wrap gap-2 border-t border-border pt-4">
             <Button type="button" variant="outline" size="sm" onClick={() => onCopy(entry.final_text || entry.raw_text)}><Copy className="size-4" aria-hidden="true" />{t("history.copy")}</Button>
             {entry.raw_text && entry.raw_text !== entry.final_text && <Button type="button" variant="outline" size="sm" onClick={() => onCopy(entry.raw_text)}><Copy className="size-4" aria-hidden="true" />{t("history.copyOriginal")}</Button>}
+            <Button type="button" variant="outline" size="sm" title={t("history.insertAgainHint")} onClick={() => onReinsert(entry)}><TextCursorInput className="size-4" aria-hidden="true" />{t("history.insertAgain")}</Button>
             <Button type="button" variant="outline" size="sm" onClick={() => onReprocess(entry)} disabled={entry.mode === "edit_selection"}><RotateCcw className="size-4" aria-hidden="true" />{t("history.reprocess")}</Button>
             <Button type="button" variant="outline" size="sm" onClick={onAddDictionary}><BookPlus className="size-4" aria-hidden="true" />{t("history.addDictionary")}</Button>
             {entry.audio_path && <Button type="button" variant="outline" size="sm" onClick={() => onExportAudio(entry.id)}><Download className="size-4" aria-hidden="true" />{t("history.exportAudio")}</Button>}
