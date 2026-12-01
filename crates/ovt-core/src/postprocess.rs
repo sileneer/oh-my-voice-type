@@ -87,6 +87,61 @@ fn replace_inline_rules(rules: &[(&str, &str)], text: &str) -> String {
     out
 }
 
+/// Local date and time values filled into snippet placeholders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaceholderValues {
+    /// Local calendar date, e.g. "2026-12-01".
+    pub date: String,
+    /// Local 24-hour time, e.g. "14:03".
+    pub time: String,
+}
+
+impl PlaceholderValues {
+    /// The current local date and time.
+    pub fn now() -> Self {
+        let now = chrono::Local::now();
+        Self {
+            date: now.format("%Y-%m-%d").to_string(),
+            time: now.format("%H:%M").to_string(),
+        }
+    }
+}
+
+/// Expand `{date}`, `{time}` and `{datetime}` in snippet or replacement text.
+/// Keys are case-insensitive; anything else between braces is left alone.
+pub fn expand_placeholders(text: &str, values: &PlaceholderValues) -> String {
+    if !text.contains('{') {
+        return text.to_string();
+    }
+    let datetime = format!("{} {}", values.date, values.time);
+    let mut out = text.to_string();
+    for (key, value) in [
+        ("date", values.date.as_str()),
+        ("time", values.time.as_str()),
+        ("datetime", datetime.as_str()),
+    ] {
+        out = replace_ascii_case_insensitive(&out, &format!("{{{key}}}"), value);
+    }
+    out
+}
+
+/// Replace every occurrence of an ASCII-only needle regardless of case. The
+/// ASCII lowercasing keeps byte offsets identical, so slicing stays valid.
+fn replace_ascii_case_insensitive(text: &str, needle: &str, replacement: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let needle = needle.to_ascii_lowercase();
+    let mut out = String::with_capacity(text.len());
+    let mut start = 0;
+    while let Some(index) = lower[start..].find(&needle) {
+        let at = start + index;
+        out.push_str(&text[start..at]);
+        out.push_str(replacement);
+        start = at + needle.len();
+    }
+    out.push_str(&text[start..]);
+    out
+}
+
 /// Insert a space between CJK characters and adjacent ASCII letters or digits
 /// ("用Rust写的3个工具" → "用 Rust 写的 3 个工具"). Existing spacing and
 /// punctuation are left alone.
@@ -458,6 +513,35 @@ mod tests {
         assert_eq!(
             apply_replacements(&rules, "Nothing to change."),
             "Nothing to change."
+        );
+    }
+
+    #[test]
+    fn placeholders_fill_date_and_time() {
+        let values = PlaceholderValues {
+            date: "2026-12-01".into(),
+            time: "14:03".into(),
+        };
+        assert_eq!(
+            expand_placeholders("Today is {date}.", &values),
+            "Today is 2026-12-01."
+        );
+        assert_eq!(
+            expand_placeholders("{DATE} at {Time}", &values),
+            "2026-12-01 at 14:03"
+        );
+        assert_eq!(
+            expand_placeholders("{datetime}", &values),
+            "2026-12-01 14:03"
+        );
+        assert_eq!(
+            expand_placeholders("{unknown} {date}", &values),
+            "{unknown} 2026-12-01"
+        );
+        assert_eq!(expand_placeholders("nothing", &values), "nothing");
+        assert_eq!(
+            expand_placeholders("{date}/{date}", &values),
+            "2026-12-01/2026-12-01"
         );
     }
 

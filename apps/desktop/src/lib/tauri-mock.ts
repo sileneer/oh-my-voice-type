@@ -23,7 +23,7 @@ export const mockSettings: Settings = {
     language: null, cleanup_enabled: true, preserve_wording: true, no_list_formatting: false,
     app_tones: [{ app: "Slack", style: " concise and friendly" }, { app: "Visual Studio Code", style: "", skip_cleanup: true }], translate_target: "English",
     default_mode: "dictate", default_tone: "Clear and natural",
-    snippets: [{ trigger: "my email", text: "me@example.com" }],
+    snippets: [{ trigger: "my email", text: "me@example.com" }, { trigger: "today", text: "{date}" }],
     replacements: [{ from: "cube cronets", to: "Kubernetes" }],
     cjk_spacing: true, drop_trailing_period: false, voice_commands: true, punctuation_style: "cjk_full_width",
   },

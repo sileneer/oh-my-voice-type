@@ -3,7 +3,7 @@
 //! cleanup, insertion and history — including fallbacks.
 
 use async_trait::async_trait;
-use ovt_core::config::{AppTone, Replacement, Settings};
+use ovt_core::config::{AppTone, Replacement, Settings, Snippet};
 use ovt_core::dictation::{prepare_audio, DictationEngine, DictationInput};
 use ovt_core::dictionary::Dictionary;
 use ovt_core::history::HistoryRepo;
@@ -518,6 +518,35 @@ async fn text_replacements_fix_the_final_transcript() {
         .await
         .unwrap();
     assert_eq!(outcome.final_text, "Deploy Kubernetes.");
+}
+
+#[tokio::test]
+async fn snippet_placeholders_are_filled_in() {
+    let asr = mock_asr("today");
+    let llm = Arc::new(MockLlm {
+        reply: Ok("Today.".into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    });
+    let mut settings = Settings::default();
+    settings.dictation.snippets.push(Snippet {
+        trigger: "today".into(),
+        text: "{date}".into(),
+    });
+    let engine = engine_with_dict(asr, llm, settings, Dictionary::default());
+    let outcome = engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    // ISO date, e.g. "2026-12-01"; the exact day depends on the test clock.
+    assert_eq!(outcome.final_text.len(), 10, "{}", outcome.final_text);
+    assert!(!outcome.final_text.contains('{'));
+    assert_eq!(
+        outcome.final_text.matches('-').count(),
+        2,
+        "{}",
+        outcome.final_text
+    );
 }
 
 #[tokio::test]

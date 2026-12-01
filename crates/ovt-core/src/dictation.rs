@@ -269,12 +269,16 @@ impl DictationEngine {
         }
 
         // A dictation that is only a snippet cue inserts the saved text as is,
-        // without an LLM round trip that could reword the cue.
+        // without an LLM round trip that could reword the cue. Placeholders are
+        // still filled in, so "today" can insert the date.
         if input.mode == Mode::Dictate {
             if let Some(text) =
                 crate::postprocess::whole_snippet(&self.settings.dictation.snippets, &raw_text)
             {
-                let final_text = text.to_string();
+                let final_text = crate::postprocess::expand_placeholders(
+                    text,
+                    &crate::postprocess::PlaceholderValues::now(),
+                );
                 return self.deliver(
                     id,
                     raw_text,
@@ -416,6 +420,13 @@ impl DictationEngine {
             final_text = crate::postprocess::apply_replacements(
                 &self.settings.dictation.replacements,
                 &final_text,
+            );
+            // {date} / {time} / {datetime} may come from a snippet, a
+            // replacement or the user saying it literally; fill them in with
+            // the local clock at insertion time.
+            final_text = crate::postprocess::expand_placeholders(
+                &final_text,
+                &crate::postprocess::PlaceholderValues::now(),
             );
         }
         self.deliver(

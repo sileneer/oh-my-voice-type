@@ -3039,6 +3039,7 @@ name = "ovt-core"
 version = "0.1.4"
 dependencies = [
  "async-trait",
+ "chrono",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",
