@@ -142,6 +142,7 @@ export function installTauriMock() {
         return entry ? structuredClone(entry) : null;
       }
       case "history_export_audio": return false;
+      case "export_history": return true;
       case "copy_text": return undefined;
       case "pending_list": return structuredClone(pending);
       case "pending_retry":

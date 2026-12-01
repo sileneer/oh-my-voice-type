@@ -242,7 +242,18 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
       await onSave({ ...settings, dictation: { ...settings.dictation, default_tone: dictation.default_tone, app_tones: dictation.app_tones.filter((tone) => tone.app.trim() !== "") } });
     } catch (cause) { onError(String(cause)); } finally { setSaving(false); }
   };
-  const add = async () => { if (!term.trim()) return; try { setEntries(await api.dictionaryAdd(term.trim())); setTerm(""); } catch (cause) { onError(String(cause)); } };
+  const add = async () => {
+    if (!term.trim()) return;
+    try {
+      let latest = entries;
+      // One field, several terms: "OpenAI, Claude, VS Code" is a single action.
+      for (const value of term.split(/[\n,，、;；]+/).map((item) => item.trim()).filter(Boolean)) {
+        latest = await api.dictionaryAdd(value);
+      }
+      setEntries(latest);
+      setTerm("");
+    } catch (cause) { onError(String(cause)); }
+  };
   const rename = async () => { if (!renameEntry || !renameValue.trim()) return; try { setEntries(await api.dictionaryRename(renameEntry.term, renameValue.trim())); setRenameEntry(null); } catch (cause) { onError(String(cause)); } };
   const remove = async (entry: DictionaryEntry) => { try { setEntries(await api.dictionaryRemove(entry.term)); } catch (cause) { onError(String(cause)); } };
   const addTone = () => setDictation({ ...dictation, app_tones: [...dictation.app_tones, { app: "", style: "" }] });

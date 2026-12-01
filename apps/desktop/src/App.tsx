@@ -147,6 +147,11 @@ export default function App() {
   const translateSelection = useCallback(async () => {
     try { await api.translateSelection(); } catch (cause) { notify.error(String(cause)); }
   }, []);
+  const changeLanguage = useCallback(async (language: string | null) => {
+    if (!settings) return;
+    try { await saveSettings({ ...settings, dictation: { ...settings.dictation, language } }); }
+    catch (cause) { notify.error(String(cause)); }
+  }, [saveSettings, settings]);
 
   if (loadError) {
     const t = makeT(resolveLocale("auto"));
@@ -189,7 +194,7 @@ export default function App() {
           onNavigate={navigate}
           onOpenProviders={() => openSettings("providers")}
         >
-          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onRefreshPermissions={refreshPermissions} />}
+          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onRefreshPermissions={refreshPermissions} />}
           {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} />}
           {tab === "settings" && <SettingsPanel settings={settings} apiStatus={apiStatus} t={t} locale={locale} onSave={saveSettings} onError={(message) => notify.error(message)} onChanged={refreshSettings} onApiStatusChanged={refreshStatus} section={settingsSection} />}
         </AppShell>

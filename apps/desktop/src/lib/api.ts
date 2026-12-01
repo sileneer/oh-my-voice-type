@@ -285,6 +285,7 @@ export const api = {
   historyReprocess: (id: string, mode: Mode, targetLanguage?: string | null) =>
     invoke<HistoryEntry>("history_reprocess", { id, mode, targetLanguage: targetLanguage ?? null }),
   historyExportAudio: (id: string) => invoke<boolean>("history_export_audio", { id }),
+  exportHistory: (markdown: string) => invoke<boolean>("export_history", { markdown }),
   pendingList: () => invoke<PendingRecord[]>("pending_list"),
   pendingRetry: (id: string) => invoke<PendingRecord>("pending_retry", { id }),
   pendingCopy: (id: string) => invoke<void>("pending_copy", { id }),

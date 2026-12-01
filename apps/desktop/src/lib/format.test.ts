@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatWhen, minutesSaved, startOfLocalDay } from "./format";
+import { buildHistoryMarkdown, formatWhen, minutesSaved, startOfLocalDay } from "./format";
 
 const now = new Date(2026, 10, 26, 15, 0);
 
@@ -13,6 +13,36 @@ describe("formatWhen", () => {
   it("shows the year only for older entries", () => {
     expect(formatWhen(new Date(2026, 9, 3, 9, 0).getTime(), "en", now)).toMatch(/^Oct 3 /);
     expect(formatWhen(new Date(2025, 9, 3, 9, 0).getTime(), "en", now)).toMatch(/2025/);
+  });
+});
+
+describe("buildHistoryMarkdown", () => {
+  it("writes a readable markdown backup", () => {
+    const markdown = buildHistoryMarkdown(
+      [
+        {
+          created_at_ms: new Date(2026, 10, 26, 12, 30).getTime(),
+          mode: "ask",
+          app_name: "Slack",
+          target_language: "English",
+          raw_text: "raw request",
+          final_text: "First line\nSecond line",
+        },
+        {
+          created_at_ms: new Date(2026, 10, 25, 9, 0).getTime(),
+          mode: "dictate",
+          app_name: null,
+          raw_text: "hello world",
+          final_text: "Hello, world.",
+        },
+      ],
+      { locale: "en", modeLabel: (mode) => (mode === "ask" ? "Ask" : "Dictate"), now },
+    );
+    expect(markdown).toContain("# oh-my-voice-type history");
+    expect(markdown).toContain("Ask · Slack · → English");
+    expect(markdown).toContain("First line\nSecond line");
+    expect(markdown).toContain("Hello, world.");
+    expect(markdown.indexOf("First line")).toBeLessThan(markdown.indexOf("Hello, world."));
   });
 });
 

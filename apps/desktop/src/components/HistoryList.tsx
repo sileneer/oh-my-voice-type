@@ -8,7 +8,7 @@ import {
 } from "../lib/api";
 import { notify } from "../lib/notify";
 import { localizeHotkey, type Locale, type MessageKey, type TFunc } from "../i18n";
-import { formatWhen } from "../lib/format";
+import { formatWhen, buildHistoryMarkdown } from "../lib/format";
 import { localizeMessage } from "../lib/messages";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
@@ -45,6 +45,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
   const [dictionaryTerm, setDictionaryTerm] = useState("");
   const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
+  const [exporting, setExporting] = useState(false);
   const requestId = useRef(0);
   const entriesRef = useRef(0);
   useEffect(() => { entriesRef.current = entries.length; }, [entries.length]);
@@ -165,6 +166,26 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const exportAudio = async (id: string) => {
     try { if (await api.historyExportAudio(id)) notify.success(t("history.audioExported")); } catch (cause) { fail(cause); }
   };
+  // Download every stored entry, not just the loaded page: page through the
+  // same newest-first order the list uses.
+  const exportAll = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const all: HistoryEntry[] = [];
+      for (let offset = 0; ; offset += 200) {
+        const page = await api.historyList({ limit: 200, offset, newest_first: true });
+        all.push(...page.entries);
+        if (page.entries.length === 0 || all.length >= page.total) break;
+      }
+      const markdown = buildHistoryMarkdown(all, { locale, modeLabel: (value) => modeLabel(value, t) });
+      if (await api.exportHistory(markdown)) notify.success(t("history.exported"));
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setExporting(false);
+    }
+  };
   const discardPending = async () => {
     if (!discardTarget) return;
     try { await api.pendingDiscard(discardTarget.id); setDiscardTarget(null); await loadPending(); } catch (cause) { fail(cause); }
@@ -177,7 +198,12 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       <PageHeader
         title={t("history.title")}
         description={t("history.subtitle")}
-        actions={entries.length > 0 ? <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget("all")}><Trash2 className="size-4" aria-hidden="true" />{t("history.deleteAll")}</Button> : undefined}
+        actions={<div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => void exportAll()} disabled={exporting || total === 0}>
+            {exporting ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}{t("history.export")}
+          </Button>
+          {entries.length > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget("all")}><Trash2 className="size-4" aria-hidden="true" />{t("history.deleteAll")}</Button>}
+        </div>}
       />
 
       <div className="rounded-lg border border-border bg-card p-4">

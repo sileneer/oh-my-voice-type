@@ -29,6 +29,7 @@ export function HomePage({
   onCancel,
   onOpenHotkeys,
   onTranslateSelection,
+  onLanguageChange,
   onRefreshPermissions,
 }: {
   settings: Settings;
@@ -49,6 +50,7 @@ export function HomePage({
   onCancel: () => void;
   onOpenHotkeys: () => void;
   onTranslateSelection: () => void;
+  onLanguageChange: (language: string | null) => void;
   onRefreshPermissions: () => Promise<void>;
 }) {
   const [recent, setRecent] = useState<HistoryEntry[]>([]);
@@ -104,6 +106,7 @@ export function HomePage({
         onCancel={onCancel}
         onOpenHotkeys={onOpenHotkeys}
         onTranslateSelection={onTranslateSelection}
+        onLanguageChange={onLanguageChange}
       />
       <UsageStats session={session} locale={locale} t={t} />
       <div className="mt-5 grid gap-5 lg:grid-cols-2">

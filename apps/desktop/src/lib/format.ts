@@ -30,3 +30,27 @@ export function minutesSaved(words: number): number {
 export function startOfLocalDay(now: Date = new Date()): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 }
+
+/** Markdown backup of history entries, kept in the order they were passed. */
+export function buildHistoryMarkdown(
+  entries: Array<{ created_at_ms: number; mode: string; app_name?: string | null; final_text: string; raw_text: string; target_language?: string | null }>,
+  options: { locale: string; modeLabel: (mode: string) => string; now?: Date },
+): string {
+  const now = options.now ?? new Date();
+  const lines = [
+    "# oh-my-voice-type history",
+    "",
+    `Exported ${now.toLocaleString(options.locale)}`,
+    "",
+  ];
+  for (const entry of entries) {
+    const parts = [
+      new Date(entry.created_at_ms).toLocaleString(options.locale),
+      options.modeLabel(entry.mode),
+    ];
+    if (entry.app_name) parts.push(entry.app_name);
+    if (entry.target_language) parts.push(`→ ${entry.target_language}`);
+    lines.push(`## ${parts.join(" · ")}`, "", entry.final_text || entry.raw_text, "");
+  }
+  return `${lines.join("\n").trimEnd()}\n`;
+}

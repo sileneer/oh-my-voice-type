@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Per-app cleanup bypass** (Settings → Personalization → Tone by app): tick *Skip AI cleanup* for an app such as an IDE or terminal to insert the raw transcript there while cleanup stays on everywhere else.
 - **Translate-selection hotkey**: bind a global key in Settings → Modes and hotkeys. Releasing the key translates the selected text in place, without recording; chords such as the key plus Tab never trigger it.
 - **Launch at login** (Settings → General): start in the tray when you sign in to the system, without opening the main window.
+- **History export**: the History page can save every stored entry as a Markdown file, newest first, with time, mode, app and target language.
+- **Quick language switch** on Home: change the dictation language without opening Settings; the selected language applies to the next take.
+- **Bulk dictionary entries**: add several names or terms at once by separating them with commas.
 
 ## [0.1.4] - 2026-12-01
 

@@ -26,6 +26,7 @@ function props(overrides: Partial<Parameters<typeof DictationPanel>[0]> = {}) {
     onCancel: vi.fn(),
     onOpenHotkeys: vi.fn(),
     onTranslateSelection: vi.fn(),
+    onLanguageChange: vi.fn(),
     ...overrides,
   };
 }
@@ -60,7 +61,7 @@ describe("DictationPanel", () => {
 
   it("keeps the saved translation target selectable", () => {
     render(<DictationPanel {...props({ mode: "translate", targetLanguage: "English" })} />);
-    expect(screen.getByRole("combobox")).toHaveTextContent("English");
+    expect(screen.getByRole("combobox", { name: "Translate to" })).toHaveTextContent("English");
   });
 
   it("starts and cancels an active session", async () => {

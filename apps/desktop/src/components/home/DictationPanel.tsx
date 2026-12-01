@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, CheckCircle2, Keyboard, LoaderCircle, Mic, PencilLine, Sparkles, Square, Languages, TriangleAlert } from "lucide-react";
 import { type ApiStatus, type Mode, type SessionState, type Settings } from "@/lib/api";
-import { localizeHotkey, translationTargets, type Locale, type MessageKey, type TFunc } from "@/i18n";
+import { localizeHotkey, translationTargets, dictationLanguages, type Locale, type MessageKey, type TFunc } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,6 +30,7 @@ export function DictationPanel({
   onCancel,
   onOpenHotkeys,
   onTranslateSelection,
+  onLanguageChange,
 }: {
   settings: Settings;
   apiStatus: ApiStatus;
@@ -45,6 +46,7 @@ export function DictationPanel({
   onCancel: () => void;
   onOpenHotkeys: () => void;
   onTranslateSelection: () => void;
+  onLanguageChange: (language: string | null) => void;
 }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -93,6 +95,8 @@ export function DictationPanel({
         ? settings.hotkey.ask
         : settings.hotkey.dictate;
   const current = modes.find((item) => item.id === mode) ?? modes[0];
+  const savedLanguage = settings.dictation.language;
+  const extraLanguage = savedLanguage && !dictationLanguages.some((language) => language.code === savedLanguage) ? savedLanguage : null;
 
   return (
     <section className="rounded-lg border border-border bg-card p-5 md:p-6">
@@ -126,6 +130,18 @@ export function DictationPanel({
             {t(label)}
           </Button>
         ))}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">{t("settings.language.dictation")}</span>
+        <Select value={savedLanguage ?? "auto"} onValueChange={(value) => onLanguageChange(value === "auto" ? null : value)} disabled={active || busy}>
+          <SelectTrigger className="h-8 w-48 text-xs" aria-label={t("settings.language.dictation")}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">{t("settings.language.auto")}</SelectItem>
+            {extraLanguage && <SelectItem value={extraLanguage}>{extraLanguage}</SelectItem>}
+            {dictationLanguages.map((language) => <SelectItem key={language.code} value={language.code}>{language.native}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
 
       {mode === "translate" && (

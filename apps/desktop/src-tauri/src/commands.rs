@@ -230,6 +230,23 @@ pub fn history_delete_all(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command(async)]
+pub fn export_history(app: AppHandle, markdown: String) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("Markdown", &["md"])
+        .set_file_name("oh-my-voice-type-history.md")
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    std::fs::write(path, markdown).map_err(|error| format!("write history export: {error}"))?;
+    Ok(true)
+}
+
 #[tauri::command]
 pub fn history_set_pinned(
     state: State<'_, AppState>,
