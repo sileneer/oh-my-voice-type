@@ -144,6 +144,7 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
       </Group>
       <Group title={t("settings.group.window")}>
         <ToggleRow label={t("settings.closeToTray")} description={t("settings.closeToTrayHint")} checked={ui.close_to_tray ?? true} onChange={(checked) => setUi({ ...ui, close_to_tray: checked })} />
+        <ToggleRow label={t("settings.launchAtLogin")} description={t("settings.launchAtLoginHint")} checked={ui.launch_at_login ?? false} onChange={(checked) => setUi({ ...ui, launch_at_login: checked })} />
       </Group>
     </Section>
   );

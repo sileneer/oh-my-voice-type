@@ -30,6 +30,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--autostart"]),
+        ))
         .plugin(updater.build())
         .setup(|app| {
             use tauri_plugin_dialog::DialogExt;
@@ -44,6 +48,13 @@ pub fn run() {
             }
             dictation::init_session(&handle);
             platform::start_foreground_tracker();
+            // Started by the OS at login: stay in the tray instead of popping
+            // the settings window in the user's face.
+            if std::env::args().any(|arg| arg == "--autostart") {
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
             updater::init(&handle);
             tray::init(&handle).map_err(|error| format!("tray initialization failed: {error}"))?;
             if let Err(e) = dictation::install_hotkey(&handle) {

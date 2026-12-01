@@ -59,6 +59,13 @@ pub fn set_settings(
     settings: Settings,
 ) -> Result<Settings, String> {
     let previous = state.config.snapshot()?;
+    // Apply the OS login item before saving so a failure (for example a
+    // restricted macOS install) leaves the toggle showing the real state.
+    apply_launch_at_login(
+        &app,
+        previous.ui.launch_at_login,
+        settings.ui.launch_at_login,
+    )?;
     let saved = state.config.save_general(settings)?;
     if let Err(error) = dictation::reload_hotkey(&app) {
         // Keep a working hotkey: an unbindable key used to stay saved, so the
@@ -604,7 +611,16 @@ pub fn import_config(
         return Ok(None);
     };
     let path = file.into_path().map_err(|e| e.to_string())?;
-    state.config.import_from(&path).map(Some)
+    let previous = state.config.snapshot()?;
+    let imported = state.config.import_from(&path)?;
+    if let Err(error) = apply_launch_at_login(
+        &app,
+        previous.ui.launch_at_login,
+        imported.ui.launch_at_login,
+    ) {
+        tracing::warn!(%error, "imported settings could not update launch at login");
+    }
+    Ok(Some(imported))
 }
 
 #[tauri::command]
@@ -854,6 +870,21 @@ pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
     app.shell()
         .open(parsed.as_str(), None)
         .map_err(|e| e.to_string())
+}
+
+/// Keep the OS login item in sync with the saved setting.
+fn apply_launch_at_login(app: &AppHandle, previous: bool, next: bool) -> Result<(), String> {
+    if previous == next {
+        return Ok(());
+    }
+    use tauri_plugin_autostart::ManagerExt;
+    let autolaunch = app.autolaunch();
+    let result = if next {
+        autolaunch.enable()
+    } else {
+        autolaunch.disable()
+    };
+    result.map_err(|error| format!("launch at login could not be changed: {error}"))
 }
 
 fn remove_history_audio(relative: &str) {

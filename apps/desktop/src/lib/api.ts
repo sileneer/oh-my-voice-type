@@ -145,7 +145,7 @@ export interface Settings {
     prewarm?: boolean;
     max_recording_seconds?: number;
   };
-  ui: { locale: string; theme: string; onboarding_completed?: boolean | null; close_to_tray?: boolean; check_for_updates?: boolean };
+  ui: { locale: string; theme: string; onboarding_completed?: boolean | null; close_to_tray?: boolean; check_for_updates?: boolean; launch_at_login?: boolean };
 }
 
 export interface HistoryEntry {

@@ -532,6 +532,8 @@ pub struct UiSettings {
     pub close_to_tray: bool,
     /// Check GitHub Releases for a new version in the background.
     pub check_for_updates: bool,
+    /// Register the app to start with the system session (tray only).
+    pub launch_at_login: bool,
 }
 
 impl Default for UiSettings {
@@ -542,6 +544,7 @@ impl Default for UiSettings {
             onboarding_completed: None,
             close_to_tray: true,
             check_for_updates: true,
+            launch_at_login: false,
         }
     }
 }
