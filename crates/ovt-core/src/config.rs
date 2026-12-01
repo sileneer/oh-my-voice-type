@@ -168,6 +168,9 @@ pub struct DictationSettings {
     pub default_tone: String,
     /// Voice snippets: saying the cue inserts the saved text.
     pub snippets: Vec<Snippet>,
+    /// Deterministic find-and-replace rules applied to every dictated result,
+    /// e.g. an engine that always hears "cube cronets" → "Kubernetes".
+    pub replacements: Vec<Replacement>,
     /// Put a space between Chinese/Japanese characters and Latin letters or digits.
     pub cjk_spacing: bool,
     /// Remove the final full stop, as people do in chat messages.
@@ -204,6 +207,20 @@ pub struct Snippet {
     pub text: String,
 }
 
+/// Maximum number of find-and-replace rules and their lengths.
+pub const MAX_REPLACEMENTS: usize = 200;
+pub const MAX_REPLACEMENT_FROM_CHARS: usize = 200;
+pub const MAX_REPLACEMENT_TO_CHARS: usize = 4000;
+
+/// A deterministic correction applied to the final text, e.g. a name the
+/// recogniser always misspells.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Replacement {
+    pub from: String,
+    /// Replacement text; empty deletes the matched phrase.
+    pub to: String,
+}
+
 impl Default for DictationSettings {
     fn default() -> Self {
         Self {
@@ -216,6 +233,7 @@ impl Default for DictationSettings {
             default_mode: SessionMode::Dictate,
             default_tone: String::new(),
             snippets: Vec::new(),
+            replacements: Vec::new(),
             cjk_spacing: false,
             drop_trailing_period: false,
             voice_commands: true,
@@ -761,6 +779,31 @@ impl Settings {
             }
             if !cues.insert(cue.to_lowercase()) {
                 return Err(config_error("snippet cues must be unique"));
+            }
+        }
+        if self.dictation.replacements.len() > MAX_REPLACEMENTS {
+            return Err(config_error(format!(
+                "at most {MAX_REPLACEMENTS} text replacements are allowed"
+            )));
+        }
+        let mut replacements = HashSet::new();
+        for replacement in &self.dictation.replacements {
+            let from = replacement.from.trim();
+            if from.is_empty() {
+                return Err(config_error("replacement text must not be empty"));
+            }
+            if from.chars().count() > MAX_REPLACEMENT_FROM_CHARS {
+                return Err(config_error(format!(
+                    "replacement text must be at most {MAX_REPLACEMENT_FROM_CHARS} characters"
+                )));
+            }
+            if replacement.to.chars().count() > MAX_REPLACEMENT_TO_CHARS {
+                return Err(config_error(format!(
+                    "replacement result must be at most {MAX_REPLACEMENT_TO_CHARS} characters"
+                )));
+            }
+            if !replacements.insert(from.to_lowercase()) {
+                return Err(config_error("replacement texts must be unique"));
             }
         }
         if self.context.max_caret_chars > 4000 {
@@ -1325,6 +1368,28 @@ mod tests {
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
+        settings.validate().unwrap();
+
+        // Text replacements: non-empty unique sources, bounded lengths.
+        settings.dictation.replacements.push(Replacement {
+            from: String::new(),
+            to: "x".into(),
+        });
+        assert!(settings.validate().is_err());
+        settings.dictation.replacements[0].from = "cube cronets".into();
+        settings.dictation.replacements[0].to = "Kubernetes".into();
+        settings.validate().unwrap();
+        settings.dictation.replacements.push(Replacement {
+            from: "Cube Cronets".into(),
+            to: "K8s".into(),
+        });
+        assert!(settings.validate().is_err());
+        settings.dictation.replacements[1].from = "x".repeat(MAX_REPLACEMENT_FROM_CHARS + 1);
+        assert!(settings.validate().is_err());
+        settings.dictation.replacements[1].from = "short".into();
+        settings.dictation.replacements[1].to = "y".repeat(MAX_REPLACEMENT_TO_CHARS + 1);
+        assert!(settings.validate().is_err());
+        settings.dictation.replacements.clear();
         settings.validate().unwrap();
     }
 

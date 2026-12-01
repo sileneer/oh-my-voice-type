@@ -24,6 +24,13 @@ export interface Snippet {
   text: string;
 }
 
+/** Deterministic find-and-replace rule applied to dictations. */
+export interface Replacement {
+  from: string;
+  /** Empty removes the matched phrase. */
+  to: string;
+}
+
 /** Result of restoring a JSON history backup. */
 export interface HistoryImportSummary {
   imported: number;
@@ -140,6 +147,7 @@ export interface Settings {
     default_mode?: Mode;
     default_tone?: string | null;
     snippets?: Snippet[];
+    replacements?: Replacement[];
     cjk_spacing?: boolean;
     drop_trailing_period?: boolean;
     voice_commands?: boolean;

@@ -409,6 +409,15 @@ impl DictationEngine {
                         )
                     });
         }
+        // Deterministic corrections run last so they also see snippet output.
+        // Answers and translations are prose the model wrote, not a transcript,
+        // so they are left alone.
+        if matches!(input.mode, Mode::Dictate | Mode::Notes) {
+            final_text = crate::postprocess::apply_replacements(
+                &self.settings.dictation.replacements,
+                &final_text,
+            );
+        }
         self.deliver(
             id, raw_text, final_text, input, started, asr_ms, cleanup_ms, warnings, insert,
             on_stage,

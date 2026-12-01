@@ -3,7 +3,7 @@
 //! and Latin text, and an optional trailing full stop removal for chat-style
 //! messages. Nothing here calls a provider, so it is cheap and testable.
 
-use crate::config::{DictationSettings, PunctuationStyle, Snippet};
+use crate::config::{DictationSettings, PunctuationStyle, Replacement, Snippet};
 
 /// Whole-utterance snippet lookup. Returns the saved text when the transcript
 /// is nothing but a snippet cue (ignoring case, surrounding whitespace and
@@ -27,14 +27,35 @@ pub fn whole_snippet<'a>(snippets: &'a [Snippet], text: &str) -> Option<&'a str>
 /// cues containing CJK characters match anywhere. Longer cues win over
 /// shorter ones that overlap them.
 pub fn expand_inline_snippets(snippets: &[Snippet], text: &str) -> String {
-    let mut rules: Vec<(&str, &str)> = snippets
+    let rules: Vec<(&str, &str)> = snippets
         .iter()
         .map(|snippet| (snippet.trigger.trim(), snippet.text.as_str()))
         .filter(|(cue, expansion)| !cue.is_empty() && !expansion.trim().is_empty())
         .collect();
+    replace_inline_rules(&rules, text)
+}
+
+/// Apply the user's deterministic find-and-replace rules to the final text.
+/// Matching is the same as inline snippets (whole words for Latin text,
+/// anywhere for CJK, longer sources first); an empty result deletes the match,
+/// which is how filler phrases are removed.
+pub fn apply_replacements(replacements: &[Replacement], text: &str) -> String {
+    let rules: Vec<(&str, &str)> = replacements
+        .iter()
+        .map(|replacement| (replacement.from.trim(), replacement.to.as_str()))
+        .filter(|(from, _)| !from.is_empty())
+        .collect();
+    replace_inline_rules(&rules, text)
+}
+
+/// Replace rules in one left-to-right pass. Latin-only cues must stand on word
+/// boundaries ("my email" does not match inside "dummy emails"); cues with CJK
+/// characters match anywhere. Longer cues win over shorter overlapping ones.
+fn replace_inline_rules(rules: &[(&str, &str)], text: &str) -> String {
     if rules.is_empty() {
         return text.to_string();
     }
+    let mut rules: Vec<(&str, &str)> = rules.to_vec();
     rules.sort_by_key(|(cue, _)| std::cmp::Reverse(cue.chars().count()));
 
     let chars: Vec<char> = text.chars().collect();
@@ -340,6 +361,13 @@ mod tests {
         }
     }
 
+    fn rep(from: &str, to: &str) -> Replacement {
+        Replacement {
+            from: from.into(),
+            to: to.into(),
+        }
+    }
+
     #[test]
     fn whole_snippet_ignores_case_and_punctuation() {
         let snippets = vec![
@@ -390,6 +418,47 @@ mod tests {
             "请寄到北京市海淀区谢谢"
         );
         assert_eq!(expand_inline_snippets(&snippets, "家庭地址"), "家庭A");
+    }
+
+    #[test]
+    fn replacements_fix_names_and_drop_fillers() {
+        let rules = vec![
+            rep("cube cronets", "Kubernetes"),
+            rep("嗯", ""),
+            rep("you know", ""),
+        ];
+        assert_eq!(
+            apply_replacements(&rules, "Deploy cube cronets today."),
+            "Deploy Kubernetes today."
+        );
+        // Whole words only for Latin text, case-insensitively.
+        assert_eq!(
+            apply_replacements(&rules, "The Cube Cronets docs."),
+            "The Kubernetes docs."
+        );
+        assert_eq!(
+            apply_replacements(&rules, "a cubecronets build"),
+            "a cubecronets build"
+        );
+        // CJK rules match inside a sentence and an empty result deletes.
+        assert_eq!(apply_replacements(&rules, "嗯我觉得可以"), "我觉得可以");
+        assert_eq!(
+            apply_replacements(&rules, "It is, you know, fine."),
+            "It is, , fine."
+        );
+    }
+
+    #[test]
+    fn replacements_prefer_longer_sources_and_ignore_blank_rules() {
+        let rules = vec![rep("", "x"), rep("API", "接口"), rep("API key", "密钥")];
+        assert_eq!(
+            apply_replacements(&rules, "Put the API key in the API tab."),
+            "Put the 密钥 in the 接口 tab."
+        );
+        assert_eq!(
+            apply_replacements(&rules, "Nothing to change."),
+            "Nothing to change."
+        );
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! cleanup, insertion and history — including fallbacks.
 
 use async_trait::async_trait;
-use ovt_core::config::{AppTone, Settings};
+use ovt_core::config::{AppTone, Replacement, Settings};
 use ovt_core::dictation::{prepare_audio, DictationEngine, DictationInput};
 use ovt_core::dictionary::Dictionary;
 use ovt_core::history::HistoryRepo;
@@ -497,6 +497,27 @@ async fn app_rule_overrides_the_recognition_language() {
         asr.capture.lock().unwrap().language.as_deref(),
         Some("en-US")
     );
+}
+
+#[tokio::test]
+async fn text_replacements_fix_the_final_transcript() {
+    let asr = mock_asr("deploy cube cronets");
+    let llm = Arc::new(MockLlm {
+        reply: Ok("Deploy cube cronets.".into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    });
+    let mut settings = Settings::default();
+    settings.dictation.replacements.push(Replacement {
+        from: "cube cronets".into(),
+        to: "Kubernetes".into(),
+    });
+    let engine = engine_with_dict(asr, llm, settings, Dictionary::default());
+    let outcome = engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(outcome.final_text, "Deploy Kubernetes.");
 }
 
 #[tokio::test]
