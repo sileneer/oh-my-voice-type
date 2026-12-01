@@ -189,6 +189,13 @@ pub fn history_stats(
 }
 
 #[tauri::command]
+pub async fn translate_selection(app: AppHandle) -> Result<(), String> {
+    dictation::translate_selection(&app)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn history_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let audio = state
         .history

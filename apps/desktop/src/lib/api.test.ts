@@ -45,6 +45,7 @@ describe("IPC payload decoding", () => {
       pending_id: null,
     });
     expect(decodeSessionState({ state: "recording", mode: "unknown" }).mode).toBeUndefined();
+    expect(decodeSessionState({ state: "recording", mode: "ask" }).mode).toBe("ask");
     expect(decodeSessionState(null).state).toBe("error");
   });
 

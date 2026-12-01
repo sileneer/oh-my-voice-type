@@ -25,6 +25,7 @@ function props(overrides: Partial<Parameters<typeof DictationPanel>[0]> = {}) {
     onStart: vi.fn(),
     onCancel: vi.fn(),
     onOpenHotkeys: vi.fn(),
+    onTranslateSelection: vi.fn(),
     ...overrides,
   };
 }
@@ -40,10 +41,12 @@ describe("DictationPanel", () => {
     });
     const { rerender } = render(<DictationPanel {...panelProps} />);
     expect(screen.getByRole("button", { name: "Start translating" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Translate selected text" })).toBeDisabled();
     expect(screen.getByText("Translation requires a working LLM provider.")).toBeInTheDocument();
 
     rerender(<DictationPanel {...props({ mode: "translate" })} />);
     expect(screen.getByRole("button", { name: "Start translating" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Translate selected text" })).toBeEnabled();
   });
 
   it("shows the hotkey for the selected mode and links to its settings", async () => {

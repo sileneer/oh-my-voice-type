@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, RotateCcw } from "lucide-react";
-import { api, type ApiStatus, type HistoryEntry, type Mode, type SessionState, type Settings } from "@/lib/api";
+import { api, events, type ApiStatus, type HistoryEntry, type Mode, type SessionState, type Settings } from "@/lib/api";
 import { localizeHotkey, type Locale, type TFunc } from "@/i18n";
 import { formatWhen } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ export function HomePage({
   onStart,
   onCancel,
   onOpenHotkeys,
+  onTranslateSelection,
   onRefreshPermissions,
 }: {
   settings: Settings;
@@ -47,6 +48,7 @@ export function HomePage({
   onStart: () => void;
   onCancel: () => void;
   onOpenHotkeys: () => void;
+  onTranslateSelection: () => void;
   onRefreshPermissions: () => Promise<void>;
 }) {
   const [recent, setRecent] = useState<HistoryEntry[]>([]);
@@ -61,6 +63,16 @@ export function HomePage({
     }
   }, []);
   useEffect(() => { void loadRecent(); }, [loadRecent, session]);
+  // Selection translation and other quick actions finish without a session
+  // state change, so refresh the recent list on the outcome event too.
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    void events.onSessionOutcome(() => { if (active) void loadRecent(); }).then((fn) => {
+      if (active) unsubscribe = fn; else fn();
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [loadRecent]);
 
   const refreshPermissions = async () => {
     setRefreshing(true);
@@ -91,6 +103,7 @@ export function HomePage({
         onStart={onStart}
         onCancel={onCancel}
         onOpenHotkeys={onOpenHotkeys}
+        onTranslateSelection={onTranslateSelection}
       />
       <UsageStats session={session} locale={locale} t={t} />
       <div className="mt-5 grid gap-5 lg:grid-cols-2">

@@ -9,7 +9,7 @@ import {
 } from "../lib/api";
 import { Textarea } from "./ui/textarea";
 import { notify } from "../lib/notify";
-import { localeOptions, localizeHotkey, translationTargets, dictationLanguages, type Locale, type TFunc } from "../i18n";
+import { localeOptions, localizeHotkey, translationTargets, dictationLanguages, type Locale, type MessageKey, type TFunc } from "../i18n";
 import { normalizeThemePreference, themeOptions, useTheme } from "../lib/theme";
 import { hotkeyOptions } from "../lib/hotkeys";
 import { Button } from "./ui/button";
@@ -39,6 +39,15 @@ interface Props {
 
 const NONE = "__none__";
 const KEEP_ALIVE = "mt-0 data-[state=inactive]:hidden";
+
+/** One-click tones for the free-form default-tone field. The stored value is
+ * the instruction itself, so editing the text keeps working as before. */
+const TONE_PRESETS: ReadonlyArray<{ key: MessageKey; value: string }> = [
+  { key: "settings.tonePreset.professional", value: "Professional, polished, and concise." },
+  { key: "settings.tonePreset.friendly", value: "Warm, friendly, and conversational." },
+  { key: "settings.tonePreset.direct", value: "Direct and to the point, with no small talk." },
+  { key: "settings.tonePreset.detailed", value: "Thorough and specific, with concrete details." },
+];
 
 export default function SettingsPanel({ settings, apiStatus, t, locale, onSave, onError, onChanged, onApiStatusChanged, section }: Props) {
   const [tab, setTab] = useState(section?.id ?? "general");
@@ -239,6 +248,12 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
     <div className="space-y-5">
       <Section title={t("settings.tone")} footer={<SaveBar saving={saving} dirty={dirty && !toneMissingApp} t={t} onClick={() => void save()} />}>
         <Field label={t("settings.defaultTone")}><Input value={dictation.default_tone ?? ""} onChange={(event) => setDictation({ ...dictation, default_tone: event.target.value })} placeholder={t("settings.stylePlaceholder")} /></Field>
+        <div className="flex flex-wrap gap-2">
+          {TONE_PRESETS.map((preset) => (
+            <Button key={preset.key} type="button" size="sm" variant={dictation.default_tone === preset.value ? "secondary" : "outline"} onClick={() => setDictation({ ...dictation, default_tone: preset.value })}>{t(preset.key)}</Button>
+          ))}
+          {(dictation.default_tone ?? "").trim() !== "" && <Button type="button" size="sm" variant="ghost" onClick={() => setDictation({ ...dictation, default_tone: "" })}>{t("settings.tonePreset.clear")}</Button>}
+        </div>
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-medium">{t("settings.appTone")}</h3><Button type="button" variant="outline" size="sm" onClick={addTone}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></div>
           {toneMissingApp && <p className="text-xs text-destructive" role="alert">{t("settings.appToneMissingApp")}</p>}

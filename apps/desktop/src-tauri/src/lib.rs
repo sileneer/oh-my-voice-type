@@ -66,6 +66,7 @@ pub fn run() {
             commands::session_start,
             commands::session_cancel,
             commands::dictation_cancel,
+            commands::translate_selection,
             commands::pill_hide,
             commands::history_list,
             commands::history_stats,

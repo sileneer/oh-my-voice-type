@@ -256,6 +256,7 @@ export const api = {
   permissionStatus: () => invoke<Record<string, string>>("permission_status"),
   toggle: () => invoke<void>("dictation_toggle"),
   cancel: () => invoke<void>("dictation_cancel"),
+  translateSelection: () => invoke<void>("translate_selection"),
   pillHide: () => invoke<void>("pill_hide"),
   sessionStart: (request: SessionRequest) => invoke<{ session_id: string }>("session_start", { request }),
   // Tauri 2 maps every Rust command parameter to a camelCase key; snake_case
@@ -330,6 +331,11 @@ export function missingProfileStatus(): ApiStatus {
 // IPC payloads are untrusted at the boundary: check each consumed field with
 // typeof/Array.isArray before reading it.
 
+/** Every mode the backend can report; keep in sync with `SessionMode`. */
+export function isMode(value: unknown): value is Mode {
+  return value === "dictate" || value === "translate" || value === "edit_selection" || value === "ask";
+}
+
 export function decodeSessionState(payload: unknown): SessionStateEvent {
   if (typeof payload !== "object" || payload === null) {
     return { state: "error" };
@@ -346,11 +352,7 @@ export function decodeSessionState(payload: unknown): SessionStateEvent {
     "session_id" in payload && typeof payload.session_id === "string"
       ? payload.session_id
       : undefined;
-  const mode =
-    "mode" in payload &&
-    (payload.mode === "dictate" || payload.mode === "translate" || payload.mode === "edit_selection")
-      ? payload.mode
-      : undefined;
+  const mode = "mode" in payload && isMode(payload.mode) ? payload.mode : undefined;
   const elapsed =
     "elapsed_ms" in payload && typeof payload.elapsed_ms === "number"
       ? payload.elapsed_ms

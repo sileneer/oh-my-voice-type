@@ -192,6 +192,7 @@ export function installTauriMock() {
         return { session_id: sessionId };
       }
       case "dictation_toggle": return undefined;
+      case "translate_selection": return undefined;
       case "dictation_cancel":
         if (activeMockSession) {
           cancelledSessions.add(activeMockSession);

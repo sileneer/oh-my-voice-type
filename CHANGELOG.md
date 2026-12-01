@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Dictation language**: choose the recognition language in Settings → Modes and hotkeys (15 languages, default Auto detect) instead of always relying on the provider's auto-detection.
 - **Undo last insertion**: the tray menu can remove the text typed by the most recent dictation within two minutes. It refuses when focus moved to another app or the text around the cursor changed, so it cannot delete what you typed yourself.
 - **Copy original**: history details can copy the raw speech-recognition transcript next to the cleaned text.
+- **Translate a selection without recording**: select text in any app and use *Translate selection* from the tray or the button on Home (Translate mode). The translation replaces the selection in place and is saved to history; if the selection moved meanwhile, it is copied to the clipboard instead.
+- **Tone presets** (Settings → Personalization): Professional, Friendly, Direct and Detailed fill the default tone with one click, alongside the free-form instruction.
+- **More translation languages**: 33 additional targets, from Afrikaans to Urdu.
 
 ## [0.1.4] - 2026-12-01
 

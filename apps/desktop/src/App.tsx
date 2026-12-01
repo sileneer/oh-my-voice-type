@@ -144,6 +144,9 @@ export default function App() {
   const cancelSession = useCallback(async () => {
     try { await api.cancel(); } catch (cause) { notify.error(String(cause)); }
   }, []);
+  const translateSelection = useCallback(async () => {
+    try { await api.translateSelection(); } catch (cause) { notify.error(String(cause)); }
+  }, []);
 
   if (loadError) {
     const t = makeT(resolveLocale("auto"));
@@ -186,7 +189,7 @@ export default function App() {
           onNavigate={navigate}
           onOpenProviders={() => openSettings("providers")}
         >
-          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onOpenHotkeys={() => openSettings("modes")} onRefreshPermissions={refreshPermissions} />}
+          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onRefreshPermissions={refreshPermissions} />}
           {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} />}
           {tab === "settings" && <SettingsPanel settings={settings} apiStatus={apiStatus} t={t} locale={locale} onSave={saveSettings} onError={(message) => notify.error(message)} onChanged={refreshSettings} onApiStatusChanged={refreshStatus} section={settingsSection} />}
         </AppShell>

@@ -1528,6 +1528,142 @@ pub async fn reprocess_history(
         .ok_or_else(|| ovt_core::Error::Db("new history entry was not saved".into()))
 }
 
+/// The active LLM, without requiring an ASR profile: selection translation
+/// never records audio.
+fn build_active_llm(settings: &Settings) -> Result<Arc<dyn LlmProvider>, String> {
+    let llm = settings
+        .llm_profiles
+        .iter()
+        .find(|profile| Some(&profile.id) == settings.active_llm_profile_id.as_ref())
+        .ok_or("translation requires an LLM profile; select one in Settings")?;
+    let key_id = llm
+        .credential_id
+        .as_deref()
+        .ok_or("LLM API key missing — add it in Settings")?;
+    let vault = keys::SystemCredentialStore;
+    let key = vault
+        .load(key_id)
+        .map_err(|error| error.to_string())?
+        .ok_or("bound LLM API key is missing")?;
+    build_llm(llm, &key).ok_or_else(|| "LLM profile is not configured".into())
+}
+
+/// Translate the selected text in place without recording. Triggered from the
+/// tray so translation does not require speaking a whole take.
+pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
+    if is_active() {
+        return Err(ovt_core::Error::Config(
+            "another voice session is already active".into(),
+        ));
+    }
+    let app_for_capture = app.clone();
+    let (target, settings, llm, dictionary) = tauri::async_runtime::spawn_blocking(move || {
+        let state = app_for_capture.state::<commands::AppState>();
+        let settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
+        // Selecting the tray item may focus this app; hand focus back to the
+        // text the user selected before reading the selection.
+        let own = state
+            .inserters
+            .context
+            .capture()
+            .is_ok_and(|target| platform::is_own_target(&target));
+        platform::yield_focus_to_previous_app(&app_for_capture, own);
+        let target = state.inserters.context.capture_selection()?;
+        validate_edit_target(&target)?;
+        let llm = build_active_llm(&settings).map_err(ovt_core::Error::Config)?;
+        let dictionary = state.dictionary.snapshot();
+        Ok::<_, ovt_core::Error>((target, settings, llm, dictionary))
+    })
+    .await
+    .map_err(|error| ovt_core::Error::Config(error.to_string()))??;
+
+    let selection = target
+        .selection
+        .clone()
+        .ok_or_else(|| ovt_core::Error::Insert("select some text first".into()))?;
+    let language = settings.dictation.translate_target.clone();
+    let ctx = ovt_core::prompt::PromptContext {
+        app_name: target.app_name.clone(),
+        window_title: target.window_title.clone(),
+        selection: Some(selection.clone()),
+        target_language: Some(language.clone()),
+        dictionary: dictionary.prompt_terms(),
+        app_style: settings.dictation.tone_for_app(target.app_name.as_deref()),
+        ..Default::default()
+    };
+    let (system, mut user) = ovt_core::prompt::build_translate_prompt(&language, &ctx);
+    user.push_str(&selection);
+    let started = Instant::now();
+    let translated = llm
+        .complete(ovt_core::providers::CleanupRequest {
+            system,
+            user,
+            max_tokens: settings.cleanup.max_tokens,
+            temperature: settings.cleanup.temperature,
+        })
+        .await
+        .map(|text| ovt_core::dictation::strip_reasoning(&text))?;
+    let cleanup_ms = started.elapsed().as_millis() as u64;
+    let final_text = ovt_core::postprocess::format_output(&settings.dictation, translated.trim());
+    if final_text.trim().is_empty() || final_text.trim() == ovt_core::prompt::EMPTY_SENTINEL {
+        return Err(ovt_core::Error::ProviderResponse(
+            "the translation came back empty".into(),
+        ));
+    }
+
+    let app_for_deliver = app.clone();
+    let text_for_delivery = final_text.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app_for_deliver.state::<commands::AppState>();
+        if let Err(error) = state
+            .inserters
+            .context
+            .replace_selection(&target, &text_for_delivery)
+        {
+            // Never lose the translation when the selection moved meanwhile.
+            let _ = state.inserters.inserter.copy(&text_for_delivery);
+            return Err(ovt_core::Error::Insert(format!(
+                "{error}; the translation was copied to the clipboard — paste it manually"
+            )));
+        }
+        if let Some(history) = &state.history {
+            let entry = HistoryEntry {
+                id: uuid::Uuid::new_v4().to_string(),
+                created_at_ms: ovt_core::dictation::unix_now_ms(),
+                mode: "translate".into(),
+                app_name: target.app_name.clone(),
+                raw_text: selection.clone(),
+                final_text: text_for_delivery.clone(),
+                asr_ms: None,
+                cleanup_ms: Some(cleanup_ms),
+                insert_ok: true,
+                pinned: false,
+                target_language: Some(language.clone()),
+                audio_path: None,
+                delivery_status: "inserted".into(),
+                warnings_json: "[]".into(),
+                source_pending_id: None,
+            };
+            history.insert(&entry)?;
+        }
+        Ok::<_, ovt_core::Error>(())
+    })
+    .await
+    .map_err(|error| ovt_core::Error::Config(error.to_string()))??;
+
+    // Refresh history and recent lists without a reload.
+    let _ = app.emit(
+        "session:outcome",
+        serde_json::json!({
+            "mode": "translate",
+            "final_text": final_text,
+            "inserted": true,
+            "translated_selection": true,
+        }),
+    );
+    Ok(())
+}
+
 fn update_tray(app: &AppHandle) {
     crate::tray::update(app);
 }

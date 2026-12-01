@@ -16,6 +16,7 @@ struct TrayItems {
     translate: MenuItem<Wry>,
     edit: MenuItem<Wry>,
     ask: MenuItem<Wry>,
+    translate_selection: MenuItem<Wry>,
     undo: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     recovery: MenuItem<Wry>,
@@ -34,6 +35,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         translate: item("translate")?,
         edit: item("edit")?,
         ask: item("ask")?,
+        translate_selection: item("translate_selection")?,
         undo: item("undo")?,
         stop: item("stop")?,
         recovery: item("recovery")?,
@@ -48,6 +50,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.translate)
         .item(&items.edit)
         .item(&items.ask)
+        .item(&items.translate_selection)
         .item(&items.undo)
         .item(&items.stop)
         .separator()
@@ -130,6 +133,11 @@ pub fn update(app: &AppHandle) {
     set(&items.edit, label("Edit selection", "编辑选区"), !active);
     set(&items.ask, label("Ask", "提问"), !active);
     set(
+        &items.translate_selection,
+        label("Translate selection", "翻译选区"),
+        !active,
+    );
+    set(
         &items.undo,
         label("Undo last insertion", "撤销上次插入"),
         !active && crate::dictation::has_undoable_insertion(),
@@ -181,6 +189,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "translate" => spawn_start(app, SessionMode::Translate),
         "edit" => spawn_start(app, SessionMode::EditSelection),
         "ask" => spawn_start(app, SessionMode::Ask),
+        "translate_selection" => spawn_translate_selection(app),
         "undo" => undo_last(app),
         "stop" => {
             let _ = crate::dictation::request_stop(app);
@@ -236,6 +245,20 @@ fn spawn_start(app: &AppHandle, mode: SessionMode) {
             },
         ) {
             crate::dictation::report_start_error(&app, &error.to_string());
+        }
+    });
+}
+
+/// Translate the selection without recording; the work itself mixes blocking
+/// accessibility calls with an async LLM request, so it runs as a task.
+fn spawn_translate_selection(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = crate::dictation::translate_selection(&app).await {
+            let _ = app.emit(
+                "session:error",
+                serde_json::json!({ "message": error.to_string() }),
+            );
         }
     });
 }

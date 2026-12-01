@@ -29,6 +29,7 @@ export function DictationPanel({
   onStart,
   onCancel,
   onOpenHotkeys,
+  onTranslateSelection,
 }: {
   settings: Settings;
   apiStatus: ApiStatus;
@@ -43,6 +44,7 @@ export function DictationPanel({
   onStart: () => void;
   onCancel: () => void;
   onOpenHotkeys: () => void;
+  onTranslateSelection: () => void;
 }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -127,14 +129,22 @@ export function DictationPanel({
       </div>
 
       {mode === "translate" && (
-        <div className="mt-4 max-w-xs">
-          <Label htmlFor="translate-target" className="mb-1.5 block text-xs">{t("home.translateTarget")}</Label>
-          <Select value={targetLanguage} onValueChange={onTargetChange} disabled={active || busy}>
-            <SelectTrigger id="translate-target"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {translationTargets(targetLanguage).map((language) => <SelectItem key={language} value={language}>{language}</SelectItem>)}
-            </SelectContent>
-          </Select>
+        <div className="mt-4 space-y-2">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-full max-w-xs">
+              <Label htmlFor="translate-target" className="mb-1.5 block text-xs">{t("home.translateTarget")}</Label>
+              <Select value={targetLanguage} onValueChange={onTargetChange} disabled={active || busy}>
+                <SelectTrigger id="translate-target"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {translationTargets(targetLanguage).map((language) => <SelectItem key={language} value={language}>{language}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={onTranslateSelection} disabled={active || busy || apiStatus.llm.state !== "ready"}>
+              <Languages className="size-4" aria-hidden="true" />{t("home.translateSelection")}
+            </Button>
+          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("home.translateSelectionHint")}</p>
         </div>
       )}
 
