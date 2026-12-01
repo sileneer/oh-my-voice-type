@@ -99,6 +99,11 @@ static ACTIVE: LazyLock<Mutex<Option<ActiveSession>>> = LazyLock::new(|| Mutex::
 /// to notice a mistake, short enough that the caret rarely moved elsewhere.
 const UNDO_WINDOW: Duration = Duration::from_secs(120);
 
+/// How long "edit the last dictation" may still target an insertion. Longer
+/// than the undo window: rewriting a sentence is a normal follow-up, not a
+/// mistake to take back.
+const EDIT_LAST_WINDOW: Duration = Duration::from_secs(300);
+
 /// What the last successful delivery typed, so "undo last insertion" can take
 /// it back. Only kept in memory: after a restart there is nothing to undo.
 struct LastInsertion {
@@ -117,6 +122,28 @@ fn remember_insertion(target: &TargetInfo, text: &str) {
         target: target.clone(),
         at: Instant::now(),
     });
+}
+
+/// Text of the most recent insertion, when `current` is still the target and
+/// it is recent enough. Used by the edit hotkey when nothing is selected, so
+/// "make this shorter" rewrites what was just dictated.
+fn last_insertion_for_edit(current: &TargetInfo) -> Option<String> {
+    let guard = LAST_INSERTION
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let last = guard.as_ref()?;
+    if last.at.elapsed() > EDIT_LAST_WINDOW || last.text.trim().is_empty() {
+        return None;
+    }
+    if last.target.stable_target_id.is_some()
+        && current.stable_target_id != last.target.stable_target_id
+    {
+        return None;
+    }
+    if last.target.stable_target_id.is_none() && last.target.app_name != current.app_name {
+        return None;
+    }
+    Some(last.text.clone())
 }
 
 pub fn has_undoable_insertion() -> bool {
@@ -274,9 +301,33 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
     };
     // Capture the target first: an app rule may skip cleanup, in which case
     // the LLM (and its keychain lookup) is not needed at all.
+    let mut edit_last: Option<String> = None;
     let (target, skip_cleanup) = {
         let mut target = if request.mode == SessionMode::EditSelection {
-            state.inserters.context.capture_selection()?
+            match state.inserters.context.capture_selection() {
+                Ok(target) => target,
+                // Nothing is selected: with a recent dictation in this same
+                // target, "edit that instead" is what the user means.
+                Err(error) => {
+                    // Only "nothing is selected" falls back to the last
+                    // insertion; an unsupported control or missing permission
+                    // must keep its own error.
+                    let message = error.to_string();
+                    if !message.contains("select non-empty text")
+                        && !message.contains("the selection is empty")
+                    {
+                        return Err(error);
+                    }
+                    let current = state.inserters.context.capture()?;
+                    let Some(previous) = last_insertion_for_edit(&current) else {
+                        return Err(error);
+                    };
+                    let mut target = current;
+                    target.selection = Some(previous.clone());
+                    edit_last = Some(previous);
+                    target
+                }
+            }
         } else {
             state.inserters.context.capture()?
         };
@@ -294,7 +345,17 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
             ));
         }
         if request.mode == SessionMode::EditSelection {
-            validate_edit_target(&target)?;
+            if edit_last.is_some() {
+                // Replacing our own last insertion only needs a writable field;
+                // the caret tail is verified again right before delivery.
+                if target.secure_field {
+                    return Err(ovt_core::Error::Insert(
+                        "the focused field is secure; selection editing is blocked".into(),
+                    ));
+                }
+            } else {
+                validate_edit_target(&target)?;
+            }
         }
         let skip_cleanup = settings
             .dictation
@@ -355,6 +416,7 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
                 request.mode,
                 target_language,
                 target,
+                edit_last,
                 settings,
                 providers,
                 token_for_task,
@@ -457,6 +519,7 @@ async fn run_session(
     mode: SessionMode,
     target_language: Option<String>,
     target: TargetInfo,
+    edit_last: Option<String>,
     settings: Settings,
     providers: SessionProviders,
     token: CancellationToken,
@@ -468,6 +531,7 @@ async fn run_session(
         mode,
         target_language,
         &target,
+        edit_last,
         &settings,
         providers,
         &token,
@@ -490,6 +554,7 @@ async fn run_session_inner(
     mode: SessionMode,
     target_language: Option<String>,
     target: &TargetInfo,
+    edit_last: Option<String>,
     settings: &Settings,
     providers: SessionProviders,
     token: &CancellationToken,
@@ -657,6 +722,7 @@ async fn run_session_inner(
     let pending_id = meta.pending_id.clone();
     let expected_target = target.clone();
     let token_for_insert = token.clone();
+    let edit_last_for_insert = edit_last;
     let insert = move |text: &str| {
         if token_for_insert.is_cancelled() {
             return Err(ovt_core::Error::Cancelled);
@@ -686,7 +752,7 @@ async fn run_session_inner(
                 "refusing to deliver into oh-my-voice-type".into(),
             ));
         }
-        if mode == SessionMode::EditSelection {
+        if mode == SessionMode::EditSelection && edit_last_for_insert.is_none() {
             let selected = state.inserters.context.capture_selection()?;
             validate_edit_target(&selected)?;
             if selected.stable_target_id != expected_target.stable_target_id
@@ -704,7 +770,31 @@ async fn run_session_inner(
         if token_for_insert.is_cancelled() {
             return Err(ovt_core::Error::Cancelled);
         }
-        if mode == SessionMode::EditSelection {
+        if let Some(previous) = &edit_last_for_insert {
+            // Rewrite the text we typed ourselves: the caret must still sit
+            // right after it, and only exactly that text is deleted.
+            let chars = previous.chars().count();
+            let before = state
+                .inserters
+                .context
+                .text_before_caret(chars + 16)
+                .ok_or_else(|| {
+                    ovt_core::Error::Insert(
+                        "this app does not expose the text around the cursor; select the text to edit instead"
+                            .into(),
+                    )
+                })?;
+            if !tail_matches(&before, previous) {
+                return Err(ovt_core::Error::Insert(
+                    "the last insertion changed, so it was left alone".into(),
+                ));
+            }
+            platform::delete_backwards(chars)?;
+            state.inserters.inserter.insert(text)?;
+            remember_insertion(&current, text);
+            update_tray(&app_for_insert);
+            Ok(())
+        } else if mode == SessionMode::EditSelection {
             state
                 .inserters
                 .context

@@ -167,6 +167,10 @@ export function DictationPanel({
         </div>
       )}
 
+      {mode === "edit_selection" && (
+        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{t("home.editSelectionHint")}</p>
+      )}
+
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-5">
         <Button type="button" size="lg" onClick={active || busy ? onCancel : onStart} disabled={session === "cancelling" || (!active && !busy && unavailable)} variant={active || busy ? "destructive" : "default"}>
           {active || busy ? <Square className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
