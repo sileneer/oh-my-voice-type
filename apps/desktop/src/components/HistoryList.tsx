@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
-  Pin, RotateCcw, Search, Trash2, TriangleAlert, Upload, X,
+  Pin, Replace, RotateCcw, Search, Trash2, TriangleAlert, Upload, X,
 } from "lucide-react";
 import {
-  api, events, type HistoryEntry, type HistoryQuery, type Mode, type PendingRecord,
+  api, events, type HistoryEntry, type HistoryQuery, type Mode, type PendingRecord, type Replacement,
 } from "../lib/api";
 import { notify } from "../lib/notify";
 import { localizeHotkey, type Locale, type MessageKey, type TFunc } from "../i18n";
@@ -48,6 +48,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
   const [dictionaryTerm, setDictionaryTerm] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [replacementSuggestion, setReplacementSuggestion] = useState<Replacement | null>(null);
   const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -61,10 +62,12 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const loadApps = useCallback(async () => {
     try { setApps(await api.historyApps()); } catch { setApps([]); }
   }, []);
-  // Suggest vocabulary from the cleanup's own corrections for the open entry.
+  // Suggest vocabulary and a deterministic replacement from the cleanup's own
+  // corrections for the open entry.
   useEffect(() => {
     if (!selected) {
       setSuggestions([]);
+      setReplacementSuggestion(null);
       return;
     }
     let active = true;
@@ -72,6 +75,11 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       if (active) setSuggestions(terms);
     }).catch(() => {
       if (active) setSuggestions([]);
+    });
+    void api.historySuggestReplacement(selected.id).then((rule) => {
+      if (active) setReplacementSuggestion(rule);
+    }).catch(() => {
+      if (active) setReplacementSuggestion(null);
     });
     return () => { active = false; };
   }, [selected]);
@@ -172,6 +180,19 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       await api.historyAddToDictionary(selected.id, term);
       setSuggestions((current) => current.filter((value) => value !== term));
       notify.success(t("history.termAdded"));
+    } catch (cause) { fail(cause); }
+  };
+  // Save through the normal settings command so validation and the
+  // settings:changed event happen exactly once.
+  const addReplacement = async (rule: Replacement) => {
+    try {
+      const settings = await api.getSettings();
+      const existing = settings.dictation.replacements ?? [];
+      if (!existing.some((item) => item.from.trim().toLowerCase() === rule.from.trim().toLowerCase())) {
+        await api.setSettings({ ...settings, dictation: { ...settings.dictation, replacements: [...existing, rule] } });
+      }
+      setReplacementSuggestion(null);
+      notify.success(t("history.replacementAdded"));
     } catch (cause) { fail(cause); }
   };
   const retryPending = async (record: PendingRecord) => {
@@ -378,6 +399,8 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
         onAddDictionary={openDictionary}
         suggestions={suggestions}
         onLearnTerm={(term) => void learnTerm(term)}
+        replacement={replacementSuggestion}
+        onAddReplacement={(rule) => void addReplacement(rule)}
       />
 
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
@@ -403,7 +426,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   );
 }
 
-function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReprocess, onExportAudio, onAddDictionary, suggestions, onLearnTerm }: {
+function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReprocess, onExportAudio, onAddDictionary, suggestions, onLearnTerm, replacement, onAddReplacement }: {
   entry: HistoryEntry | null;
   locale: Locale;
   t: TFunc;
@@ -415,6 +438,8 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRep
   onAddDictionary: () => void;
   suggestions: string[];
   onLearnTerm: (term: string) => void;
+  replacement: Replacement | null;
+  onAddReplacement: (rule: Replacement) => void;
 }) {
   return (
     <Sheet open={entry !== null} onOpenChange={(open) => !open && onClose()}>
@@ -430,7 +455,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRep
             <div><dt className="text-xs text-muted-foreground">{t("home.translateTarget")}</dt><dd>{entry.target_language || "—"}</dd></div>
           </dl>
           {entry.warnings && entry.warnings.length > 0 && <div className="whitespace-pre-line rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">{entry.warnings.map((warning) => localizeMessage(warning, locale, t)).join("\n")}</div>}
-          {suggestions.length > 0 && (
+          {(suggestions.length > 0 || replacement) && (
             <section className="rounded-md border border-border bg-muted/40 p-3">
               <h3 className="text-xs font-medium text-muted-foreground">{t("history.suggestedTerms")}</h3>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("history.suggestedTermsHint")}</p>
@@ -440,6 +465,11 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRep
                     <BookPlus className="size-3.5" aria-hidden="true" />{term}
                   </Button>
                 ))}
+                {replacement && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => onAddReplacement(replacement)}>
+                    <Replace className="size-3.5" aria-hidden="true" />{t("history.alwaysReplace", { from: replacement.from, to: replacement.to })}
+                  </Button>
+                )}
               </div>
             </section>
           )}

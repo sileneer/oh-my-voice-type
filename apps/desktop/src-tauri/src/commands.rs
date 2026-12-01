@@ -478,6 +478,40 @@ pub fn history_suggest_terms(
     ))
 }
 
+/// A deterministic "always replace this with that" rule for the correction in
+/// a history entry, offered next to the vocabulary suggestion. Only modes that
+/// apply replacements (dictation and notes) can produce one.
+#[tauri::command]
+pub fn history_suggest_replacement(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<ovt_core::config::Replacement>, String> {
+    let entry = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("history entry not found")?;
+    if entry.mode != "dictate" && entry.mode != "notes" {
+        return Ok(None);
+    }
+    let existing: Vec<String> = state
+        .config
+        .snapshot()
+        .map_err(|e| e.to_string())?
+        .dictation
+        .replacements
+        .into_iter()
+        .map(|rule| rule.from)
+        .collect();
+    Ok(ovt_core::dictionary::suggest_replacement(
+        &entry.raw_text,
+        &entry.final_text,
+        &existing,
+    ))
+}
+
 #[tauri::command]
 pub fn history_add_to_dictionary(
     state: State<'_, AppState>,

@@ -24,7 +24,7 @@ export const mockSettings: Settings = {
     app_tones: [{ app: "Slack", style: " concise and friendly" }, { app: "Visual Studio Code", style: "", skip_cleanup: true }], translate_target: "English",
     default_mode: "dictate", default_tone: "Clear and natural",
     snippets: [{ trigger: "my email", text: "me@example.com" }, { trigger: "today", text: "{date}" }],
-    replacements: [{ from: "cube cronets", to: "Kubernetes" }],
+    replacements: [{ from: "my company", to: "Acme Inc." }],
     cjk_spacing: true, drop_trailing_period: false, voice_commands: true, punctuation_style: "cjk_full_width",
   },
   context: { include_app_context: true, include_caret_context: false, max_caret_chars: 300 },
@@ -95,6 +95,9 @@ export function installTauriMock() {
       case "get_settings": return structuredClone(state);
       case "set_settings": {
         Object.assign(state, structuredClone(args.settings));
+        // The backend emits this so every open view picks up the new settings;
+        // without it the preview kept showing stale values after a save.
+        void emit("settings:changed", structuredClone(state));
         return structuredClone(state);
       }
       case "permission_status": return { platform: "windows", microphone: "granted_at_first_capture", accessibility: "not_required" };
@@ -168,6 +171,13 @@ export function installTauriMock() {
       case "history_suggest_terms": {
         const entry = activeHistory.find((item) => item.id === args.id);
         return entry && entry.raw_text !== entry.final_text ? ["Kubernetes"] : [];
+      }
+      case "history_suggest_replacement": {
+        const entry = activeHistory.find((item) => item.id === args.id);
+        if (!entry || (entry.mode !== "dictate" && entry.mode !== "notes") || entry.raw_text === entry.final_text) return null;
+        // Like the backend: an already configured rule is not offered again.
+        const configured = (state.dictation.replacements ?? []).some((rule) => rule.from.trim().toLowerCase() === "cube cronets");
+        return configured ? null : { from: "cube cronets", to: "Kubernetes" };
       }
       case "history_add_to_dictionary": return [{ term: String(args.term) }];
       case "export_history": return true;

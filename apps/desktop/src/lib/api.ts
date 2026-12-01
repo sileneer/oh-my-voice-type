@@ -320,6 +320,8 @@ export const api = {
     invoke<HistoryEntry>("history_reprocess", { id, mode, targetLanguage: targetLanguage ?? null }),
   historyExportAudio: (id: string) => invoke<boolean>("history_export_audio", { id }),
   historySuggestTerms: (id: string) => invoke<string[]>("history_suggest_terms", { id }),
+  historySuggestReplacement: (id: string) =>
+    invoke<Replacement | null>("history_suggest_replacement", { id }),
   historyAddToDictionary: (id: string, term: string) =>
     invoke<DictionaryEntry[]>("history_add_to_dictionary", { id, term }),
   exportHistory: (markdown: string) => invoke<boolean>("export_history", { markdown }),

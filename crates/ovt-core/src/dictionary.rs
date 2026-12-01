@@ -412,10 +412,67 @@ fn join_tokens(tokens: &[String]) -> String {
 /// cronets" → "Kubernetes". Suggestions are for the user to confirm; nothing is
 /// added automatically, and ordinary words and existing terms are filtered out.
 pub fn suggest_terms(raw: &str, final_text: &str, existing: &[String]) -> Vec<String> {
+    let Some((_, candidate)) = correction(raw, final_text) else {
+        return Vec::new();
+    };
+    if existing
+        .iter()
+        .any(|term| term.trim().eq_ignore_ascii_case(candidate.trim()))
+    {
+        return Vec::new();
+    }
+    vec![candidate]
+}
+
+/// A ready-to-use text replacement for the same correction, e.g. "cube
+/// cronets" → "Kubernetes". Offering it is what makes a misheard name stay
+/// fixed even when the dictionary hint alone does not win. `existing` holds the
+/// `from` values of rules that are already configured.
+pub fn suggest_replacement(
+    raw: &str,
+    final_text: &str,
+    existing: &[String],
+) -> Option<crate::config::Replacement> {
+    let old = tokenize(raw);
+    let (old_span, new_span) = corrected_span(raw, final_text)?;
+    let to = join_tokens(&new_span);
+    if !acceptable_candidate(&old, &to) {
+        return None;
+    }
+    let from = join_tokens(&old_span);
+    // A rule that matches a whole paragraph would fire everywhere; a rule that
+    // repeats the result is a no-op.
+    if from.is_empty()
+        || from.eq_ignore_ascii_case(&to)
+        || from.chars().count() > 80
+        || old_span.len() > 12
+        || existing
+            .iter()
+            .any(|rule| rule.trim().eq_ignore_ascii_case(&from))
+    {
+        return None;
+    }
+    Some(crate::config::Replacement { from, to })
+}
+
+/// The changed span plus the quality filters shared by both suggestions.
+fn correction(raw: &str, final_text: &str) -> Option<(String, String)> {
+    let old = tokenize(raw);
+    let (old_span, new_span) = corrected_span(raw, final_text)?;
+    let candidate = join_tokens(&new_span);
+    if !acceptable_candidate(&old, &candidate) {
+        return None;
+    }
+    Some((join_tokens(&old_span), candidate))
+}
+
+/// The single changed span when the raw and final texts are otherwise nearly
+/// identical; `None` for insertions, deletions and rewrites.
+fn corrected_span(raw: &str, final_text: &str) -> Option<(Vec<String>, Vec<String>)> {
     let old = tokenize(raw);
     let new = tokenize(final_text);
     if old.is_empty() || new.is_empty() || old == new {
-        return Vec::new();
+        return None;
     }
     let old_lower: Vec<String> = old.iter().map(|token| token.to_lowercase()).collect();
     let new_lower: Vec<String> = new.iter().map(|token| token.to_lowercase()).collect();
@@ -434,45 +491,41 @@ pub fn suggest_terms(raw: &str, final_text: &str, existing: &[String]) -> Vec<St
     let new_span = &new[prefix..new.len() - suffix];
     // An insertion or a deletion is not a spelling correction.
     if old_span.is_empty() || new_span.is_empty() {
-        return Vec::new();
+        return None;
     }
     let matched = prefix + suffix;
     // A rewrite, not a correction: too little of the sentence survived.
     if matched < 2 || matched * 2 < old.len().max(new.len()) {
-        return Vec::new();
+        return None;
     }
-    let candidate = join_tokens(new_span);
+    Some((old_span.to_vec(), new_span.to_vec()))
+}
+
+/// Whether a corrected span is worth offering at all: not an ordinary word, not
+/// something the raw transcript already said elsewhere, not a stray character.
+fn acceptable_candidate(old: &[String], candidate: &str) -> bool {
     let chars = candidate.chars().count();
-    if !(2..=24).contains(&chars) || new_span.len() > 8 {
-        return Vec::new();
+    if !(2..=24).contains(&chars) || candidate.split_whitespace().count() > 8 {
+        return false;
     }
     if !candidate.chars().any(|c| c.is_alphabetic()) {
-        return Vec::new();
+        return false;
     }
     let normalized = candidate.to_lowercase();
-    if STOPWORDS.contains(&normalized.as_str()) || STOPWORDS_CJK.contains(&candidate.as_str()) {
-        return Vec::new();
-    }
-    if existing
-        .iter()
-        .any(|term| term.trim().eq_ignore_ascii_case(candidate.trim()))
-    {
-        return Vec::new();
+    if STOPWORDS.contains(&normalized.as_str()) || STOPWORDS_CJK.contains(&candidate) {
+        return false;
     }
     // A term that already occurs elsewhere in the raw transcript is not a new
     // spelling, and a lowercase Latin span shorter than five characters is
     // almost always an ordinary word the rewrite swapped.
     if old
         .iter()
-        .any(|token| token.eq_ignore_ascii_case(&candidate))
+        .any(|token| token.eq_ignore_ascii_case(candidate))
     {
-        return Vec::new();
+        return false;
     }
     let latin = candidate.chars().all(|c| !is_cjk(c));
-    if latin && chars < 5 && candidate == candidate.to_lowercase() {
-        return Vec::new();
-    }
-    vec![candidate]
+    !(latin && chars < 5 && candidate == candidate.to_lowercase())
 }
 
 #[cfg(test)]
@@ -493,6 +546,28 @@ mod tests {
             suggest_terms("send it to jon", "Send it to John.", &[]),
             vec!["John"]
         );
+    }
+
+    #[test]
+    fn suggests_a_replacement_from_the_same_correction() {
+        let rule = suggest_replacement(
+            "we use cube cronets for orchestration",
+            "We use Kubernetes for orchestration.",
+            &[],
+        )
+        .expect("a correction should become a replacement");
+        assert_eq!(rule.from, "cube cronets");
+        assert_eq!(rule.to, "Kubernetes");
+        // Rewrites, stopword swaps and already configured rules are not offered.
+        assert!(suggest_replacement("make this shorter please", "Short.", &[]).is_none());
+        assert!(suggest_replacement("it is good", "it is great", &[]).is_none());
+        assert!(suggest_replacement(
+            "we use cube cronets",
+            "We use Kubernetes.",
+            &["Cube Cronets".to_string()]
+        )
+        .is_none());
+        assert!(suggest_replacement("hello world", "Hello, world.", &[]).is_none());
     }
 
     #[test]

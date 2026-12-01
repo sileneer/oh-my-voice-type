@@ -29,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Weekly activity on Home**: the usage card now shows a seven-day bar chart of dictation sessions, with the date, session count and word count on hover.
 - **Snippet placeholders**: snippets and replacements may contain `{date}`, `{time}` or `{datetime}`, filled in with the local clock at insertion time — say "today" and get `2026-12-01`.
 - **Punctuation per app**: app rules can also pin the punctuation width (keep, full-width after Chinese, half-width everywhere), completing the per-app output formatting next to spacing, final full stop and recognition language.
+- **Fix a misheard name for good**: history details now offer *Always replace “cube cronets” with “Kubernetes”* next to the dictionary suggestion, adding a text replacement rule in one click.
 - **Auto-stop after a pause** (Settings → Modes and hotkeys, off by default): hands-free dictation ends the take on its own after 2–8 seconds of silence once you have clearly started speaking, so the hotkey only has to start it.
 - **History backup and restore**: History → Export now offers a JSON backup next to the Markdown document, and *Restore* merges a backup back into the current history. Entries that already exist keep their newer text, and audio files stay on the original device.
 
