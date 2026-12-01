@@ -173,6 +173,7 @@ export interface HistoryQuery {
   query?: string;
   mode?: Mode | null;
   delivery?: "inserted" | "copied" | "needs_review" | "failed" | null;
+  app_name?: string | null;
   pinned?: boolean | null;
   from_ms?: number | null;
   to_ms?: number | null;
@@ -273,12 +274,14 @@ export const api = {
       query: query.query,
       mode: query.mode,
       delivery: query.delivery,
+      appName: query.app_name,
       pinned: query.pinned,
       fromMs: query.from_ms,
       toMs: query.to_ms,
       newestFirst: query.newest_first,
     }),
   historyStats: (sinceMs: number) => invoke<HistoryStats>("history_stats", { sinceMs }),
+  historyApps: () => invoke<string[]>("history_apps"),
   historyDelete: (id: string) => invoke<void>("history_delete", { id }),
   historyDeleteAll: () => invoke<void>("history_delete_all"),
   historyPin: (id: string, pinned: boolean) =>

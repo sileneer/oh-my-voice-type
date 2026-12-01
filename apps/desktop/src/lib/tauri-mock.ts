@@ -104,6 +104,7 @@ export function installTauriMock() {
         const query = typeof args.query === "string" ? args.query.toLowerCase() : "";
         const mode = typeof args.mode === "string" ? args.mode : null;
         const delivery = typeof args.delivery === "string" ? args.delivery : null;
+        const appName = typeof args.appName === "string" ? args.appName : null;
         const pinned = args.pinned === true;
         // Read the camelCase keys the real Tauri bridge expects, so a
         // snake_case regression fails here instead of only in the app.
@@ -112,10 +113,13 @@ export function installTauriMock() {
         const filtered = activeHistory.filter((entry) =>
           (!query || entry.final_text.toLowerCase().includes(query) || entry.raw_text.toLowerCase().includes(query)) &&
           (!mode || entry.mode === mode) && (!delivery || entry.delivery_status === delivery) &&
+          (!appName || entry.app_name === appName) &&
           (!pinned || entry.pinned) && entry.created_at_ms >= from && entry.created_at_ms <= to,
         ).sort((a, b) => (args.newestFirst === true ? 0 : Number(b.pinned) - Number(a.pinned)) || b.created_at_ms - a.created_at_ms);
         return { entries: structuredClone(filtered.slice(offset, offset + limit)), total: filtered.length };
       }
+      case "history_apps":
+        return [...new Set(activeHistory.map((entry) => entry.app_name).filter((app): app is string => Boolean(app)))];
       case "history_stats": {
         const since = typeof args.sinceMs === "number" ? args.sinceMs : 0;
         const words = (text: string) => (text.match(/[぀-ヿ㐀-鿿]|[\p{L}\p{N}]+/gu) ?? []).length;

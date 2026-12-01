@@ -40,6 +40,8 @@ pub struct HistoryFilter {
     pub query: Option<String>,
     pub mode: Option<String>,
     pub delivery: Option<String>,
+    /// Exact foreground app name, e.g. "Code".
+    pub app_name: Option<String>,
     pub pinned: Option<bool>,
     /// Inclusive Unix timestamp in milliseconds.
     pub from_ms: Option<u64>,
@@ -224,6 +226,15 @@ impl HistoryRepo {
             clauses.push("delivery_status = ?");
             values.push(delivery.to_string().into());
         }
+        if let Some(app) = filter
+            .app_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|app| !app.is_empty())
+        {
+            clauses.push("app_name = ?");
+            values.push(app.to_string().into());
+        }
         if let Some(pinned) = filter.pinned {
             clauses.push("pinned = ?");
             values.push((pinned as i64).into());
@@ -383,6 +394,20 @@ impl HistoryRepo {
             .optional()?;
         Ok(n.unwrap_or(0) as u64)
     }
+
+    /// App names that occur in history, most used first (capped for a picker).
+    pub fn apps(&self) -> Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT app_name FROM history
+             WHERE app_name IS NOT NULL AND app_name <> ''
+             GROUP BY app_name ORDER BY COUNT(*) DESC, app_name ASC LIMIT 50",
+        )?;
+        let apps = stmt
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(apps)
+    }
 }
 
 fn row_to_entry(r: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryEntry> {
@@ -479,6 +504,26 @@ mod tests {
         );
         repo.delete("a").unwrap();
         assert_eq!(repo.count().unwrap(), 1);
+    }
+
+    #[test]
+    fn filters_by_app_and_lists_apps_by_usage() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        repo.insert(&entry("a", 1000)).unwrap();
+        repo.insert(&entry("b", 2000)).unwrap();
+        let mut code = entry("c", 3000);
+        code.app_name = Some("Code".into());
+        repo.insert(&code).unwrap();
+        let page = repo
+            .list_filtered(&HistoryFilter {
+                app_name: Some("Code".into()),
+                limit: 10,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.entries[0].id, "c");
+        assert_eq!(repo.apps().unwrap(), vec!["Slack", "Code"]);
     }
 
     #[test]

@@ -164,6 +164,7 @@ pub fn history_list(
     query: Option<String>,
     mode: Option<String>,
     delivery: Option<String>,
+    app_name: Option<String>,
     pinned: Option<bool>,
     from_ms: Option<u64>,
     to_ms: Option<u64>,
@@ -177,6 +178,7 @@ pub fn history_list(
             query,
             mode,
             delivery,
+            app_name,
             pinned,
             from_ms,
             to_ms,
@@ -186,6 +188,14 @@ pub fn history_list(
         })
         .map_err(|e| e.to_string())?;
     serde_json::to_value(page).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn history_apps(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    match &state.history {
+        Some(repo) => repo.apps().map_err(|e| e.to_string()),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// Usage totals for the Home page; `since_ms` is the caller's local midnight.

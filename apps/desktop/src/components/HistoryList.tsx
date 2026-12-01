@@ -33,6 +33,8 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"all" | Mode>("all");
   const [delivery, setDelivery] = useState<"all" | NonNullable<HistoryEntry["delivery_status"]>>("all");
+  const [appFilter, setAppFilter] = useState<"all" | string>("all");
+  const [apps, setApps] = useState<string[]>([]);
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [dateRange, setDateRange] = useState<"all" | "today" | "week">("all");
   const [loading, setLoading] = useState(true);
@@ -53,6 +55,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const loadPending = useCallback(async () => {
     try { setPending(await api.pendingList()); } catch { setPending([]); }
   }, []);
+  const loadApps = useCallback(async () => {
+    try { setApps(await api.historyApps()); } catch { setApps([]); }
+  }, []);
 
   const load = useCallback(async (append = false) => {
     const id = ++requestId.current;
@@ -68,6 +73,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       query: query.trim() || undefined,
       mode: mode === "all" ? null : mode,
       delivery: delivery === "all" ? null : delivery,
+      app_name: appFilter === "all" ? null : appFilter,
       pinned: pinnedOnly ? true : null,
       from_ms: from,
       to_ms: dateRange === "all" ? null : now.getTime(),
@@ -83,13 +89,14 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
     } finally {
       if (id === requestId.current) { setLoading(false); setLoadingMore(false); }
     }
-  }, [dateRange, delivery, mode, pinnedOnly, query]);
+  }, [appFilter, dateRange, delivery, mode, pinnedOnly, query]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 250);
     return () => window.clearTimeout(timer);
   }, [load]);
   useEffect(() => { void loadPending(); }, [loadPending]);
+  useEffect(() => { void loadApps(); }, [loadApps]);
   useEffect(() => {
     let active = true;
     let unsubscribe = () => {};
@@ -102,11 +109,11 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   useEffect(() => {
     let active = true;
     let unsubscribe = () => {};
-    void events.onSessionOutcome(() => { if (active) void load(); }).then((fn) => {
+    void events.onSessionOutcome(() => { if (active) { void load(); void loadApps(); } }).then((fn) => {
       if (active) unsubscribe = fn; else fn();
     });
     return () => { active = false; unsubscribe(); };
-  }, [load]);
+  }, [load, loadApps]);
 
   // Action failures go to a toast; the inline banner is kept for load failures.
   const fail = (cause: unknown) => { notify.error(String(cause)); };
@@ -190,8 +197,8 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
     if (!discardTarget) return;
     try { await api.pendingDiscard(discardTarget.id); setDiscardTarget(null); await loadPending(); } catch (cause) { fail(cause); }
   };
-  const clearFilters = () => { setQuery(""); setMode("all"); setDelivery("all"); setPinnedOnly(false); setDateRange("all"); };
-  const filtered = query.trim() !== "" || mode !== "all" || delivery !== "all" || pinnedOnly || dateRange !== "all";
+  const clearFilters = () => { setQuery(""); setMode("all"); setDelivery("all"); setAppFilter("all"); setPinnedOnly(false); setDateRange("all"); };
+  const filtered = query.trim() !== "" || mode !== "all" || delivery !== "all" || appFilter !== "all" || pinnedOnly || dateRange !== "all";
 
   return (
     <>
@@ -222,6 +229,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
             <FilterSelect value={dateRange} onChange={(value) => setDateRange(value as typeof dateRange)} label={t("history.filter.date")} options={[
               ["all", t("history.filter.date")], ["today", t("history.filter.today")], ["week", t("history.filter.week")],
             ]} />
+            {apps.length > 0 && <FilterSelect value={appFilter} onChange={setAppFilter} label={t("history.filter.app")} options={[
+              ["all", t("history.filter.app")], ...apps.map((app) => [app, app] as [string, string]),
+            ]} />}
             <Button type="button" variant={pinnedOnly ? "secondary" : "outline"} size="sm" className="col-span-2 sm:col-span-1" onClick={() => setPinnedOnly((value) => !value)} aria-pressed={pinnedOnly}>
               <Pin className="size-4" aria-hidden="true" />{t("history.filter.pinned")}
             </Button>

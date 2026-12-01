@@ -13,13 +13,13 @@ describe("IPC argument names", () => {
       calls.push([command, (payload ?? {}) as Record<string, unknown>]);
       return command === "history_list" ? { entries: [], total: 0 } : [];
     });
-    await api.historyList({ limit: 1, offset: 0, from_ms: 5, to_ms: 9, newest_first: true });
+    await api.historyList({ limit: 1, offset: 0, from_ms: 5, to_ms: 9, newest_first: true, app_name: "Code" });
     await api.dictionaryRename("old", "new");
     await api.historyReprocess("id", "translate", "German");
     await api.saveAsrProfile({} as never, "key", true);
     await api.historyStats(7);
 
-    expect(calls[0][1]).toMatchObject({ fromMs: 5, toMs: 9, newestFirst: true });
+    expect(calls[0][1]).toMatchObject({ fromMs: 5, toMs: 9, newestFirst: true, appName: "Code" });
     expect(calls[1][1]).toEqual({ oldTerm: "old", newTerm: "new" });
     expect(calls[2][1]).toMatchObject({ targetLanguage: "German" });
     expect(calls[4][1]).toEqual({ sinceMs: 7 });

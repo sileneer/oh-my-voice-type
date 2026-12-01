@@ -80,6 +80,7 @@ pub fn run() {
             commands::translate_selection,
             commands::pill_hide,
             commands::history_list,
+            commands::history_apps,
             commands::history_stats,
             commands::history_delete,
             commands::history_delete_all,
