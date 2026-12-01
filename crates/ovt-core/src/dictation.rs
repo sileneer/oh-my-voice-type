@@ -255,6 +255,28 @@ impl DictationEngine {
             });
         }
 
+        // A dictation that is only a snippet cue inserts the saved text as is,
+        // without an LLM round trip that could reword the cue.
+        if input.mode == Mode::Dictate {
+            if let Some(text) =
+                crate::postprocess::whole_snippet(&self.settings.dictation.snippets, &raw_text)
+            {
+                let final_text = text.to_string();
+                return self.deliver(
+                    id,
+                    raw_text,
+                    final_text,
+                    input,
+                    started,
+                    asr_ms,
+                    None,
+                    Vec::new(),
+                    insert,
+                    on_stage,
+                );
+            }
+        }
+
         let ctx = self.prompt_context(&input);
         let cleanup_start = std::time::Instant::now();
         let (system, user_prefix) = match input.mode {
@@ -334,7 +356,41 @@ impl DictationEngine {
         if final_text.is_empty() {
             final_text = raw_text.clone();
         }
+        if input.mode != Mode::EditSelection {
+            final_text = crate::postprocess::format_output(&self.settings.dictation, &final_text);
+        }
+        if input.mode == Mode::Dictate {
+            final_text =
+                crate::postprocess::whole_snippet(&self.settings.dictation.snippets, &final_text)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        crate::postprocess::expand_inline_snippets(
+                            &self.settings.dictation.snippets,
+                            &final_text,
+                        )
+                    });
+        }
+        self.deliver(
+            id, raw_text, final_text, input, started, asr_ms, cleanup_ms, warnings, insert,
+            on_stage,
+        )
+    }
 
+    #[allow(clippy::too_many_arguments)]
+    fn deliver(
+        &self,
+        id: String,
+        raw_text: String,
+        final_text: String,
+        input: DictationInput,
+        started: std::time::Instant,
+        asr_ms: Option<u64>,
+        cleanup_ms: Option<u64>,
+        mut warnings: Vec<String>,
+        insert: impl FnOnce(&str) -> Result<()>,
+        on_stage: impl Fn(&'static str),
+    ) -> Result<DictationOutcome> {
+        let mode_label = input.mode.as_str().to_string();
         on_stage("needs_delivery");
         let inserted = match insert(&final_text) {
             Ok(()) => true,

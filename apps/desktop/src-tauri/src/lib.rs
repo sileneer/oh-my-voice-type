@@ -68,6 +68,7 @@ pub fn run() {
             commands::dictation_cancel,
             commands::pill_hide,
             commands::history_list,
+            commands::history_stats,
             commands::history_delete,
             commands::history_delete_all,
             commands::history_set_pinned,

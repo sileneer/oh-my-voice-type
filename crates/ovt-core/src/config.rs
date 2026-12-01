@@ -145,6 +145,25 @@ pub struct DictationSettings {
     pub translate_target: String,
     pub default_mode: SessionMode,
     pub default_tone: String,
+    /// Voice snippets: saying the cue inserts the saved text.
+    pub snippets: Vec<Snippet>,
+    /// Put a space between Chinese/Japanese characters and Latin letters or digits.
+    pub cjk_spacing: bool,
+    /// Remove the final full stop, as people do in chat messages.
+    pub drop_trailing_period: bool,
+}
+
+/// Maximum number of voice snippets, and the longest cue and saved text.
+pub const MAX_SNIPPETS: usize = 200;
+pub const MAX_SNIPPET_TRIGGER_CHARS: usize = 80;
+pub const MAX_SNIPPET_TEXT_CHARS: usize = 4000;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Snippet {
+    /// Spoken cue, e.g. "my email" or "公司地址".
+    pub trigger: String,
+    /// Text inserted in place of the cue.
+    pub text: String,
 }
 
 impl Default for DictationSettings {
@@ -158,6 +177,9 @@ impl Default for DictationSettings {
             translate_target: "English".to_string(),
             default_mode: SessionMode::Dictate,
             default_tone: String::new(),
+            snippets: Vec::new(),
+            cjk_spacing: false,
+            drop_trailing_period: false,
         }
     }
 }
@@ -613,6 +635,34 @@ impl Settings {
             let normalized = tone.app.trim().to_lowercase();
             if !app_matches.insert(normalized) {
                 return Err(config_error("application tone matches must be unique"));
+            }
+        }
+        if self.dictation.snippets.len() > MAX_SNIPPETS {
+            return Err(config_error(format!(
+                "at most {MAX_SNIPPETS} snippets are allowed"
+            )));
+        }
+        let mut cues = HashSet::new();
+        for snippet in &self.dictation.snippets {
+            let cue = snippet.trigger.trim();
+            if cue.is_empty() {
+                return Err(config_error("snippet cue must not be empty"));
+            }
+            if cue.chars().count() > MAX_SNIPPET_TRIGGER_CHARS {
+                return Err(config_error(format!(
+                    "snippet cue must be at most {MAX_SNIPPET_TRIGGER_CHARS} characters"
+                )));
+            }
+            if snippet.text.trim().is_empty() {
+                return Err(config_error("snippet text must not be empty"));
+            }
+            if snippet.text.chars().count() > MAX_SNIPPET_TEXT_CHARS {
+                return Err(config_error(format!(
+                    "snippet text must be at most {MAX_SNIPPET_TEXT_CHARS} characters"
+                )));
+            }
+            if !cues.insert(cue.to_lowercase()) {
+                return Err(config_error("snippet cues must be unique"));
             }
         }
         if self.context.max_caret_chars > 4000 {

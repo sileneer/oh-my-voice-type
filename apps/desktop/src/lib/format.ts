@@ -15,3 +15,18 @@ export function formatWhen(ms: number, locale: string, now: Date = new Date()): 
     : { year: "numeric", month: "short", day: "numeric" });
   return `${day} ${time}`;
 }
+
+/** Typing and speaking speeds behind the "time saved" estimate, in words per minute. */
+export const TYPING_WPM = 40;
+export const SPEAKING_WPM = 150;
+
+/** Minutes saved by speaking `words` instead of typing them (never negative). */
+export function minutesSaved(words: number): number {
+  if (!Number.isFinite(words) || words <= 0) return 0;
+  return words / TYPING_WPM - words / SPEAKING_WPM;
+}
+
+/** Local midnight of `now`, in Unix milliseconds. */
+export function startOfLocalDay(now: Date = new Date()): number {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+}

@@ -271,9 +271,10 @@ test("release.mjs bumps every manifest, enforces changelog/branch/remote sync, c
     git("remote", "add", "origin", bare);
     git("push", "-q", "-u", "origin", "main");
 
-    // Refuses when changelog entry is missing for a different version
+    // Refuses when changelog entry is missing for a different version. Use the
+    // next major: the real changelog may already hold the next patch's notes.
     assert.throws(
-      () => runRelease(work, ["patch"], { stdio: "pipe" }),
+      () => runRelease(work, ["major"], { stdio: "pipe" }),
       /CHANGELOG\.md has no section/,
     );
 

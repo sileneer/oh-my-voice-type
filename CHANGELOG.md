@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-01
+
+### Added
+- **Voice snippets** (Settings → Personalization): save a spoken cue such as "my email" or "公司地址" with the text it stands for. A dictation that is only the cue inserts the saved text exactly, with no AI cleanup round trip. A cue inside a longer sentence is replaced after cleanup. Latin cues match whole words only, and matching ignores case and the punctuation speech recognition adds.
+- **Output formatting** (Settings → Modes and hotkeys): an option to put a space between Chinese or Japanese characters and Latin letters or digits ("用 Rust 写的 3 个工具"), and an option to leave off the final full stop, as in chat messages. Both apply to dictation and translation, never to selection edits.
+- **Usage on Home**: words dictated (all and today), number of sessions, and an estimate of time saved compared with typing, counted from your saved history.
+
+### Installation notes
+- **Windows**: Download the `*-setup.exe` installer (per-user NSIS install, no admin privileges required). If SmartScreen warns about an unrecognized app, click **More info → Run anyway**.
+- **macOS**: Download the `*-universal.dmg` image and drag the app to **Applications**. Because this release is ad-hoc signed and not yet notarized by Apple, run `xattr -rd com.apple.quarantine "/Applications/oh-my-voice-type.app"` if macOS reports the app as damaged, then grant Microphone, Accessibility, and Input Monitoring permissions when prompted.
+
 ## [0.1.2] - 2026-11-28
 
 ### Added

@@ -9,6 +9,20 @@ export interface AppTone {
   style: string;
 }
 
+/** Voice snippet: saying the cue inserts the saved text. */
+export interface Snippet {
+  trigger: string;
+  text: string;
+}
+
+export interface HistoryStats {
+  sessions: number;
+  words: number;
+  sessions_since: number;
+  words_since: number;
+  first_at_ms: number | null;
+}
+
 export type ProfileRole = "asr" | "llm";
 export type ReadinessState =
   | "ready"
@@ -107,6 +121,9 @@ export interface Settings {
     translate_target: string;
     default_mode?: Mode;
     default_tone?: string | null;
+    snippets?: Snippet[];
+    cjk_spacing?: boolean;
+    drop_trailing_period?: boolean;
   };
   context: {
     include_app_context: boolean;
@@ -251,6 +268,7 @@ export const api = {
       toMs: query.to_ms,
       newestFirst: query.newest_first,
     }),
+  historyStats: (sinceMs: number) => invoke<HistoryStats>("history_stats", { sinceMs }),
   historyDelete: (id: string) => invoke<void>("history_delete", { id }),
   historyDeleteAll: () => invoke<void>("history_delete_all"),
   historyPin: (id: string, pinned: boolean) =>

@@ -5,8 +5,9 @@ import {
 } from "lucide-react";
 import packageJson from "../../package.json";
 import {
-  api, events, type ApiStatus, type DictionaryEntry, type Mode, type Settings,
+  api, events, type ApiStatus, type DictionaryEntry, type Mode, type Settings, type Snippet,
 } from "../lib/api";
+import { Textarea } from "./ui/textarea";
 import { notify } from "../lib/notify";
 import { localeOptions, localizeHotkey, translationTargets, type Locale, type TFunc } from "../i18n";
 import { normalizeThemePreference, themeOptions, useTheme } from "../lib/theme";
@@ -181,6 +182,10 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
       <ToggleRow label={t("settings.behavior.cleanup")} description={t("settings.behavior.cleanupOn")} checked={dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, cleanup_enabled: checked })} />
       <ToggleRow label={t("settings.behavior.preserve")} checked={dictation.preserve_wording} disabled={!dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, preserve_wording: checked })} />
       <ToggleRow label={t("settings.behavior.noLists")} checked={dictation.no_list_formatting} disabled={!dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, no_list_formatting: checked })} />
+      <Group title={t("settings.group.output")}>
+        <ToggleRow label={t("settings.cjkSpacing")} description={t("settings.cjkSpacingHint")} checked={dictation.cjk_spacing ?? false} onChange={(checked) => setDictation({ ...dictation, cjk_spacing: checked })} />
+        <ToggleRow label={t("settings.dropPeriod")} description={t("settings.dropPeriodHint")} checked={dictation.drop_trailing_period ?? false} onChange={(checked) => setDictation({ ...dictation, drop_trailing_period: checked })} />
+      </Group>
     </Section>
   );
 }
@@ -204,7 +209,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
     if (toneMissingApp) return;
     setSaving(true);
     try {
-      await onSave({ ...settings, dictation: { ...dictation, app_tones: dictation.app_tones.filter((tone) => tone.app.trim() !== "") } });
+      await onSave({ ...settings, dictation: { ...settings.dictation, default_tone: dictation.default_tone, app_tones: dictation.app_tones.filter((tone) => tone.app.trim() !== "") } });
     } catch (cause) { onError(String(cause)); } finally { setSaving(false); }
   };
   const add = async () => { if (!term.trim()) return; try { setEntries(await api.dictionaryAdd(term.trim())); setTerm(""); } catch (cause) { onError(String(cause)); } };
@@ -222,12 +227,48 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
           {dictation.app_tones.map((tone, index) => <div key={index} className="flex flex-wrap items-end gap-2"><Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && tone.style.trim() !== "" ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field><Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field><Button type="button" variant="ghost" size="icon" aria-label={t("common.delete")} onClick={() => setDictation({ ...dictation, app_tones: dictation.app_tones.filter((_, i) => i !== index) })}><X className="size-4" /></Button></div>)}
         </div>
       </Section>
+      <SnippetSettings settings={settings} t={t} onSave={onSave} onError={onError} />
       <Section title={t("settings.dictionary")} description={t("settings.dictionaryHint")}>
         <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void add(); }}><Input value={term} onChange={(event) => setTerm(event.target.value)} placeholder={t("settings.dictionaryPlaceholder")} /><Button type="submit" disabled={!term.trim()}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></form>
         {entries.length === 0 ? <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p> : <ul className="divide-y divide-border rounded-md border border-border">{entries.map((entry) => <li key={entry.term} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"><span className="truncate">{entry.term}</span><div className="flex gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => { setRenameEntry(entry); setRenameValue(entry.term); }}>{t("common.rename")}</Button><Button type="button" variant="ghost" size="icon" aria-label={`${t("common.delete")} ${entry.term}`} onClick={() => void remove(entry)}><Trash2 className="size-4" /></Button></div></li>)}</ul>}
       </Section>
       <Dialog open={renameEntry !== null} onOpenChange={(open) => !open && setRenameEntry(null)}><DialogContent><DialogHeader><DialogTitle>{t("common.rename")}</DialogTitle><DialogDescription>{renameEntry?.term}</DialogDescription></DialogHeader><Input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} /><DialogFooter><Button type="button" variant="outline" onClick={() => setRenameEntry(null)}>{t("common.cancel")}</Button><Button type="button" onClick={() => void rename()} disabled={!renameValue.trim()}>{t("common.save")}</Button></DialogFooter></DialogContent></Dialog>
     </div>
+  );
+}
+
+function SnippetSettings({ settings, t, onSave, onError }: Pick<Props, "settings" | "t" | "onSave" | "onError">) {
+  const saved = settings.dictation.snippets ?? [];
+  const [snippets, setSnippets] = useState<Snippet[]>(saved);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setSnippets(settings.dictation.snippets ?? []), [settings.dictation.snippets]);
+  // Fully blank rows (from "Add") are dropped on save; half-filled ones block it.
+  const kept = snippets.filter((snippet) => snippet.trigger.trim() !== "" || snippet.text.trim() !== "");
+  const incomplete = kept.some((snippet) => snippet.trigger.trim() === "" || snippet.text.trim() === "");
+  const cues = kept.map((snippet) => snippet.trigger.trim().toLowerCase());
+  const duplicate = cues.some((cue, index) => cue !== "" && cues.indexOf(cue) !== index);
+  const dirty = changed(snippets, saved);
+  const save = async () => {
+    if (incomplete || duplicate) return;
+    setSaving(true);
+    try {
+      await onSave({ ...settings, dictation: { ...settings.dictation, snippets: kept.map((snippet) => ({ trigger: snippet.trigger.trim(), text: snippet.text })) } });
+    } catch (cause) { onError(String(cause)); } finally { setSaving(false); }
+  };
+  const update = (index: number, patch: Partial<Snippet>) => setSnippets(snippets.map((snippet, i) => i === index ? { ...snippet, ...patch } : snippet));
+  return (
+    <Section title={t("settings.snippets")} description={t("settings.snippetsHint")} footer={<SaveBar saving={saving} dirty={dirty && !incomplete && !duplicate} t={t} onClick={() => void save()} />}>
+      <div className="flex justify-end"><Button type="button" variant="outline" size="sm" onClick={() => setSnippets([...snippets, { trigger: "", text: "" }])}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></div>
+      {incomplete && <p className="text-xs text-destructive" role="alert">{t("settings.snippetIncomplete")}</p>}
+      {duplicate && <p className="text-xs text-destructive" role="alert">{t("settings.snippetDuplicate")}</p>}
+      {snippets.length === 0 ? <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p> : snippets.map((snippet, index) => (
+        <div key={index} className="flex flex-wrap items-start gap-2">
+          <div className="w-full sm:w-48"><Field label={t("settings.snippetCue")}><Input value={snippet.trigger} maxLength={80} onChange={(event) => update(index, { trigger: event.target.value })} /></Field></div>
+          <Field label={t("settings.snippetText")}><Textarea value={snippet.text} rows={2} maxLength={4000} onChange={(event) => update(index, { text: event.target.value })} /></Field>
+          <Button type="button" variant="ghost" size="icon" className="mt-6" aria-label={t("common.delete")} onClick={() => setSnippets(snippets.filter((_, i) => i !== index))}><X className="size-4" /></Button>
+        </div>
+      ))}
+    </Section>
   );
 }
 

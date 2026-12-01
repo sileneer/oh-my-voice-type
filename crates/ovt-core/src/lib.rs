@@ -11,6 +11,7 @@ pub mod error;
 pub mod history;
 pub mod hotkey;
 pub mod pending;
+pub mod postprocess;
 pub mod prompt;
 pub mod providers;
 pub mod wav;

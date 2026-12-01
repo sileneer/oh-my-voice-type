@@ -51,6 +51,36 @@ pub struct HistoryFilter {
     pub newest_first: bool,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryStats {
+    pub sessions: u64,
+    pub words: u64,
+    pub sessions_since: u64,
+    pub words_since: u64,
+    pub first_at_ms: Option<u64>,
+}
+
+/// Words as a reader counts them: runs of letters/digits for space-separated
+/// scripts, and one word per Chinese character or Japanese kana.
+pub fn count_words(text: &str) -> u64 {
+    let mut words = 0u64;
+    let mut in_word = false;
+    for c in text.chars() {
+        if crate::postprocess::is_cjk(c) {
+            words += 1;
+            in_word = false;
+        } else if c.is_alphanumeric() || (in_word && (c == '\'' || c == '’' || c == '-')) {
+            if !in_word {
+                words += 1;
+                in_word = true;
+            }
+        } else {
+            in_word = false;
+        }
+    }
+    words
+}
+
 pub struct HistoryRepo {
     conn: Mutex<Connection>,
 }
@@ -318,6 +348,34 @@ impl HistoryRepo {
         Ok(paths)
     }
 
+    /// Usage totals over the stored history (pinned and unpinned), plus the
+    /// part created at or after `since_ms` (e.g. local midnight for "today").
+    pub fn stats(&self, since_ms: u64) -> Result<HistoryStats> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt =
+            conn.prepare("SELECT created_at_ms, final_text FROM history WHERE final_text <> ''")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, i64>(0)? as u64, r.get::<_, String>(1)?))
+        })?;
+        let mut stats = HistoryStats::default();
+        for row in rows {
+            let (created, text) = row?;
+            let words = count_words(&text);
+            stats.sessions += 1;
+            stats.words += words;
+            if created >= since_ms {
+                stats.sessions_since += 1;
+                stats.words_since += words;
+            }
+            stats.first_at_ms = Some(
+                stats
+                    .first_at_ms
+                    .map_or(created, |first| first.min(created)),
+            );
+        }
+        Ok(stats)
+    }
+
     pub fn count(&self) -> Result<u64> {
         let conn = self.conn.lock().unwrap();
         let n: Option<i64> = conn
@@ -350,6 +408,30 @@ fn row_to_entry(r: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_words_across_scripts() {
+        assert_eq!(count_words("Hello, world."), 2);
+        assert_eq!(count_words("don't stop-gap"), 2);
+        assert_eq!(count_words("用Rust写的3个工具"), 8);
+        assert_eq!(count_words("  "), 0);
+    }
+
+    #[test]
+    fn stats_total_and_since() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        repo.insert(&entry("a", 1_000)).unwrap();
+        repo.insert(&entry("b", 5_000)).unwrap();
+        let mut empty = entry("c", 6_000);
+        empty.final_text.clear();
+        repo.insert(&empty).unwrap();
+        let stats = repo.stats(2_000).unwrap();
+        assert_eq!(stats.sessions, 2);
+        assert_eq!(stats.words, 4);
+        assert_eq!(stats.sessions_since, 1);
+        assert_eq!(stats.words_since, 2);
+        assert_eq!(stats.first_at_ms, Some(1_000));
+    }
 
     fn entry(id: &str, ts: u64) -> HistoryEntry {
         HistoryEntry {

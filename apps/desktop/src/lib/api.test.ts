@@ -17,10 +17,12 @@ describe("IPC argument names", () => {
     await api.dictionaryRename("old", "new");
     await api.historyReprocess("id", "translate", "German");
     await api.saveAsrProfile({} as never, "key", true);
+    await api.historyStats(7);
 
     expect(calls[0][1]).toMatchObject({ fromMs: 5, toMs: 9, newestFirst: true });
     expect(calls[1][1]).toEqual({ oldTerm: "old", newTerm: "new" });
     expect(calls[2][1]).toMatchObject({ targetLanguage: "German" });
+    expect(calls[4][1]).toEqual({ sinceMs: 7 });
     for (const [command, args] of calls) {
       for (const key of Object.keys(args)) expect(key, `${command}.${key}`).not.toContain("_");
     }

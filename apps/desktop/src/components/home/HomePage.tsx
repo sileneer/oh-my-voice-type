@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/app/PageHeader";
 import { PermissionList } from "@/components/app/PermissionList";
 import { DictationPanel } from "./DictationPanel";
+import { UsageStats } from "./UsageStats";
 import SetupBanner from "../SetupBanner";
 
 export function HomePage({
@@ -91,6 +92,7 @@ export function HomePage({
         onCancel={onCancel}
         onOpenHotkeys={onOpenHotkeys}
       />
+      <UsageStats session={session} locale={locale} t={t} />
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <PermissionList permissions={permissions} locale={locale} t={t} onRefresh={() => void refreshPermissions()} refreshing={refreshing} />
         <section className="rounded-lg border border-border bg-card p-4">

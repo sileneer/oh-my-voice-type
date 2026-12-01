@@ -23,6 +23,7 @@ export const mockSettings: Settings = {
     language: null, cleanup_enabled: true, preserve_wording: true, no_list_formatting: false,
     app_tones: [{ app: "Slack", style: " concise and friendly" }], translate_target: "English",
     default_mode: "dictate", default_tone: "Clear and natural",
+    snippets: [{ trigger: "my email", text: "me@example.com" }], cjk_spacing: true, drop_trailing_period: false,
   },
   context: { include_app_context: true, include_caret_context: false, max_caret_chars: 300 },
   history: { retention_days: 30, keep_audio: false, pending_retention_days: 7 },
@@ -114,6 +115,19 @@ export function installTauriMock() {
           (!pinned || entry.pinned) && entry.created_at_ms >= from && entry.created_at_ms <= to,
         ).sort((a, b) => (args.newestFirst === true ? 0 : Number(b.pinned) - Number(a.pinned)) || b.created_at_ms - a.created_at_ms);
         return { entries: structuredClone(filtered.slice(offset, offset + limit)), total: filtered.length };
+      }
+      case "history_stats": {
+        const since = typeof args.sinceMs === "number" ? args.sinceMs : 0;
+        const words = (text: string) => (text.match(/[぀-ヿ㐀-鿿]|[\p{L}\p{N}]+/gu) ?? []).length;
+        const counted = activeHistory.filter((entry) => entry.final_text);
+        const today = counted.filter((entry) => entry.created_at_ms >= since);
+        return {
+          sessions: counted.length,
+          words: counted.reduce((sum, entry) => sum + words(entry.final_text), 0),
+          sessions_since: today.length,
+          words_since: today.reduce((sum, entry) => sum + words(entry.final_text), 0),
+          first_at_ms: counted.length ? Math.min(...counted.map((entry) => entry.created_at_ms)) : null,
+        };
       }
       case "history_delete": activeHistory.splice(activeHistory.findIndex((entry) => entry.id === args.id), 1); return undefined;
       case "history_delete_all": activeHistory.splice(0); return undefined;

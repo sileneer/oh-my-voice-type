@@ -594,3 +594,81 @@ fn prepare_audio_trims_and_resamples() {
     let secs = data_len as f32 / (TARGET_SAMPLE_RATE as f32 * 2.0);
     assert!(secs < 0.95, "expected trimming, got {secs}s");
 }
+
+fn mock_llm(reply: &str) -> Arc<MockLlm> {
+    Arc::new(MockLlm {
+        reply: Ok(reply.into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    })
+}
+
+fn snippet_settings() -> Settings {
+    let mut settings = Settings::default();
+    settings.dictation.snippets = vec![ovt_core::config::Snippet {
+        trigger: "my email".into(),
+        text: "me@example.com".into(),
+    }];
+    settings
+}
+
+#[tokio::test]
+async fn snippet_cue_inserts_saved_text_without_llm() {
+    let asr = mock_asr("My email.");
+    let llm = mock_llm("should not be used");
+    let e = engine_with_dict(asr, llm.clone(), snippet_settings(), Dictionary::default());
+    let mut inserted = String::new();
+    let outcome = e
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |text| {
+            inserted = text.to_string();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(inserted, "me@example.com");
+    assert_eq!(outcome.raw_text, "My email.");
+    assert_eq!(llm.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn snippet_cue_inside_a_sentence_is_expanded_after_cleanup() {
+    let asr = mock_asr("send it to my email please");
+    let llm = mock_llm("Send it to my email, please.");
+    let e = engine_with_dict(asr, llm, snippet_settings(), Dictionary::default());
+    let outcome = e
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(outcome.final_text, "Send it to me@example.com, please.");
+}
+
+#[tokio::test]
+async fn output_formatting_applies_to_dictation_but_not_selection_edits() {
+    let mut settings = Settings::default();
+    settings.dictation.cjk_spacing = true;
+    settings.dictation.drop_trailing_period = true;
+    let e = engine_with_dict(
+        mock_asr("用rust写"),
+        mock_llm("用Rust写的工具。"),
+        settings.clone(),
+        Dictionary::default(),
+    );
+    let outcome = e
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(outcome.final_text, "用 Rust 写的工具");
+
+    let e = engine_with_dict(
+        mock_asr("改短"),
+        mock_llm("用Rust写的工具。"),
+        settings,
+        Dictionary::default(),
+    );
+    let input = DictationInput {
+        selection: Some("原文".into()),
+        ..DictationInput::new(speech_wav(), Mode::EditSelection)
+    };
+    let outcome = e.process(input, |_| Ok(())).await.unwrap();
+    assert_eq!(outcome.final_text, "用Rust写的工具。");
+}

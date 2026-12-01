@@ -176,6 +176,18 @@ pub fn history_list(
     serde_json::to_value(page).map_err(|e| e.to_string())
 }
 
+/// Usage totals for the Home page; `since_ms` is the caller's local midnight.
+#[tauri::command]
+pub fn history_stats(
+    state: State<'_, AppState>,
+    since_ms: u64,
+) -> Result<ovt_core::history::HistoryStats, String> {
+    match &state.history {
+        Some(repo) => repo.stats(since_ms).map_err(|e| e.to_string()),
+        None => Ok(Default::default()),
+    }
+}
+
 #[tauri::command]
 pub fn history_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let audio = state
