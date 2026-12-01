@@ -252,7 +252,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
     try {
       const summary = await api.importHistoryBackup();
       if (summary) {
-        notify.success(t("history.restored", { imported: summary.imported, skipped: summary.skipped }));
+        notify.success(summary.terms > 0
+          ? t("history.restoredWithTerms", { imported: summary.imported, skipped: summary.skipped, terms: summary.terms })
+          : t("history.restored", { imported: summary.imported, skipped: summary.skipped }));
         await load();
         await loadApps();
         await loadPending();

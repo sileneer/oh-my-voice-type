@@ -1,7 +1,7 @@
 //! Personal dictionary persistence. The file is atomically replaced; malformed
 //! existing data is surfaced without being overwritten or silently cleared.
 
-use ovt_core::dictionary::Dictionary;
+use ovt_core::dictionary::{DictEntry, Dictionary};
 use ovt_core::Result;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -81,6 +81,42 @@ impl DictionaryStore {
         Ok(dictionary.clone())
     }
 
+    /// Merge terms from a restored backup: existing terms keep their hit count,
+    /// missing ones are added with the backup's hits (at least one). Returns
+    /// how many terms were added.
+    pub fn merge(&self, entries: &[DictEntry]) -> Result<usize> {
+        let mut dictionary = self.lock();
+        let mut added = 0usize;
+        for entry in entries {
+            let term = entry.term.trim();
+            if term.is_empty() || term.chars().count() > MAX_TERM_CHARS {
+                continue;
+            }
+            if dictionary
+                .entries
+                .iter()
+                .any(|existing| existing.term.eq_ignore_ascii_case(term))
+            {
+                continue;
+            }
+            if dictionary.entries.len() >= MAX_DICTIONARY_TERMS {
+                break;
+            }
+            dictionary.entries.push(DictEntry {
+                term: term.to_string(),
+                hits: entry.hits.max(1),
+            });
+            added += 1;
+        }
+        if added > 0 {
+            dictionary
+                .entries
+                .sort_by_key(|entry| std::cmp::Reverse(entry.hits));
+            self.commit(&dictionary)?;
+        }
+        Ok(added)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Dictionary> {
         self.dictionary
             .lock()
@@ -158,6 +194,45 @@ mod tests {
         store.add("Beta").unwrap();
         assert!(store.rename("Alpha", "beta").is_err());
         assert_eq!(store.snapshot().entries.len(), 2);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn merge_adds_missing_terms_and_keeps_existing_hits() {
+        let path = path();
+        let store = DictionaryStore::load(path.clone()).unwrap();
+        store.add("Alpha").unwrap();
+        let added = store
+            .merge(&[
+                DictEntry {
+                    term: "alpha".into(),
+                    hits: 9,
+                },
+                DictEntry {
+                    term: " Beta ".into(),
+                    hits: 3,
+                },
+                DictEntry {
+                    term: "   ".into(),
+                    hits: 1,
+                },
+            ])
+            .unwrap();
+        assert_eq!(added, 1);
+        let snapshot = store.snapshot();
+        assert_eq!(snapshot.entries.len(), 2);
+        let alpha = snapshot
+            .entries
+            .iter()
+            .find(|entry| entry.term.eq_ignore_ascii_case("alpha"))
+            .unwrap();
+        assert_eq!(alpha.hits, 1, "an existing term keeps its own count");
+        let beta = snapshot
+            .entries
+            .iter()
+            .find(|entry| entry.term == "Beta")
+            .unwrap();
+        assert_eq!(beta.hits, 3);
         let _ = std::fs::remove_file(path);
     }
 }

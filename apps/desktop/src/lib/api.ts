@@ -37,6 +37,8 @@ export interface Replacement {
 export interface HistoryImportSummary {
   imported: number;
   skipped: number;
+  /** Personal-dictionary terms added by the restore. */
+  terms: number;
 }
 
 export interface HistoryStats {

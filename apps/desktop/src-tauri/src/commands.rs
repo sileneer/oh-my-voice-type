@@ -277,18 +277,20 @@ pub fn export_history(app: AppHandle, markdown: String) -> Result<bool, String> 
     Ok(true)
 }
 
-/// The portable backup: every entry, ids included, so *Restore* can merge it
-/// back on another machine. Built in the backend so the format lives next to
-/// the importer.
+/// The portable backup: every entry and the personal dictionary, ids included,
+/// so *Restore* can merge it back on another machine. Built in the backend so
+/// the format lives next to the importer.
 #[tauri::command(async)]
 pub fn export_history_backup(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
-    let backup = state
+    let mut backup = state
         .history
         .as_ref()
         .ok_or("history disabled")?
         .backup()
         .map_err(|error| error.to_string())?;
+    // The repository does not own the dictionary; the host fills it in.
+    backup.dictionary = state.dictionary.snapshot().entries;
     let Some(file) = app
         .dialog()
         .file()
@@ -304,8 +306,9 @@ pub fn export_history_backup(app: AppHandle, state: State<'_, AppState>) -> Resu
     Ok(true)
 }
 
-/// Merge a backup into the current history: ids that already exist are kept
-/// as they are, so an old backup never overwrites newer text.
+/// Merge a backup into the current history and dictionary: ids and terms that
+/// already exist are kept as they are, so an old backup never overwrites newer
+/// text or a better spelling.
 #[tauri::command(async)]
 pub fn import_history_backup(
     app: AppHandle,
@@ -323,12 +326,17 @@ pub fn import_history_backup(
     let path = file.into_path().map_err(|error| error.to_string())?;
     let json =
         std::fs::read_to_string(path).map_err(|error| format!("read history backup: {error}"))?;
-    let summary = state
+    let backup = ovt_core::history::parse_backup(&json).map_err(|error| error.to_string())?;
+    let mut summary = state
         .history
         .as_ref()
         .ok_or("history disabled")?
-        .import_backup(&json)
+        .import_backup(&backup)
         .map_err(|error| error.to_string())?;
+    summary.terms = state
+        .dictionary
+        .merge(&backup.dictionary)
+        .map_err(|error| error.to_string())? as u64;
     Ok(Some(summary))
 }
 
