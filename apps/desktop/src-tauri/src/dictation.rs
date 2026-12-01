@@ -819,9 +819,12 @@ async fn run_session_inner(
             PendingStatus::Completed,
             ovt_core::dictation::unix_now_ms(),
         )?;
-        outcome
-            .warnings
-            .push("The text was copied to the clipboard — paste it manually.".into());
+        // Clipboard-only mode is deliberate, so it does not warn every time.
+        if !settings.dictation.copy_only {
+            outcome
+                .warnings
+                .push("The text was copied to the clipboard — paste it manually.".into());
+        }
         "copied"
     };
     if let Some(history) = &history {
