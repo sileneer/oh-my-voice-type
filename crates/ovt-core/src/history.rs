@@ -2,7 +2,7 @@
 //! older releases remain searchable and keep their original ordering.
 
 use crate::config::HistorySettings;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -340,6 +340,23 @@ impl HistoryRepo {
             params![id, status],
         )?;
         Ok(())
+    }
+
+    /// Replace the stored final text (the user fixed a word by hand). The raw
+    /// transcript and every other field stay as they were.
+    pub fn update_final_text(&self, id: &str, text: &str) -> Result<HistoryEntry> {
+        if text.trim().is_empty() {
+            return Err(Error::Config("history text cannot be empty".into()));
+        }
+        let changed = self.conn.lock().unwrap().execute(
+            "UPDATE history SET final_text = ?2 WHERE id = ?1",
+            params![id, text],
+        )?;
+        if changed == 0 {
+            return Err(Error::Db("history entry not found".into()));
+        }
+        self.get(id)?
+            .ok_or_else(|| Error::Db("history entry not found".into()))
     }
 
     pub fn delete(&self, id: &str) -> Result<()> {
@@ -789,6 +806,18 @@ mod tests {
             warnings_json: "[]".into(),
             ..HistoryEntry::default()
         }
+    }
+
+    #[test]
+    fn updating_final_text_keeps_the_raw_transcript() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        repo.insert(&entry("a", 1000)).unwrap();
+        let updated = repo.update_final_text("a", "Hello, world!").unwrap();
+        assert_eq!(updated.final_text, "Hello, world!");
+        assert_eq!(updated.raw_text, "hello um world");
+        assert_eq!(repo.get("a").unwrap().unwrap().final_text, "Hello, world!");
+        assert!(repo.update_final_text("a", "   ").is_err());
+        assert!(repo.update_final_text("missing", "text").is_err());
     }
 
     #[test]

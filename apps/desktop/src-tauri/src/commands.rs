@@ -354,6 +354,22 @@ pub fn history_set_pinned(
         .map_err(|e| e.to_string())
 }
 
+/// Fix the stored text of one entry (a misheard word). The raw transcript is
+/// left untouched, so "copy original" and the dictionary suggestions still work.
+#[tauri::command]
+pub fn history_update_text(
+    state: State<'_, AppState>,
+    id: String,
+    text: String,
+) -> Result<ovt_core::history::HistoryEntry, String> {
+    state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .update_final_text(&id, &text)
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct PendingRecord {
     pub id: String,

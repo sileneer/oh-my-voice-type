@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
-  Pin, Replace, RotateCcw, Search, TextCursorInput, Trash2, TriangleAlert, Upload, X,
+  PencilLine, Pin, Replace, RotateCcw, Search, TextCursorInput, Trash2, TriangleAlert, Upload, X,
 } from "lucide-react";
 import {
   api, events, type HistoryEntry, type HistoryQuery, type Mode, type PendingRecord, type Replacement,
@@ -15,6 +15,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Textarea } from "./ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./ui/sheet";
 import {
@@ -169,6 +170,16 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       await api.historyReinsert(entry.id);
       notify.success(t("history.insertedAgain"));
     } catch (cause) { fail(cause); }
+  };
+  // Fixing a misheard word here also feeds "Insert again" and the next copy.
+  const updateText = async (entry: HistoryEntry, text: string) => {
+    try {
+      const updated = await api.historyUpdateText(entry.id, text);
+      setSelected(updated);
+      setEntries((current) => current.map((item) => item.id === entry.id ? updated : item));
+      notify.success(t("history.textSaved"));
+      return true;
+    } catch (cause) { fail(cause); return false; }
   };
   const reprocess = async (entry: HistoryEntry) => {
     const entryMode: Mode = entry.mode === "translate" || entry.mode === "edit_selection" || entry.mode === "ask" || entry.mode === "notes" ? entry.mode : "dictate";
@@ -405,6 +416,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
         onCopy={(text) => void copy(text)}
         onDelete={(entry) => setDeleteTarget(entry)}
         onReinsert={(entry) => void reinsert(entry)}
+        onUpdateText={updateText}
         onReprocess={(entry) => void reprocess(entry)}
         onExportAudio={(id) => void exportAudio(id)}
         onAddDictionary={openDictionary}
@@ -437,7 +449,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   );
 }
 
-function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onReprocess, onExportAudio, onAddDictionary, suggestions, onLearnTerm, replacement, onAddReplacement }: {
+function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, onExportAudio, onAddDictionary, suggestions, onLearnTerm, replacement, onAddReplacement }: {
   entry: HistoryEntry | null;
   locale: Locale;
   t: TFunc;
@@ -445,6 +457,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   onCopy: (text: string) => void;
   onDelete: (entry: HistoryEntry) => void;
   onReinsert: (entry: HistoryEntry) => void;
+  onUpdateText: (entry: HistoryEntry, text: string) => Promise<boolean>;
   onReprocess: (entry: HistoryEntry) => void;
   onExportAudio: (id: string) => void;
   onAddDictionary: () => void;
@@ -453,12 +466,48 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   replacement: Replacement | null;
   onAddReplacement: (rule: Replacement) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    setEditing(false);
+    setDraft("");
+    setSaving(false);
+  }, [entry?.id]);
+  const startEditing = () => {
+    if (!entry) return;
+    setDraft(entry.final_text || entry.raw_text);
+    setEditing(true);
+  };
+  const saveText = async () => {
+    if (!entry) return;
+    setSaving(true);
+    const ok = await onUpdateText(entry, draft.trim());
+    setSaving(false);
+    if (ok) setEditing(false);
+  };
   return (
     <Sheet open={entry !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         {entry && <SheetHeader><SheetTitle>{t("common.details")}</SheetTitle><SheetDescription>{new Date(entry.created_at_ms).toLocaleString(locale)} · {modeLabel(entry.mode, t)}{entry.app_name ? ` · ${entry.app_name}` : ""}</SheetDescription></SheetHeader>}
         {entry && <div className="mt-6 space-y-5">
-          <DetailBlock title={t("history.final")} text={entry.final_text || entry.raw_text} />
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-medium text-muted-foreground">{t("history.final")}</h3>
+              {!editing && <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={startEditing}><PencilLine className="size-3.5" aria-hidden="true" />{t("history.editText")}</Button>}
+            </div>
+            {editing ? (
+              <div>
+                <Textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={6} aria-label={t("history.editText")} />
+                <div className="mt-2 flex justify-end gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setEditing(false)} disabled={saving}>{t("common.cancel")}</Button>
+                  <Button type="button" size="sm" onClick={() => void saveText()} disabled={saving || !draft.trim() || draft.trim() === (entry.final_text || entry.raw_text).trim()}>{saving && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{t("history.saveText")}</Button>
+                </div>
+              </div>
+            ) : (
+              <p className="whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 text-sm leading-relaxed text-secondary-foreground">{entry.final_text || entry.raw_text}</p>
+            )}
+          </section>
           {entry.raw_text && entry.raw_text !== entry.final_text && <DetailBlock title={t("history.raw")} text={entry.raw_text} />}
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div><dt className="text-xs text-muted-foreground">ASR</dt><dd>{entry.asr_ms == null ? "—" : `${entry.asr_ms} ms`}</dd></div>

@@ -37,6 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Clipboard-only mode** (Settings → Modes and hotkeys, off by default): every result is put on the clipboard instead of being typed, ready to paste yourself. Useful where an app blocks simulated keystrokes, such as a remote desktop; history and recovery entries are still recorded.
 - **Recent results on Home** now have *Copy* and *Insert again* buttons, so the last few dictations can be reused without opening History.
 - **Speak to edit the last dictation**: the *Edit selection* hotkey now also works with nothing selected — if you just dictated in that app, say “make it shorter” and the inserted text is rewritten in place. The text is deleted only after verifying the cursor still sits right after it.
+- **Edit stored history**: history details can fix a misheard word before copying or inserting the text again. The raw transcript and every other field are kept, so *Copy original* and the dictionary suggestions still work.
 
 ## [0.1.4] - 2026-12-01
 

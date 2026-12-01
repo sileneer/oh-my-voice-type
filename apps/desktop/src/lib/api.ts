@@ -319,6 +319,8 @@ export const api = {
   historyDeleteAll: () => invoke<void>("history_delete_all"),
   historyPin: (id: string, pinned: boolean) =>
     invoke<void>("history_set_pinned", { id, pinned }),
+  historyUpdateText: (id: string, text: string) =>
+    invoke<HistoryEntry>("history_update_text", { id, text }),
   historyReprocess: (id: string, mode: Mode, targetLanguage?: string | null) =>
     invoke<HistoryEntry>("history_reprocess", { id, mode, targetLanguage: targetLanguage ?? null }),
   historyReinsert: (id: string) => invoke<void>("history_reinsert", { id }),
