@@ -12,6 +12,8 @@ export interface AppTone {
   /** Output formatting for this app; null or missing follows the global setting. */
   cjk_spacing?: boolean | null;
   drop_trailing_period?: boolean | null;
+  /** Recognition language: null follows the global picker, "auto" detects. */
+  language?: string | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */

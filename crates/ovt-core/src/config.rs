@@ -240,6 +240,11 @@ pub struct AppTone {
     pub cjk_spacing: Option<bool>,
     #[serde(default)]
     pub drop_trailing_period: Option<bool>,
+    /// ASR language for this app; `None` follows the global setting and
+    /// `"auto"` forces auto-detection (e.g. a Chinese chat window while the
+    /// default is English).
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 impl DictationSettings {
@@ -282,6 +287,20 @@ impl DictationSettings {
             }
         }
         effective
+    }
+
+    /// The recognition language for an app rule: `None` follows the global
+    /// setting, `"auto"` forces auto-detection, anything else is a language
+    /// code for that app only.
+    pub fn language_for_app(&self, app_name: Option<&str>) -> Option<String> {
+        match self
+            .rule_for_app(app_name)
+            .and_then(|rule| rule.language.as_deref())
+        {
+            Some("auto") => None,
+            Some(code) => Some(code.to_string()),
+            None => self.language.clone(),
+        }
     }
 }
 
@@ -1294,6 +1313,7 @@ mod tests {
             skip_cleanup: None,
             cjk_spacing: None,
             drop_trailing_period: None,
+            language: None,
         });
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
@@ -1301,6 +1321,7 @@ mod tests {
             skip_cleanup: None,
             cjk_spacing: None,
             drop_trailing_period: None,
+            language: None,
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
@@ -1321,6 +1342,7 @@ mod tests {
             skip_cleanup: None,
             cjk_spacing: None,
             drop_trailing_period: None,
+            language: None,
         });
         assert_eq!(
             settings.dictation.tone_for_app(Some("Slack")),
@@ -1334,6 +1356,7 @@ mod tests {
                 skip_cleanup: None,
                 cjk_spacing: None,
                 drop_trailing_period: None,
+                language: None,
             },
             AppTone {
                 app: "notepad".into(),
@@ -1341,6 +1364,7 @@ mod tests {
                 skip_cleanup: Some(true),
                 cjk_spacing: None,
                 drop_trailing_period: None,
+                language: None,
             },
         ];
         assert_eq!(
@@ -1371,6 +1395,7 @@ mod tests {
             skip_cleanup: None,
             cjk_spacing: Some(false),
             drop_trailing_period: Some(true),
+            language: None,
         }];
         let slack = settings.dictation.formatting_for_app(Some("Slack"));
         assert!(!slack.cjk_spacing);
@@ -1380,6 +1405,47 @@ mod tests {
         let partial = settings.dictation.formatting_for_app(Some("Slack"));
         assert!(partial.cjk_spacing);
         assert!(partial.drop_trailing_period);
+    }
+
+    #[test]
+    fn app_rule_overrides_recognition_language() {
+        let mut settings = Settings::default();
+        settings.dictation.language = Some("en-US".into());
+        assert_eq!(
+            settings
+                .dictation
+                .language_for_app(Some("Slack"))
+                .as_deref(),
+            Some("en-US")
+        );
+        settings.dictation.app_tones = vec![AppTone {
+            app: "wechat".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
+            language: Some("zh-CN".into()),
+        }];
+        assert_eq!(
+            settings
+                .dictation
+                .language_for_app(Some("WeChat"))
+                .as_deref(),
+            Some("zh-CN")
+        );
+        // "auto" forces detection for that app even though the global picker
+        // names a language.
+        settings.dictation.app_tones[0].language = Some("auto".into());
+        assert_eq!(settings.dictation.language_for_app(Some("WeChat")), None);
+        // No rule language follows the global setting again.
+        settings.dictation.app_tones[0].language = None;
+        assert_eq!(
+            settings
+                .dictation
+                .language_for_app(Some("WeChat"))
+                .as_deref(),
+            Some("en-US")
+        );
     }
 
     #[test]
@@ -1431,6 +1497,7 @@ mod tests {
             skip_cleanup: None,
             cjk_spacing: None,
             drop_trailing_period: None,
+            language: None,
         });
         legacy.dictation.translate_target = "Chinese".into();
         legacy.asr = LegacyAsrSettings {

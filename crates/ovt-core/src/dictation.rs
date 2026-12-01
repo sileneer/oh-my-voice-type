@@ -175,10 +175,19 @@ impl DictationEngine {
             &self.dictionary,
             &self.prompt_context(&input),
         );
+        // A per-app language rule (e.g. a Chinese chat window next to an
+        // English editor) overrides the global picker for live sessions only.
+        let language_setting = if input.apply_app_rules {
+            self.settings
+                .dictation
+                .language_for_app(input.app_name.as_deref())
+        } else {
+            self.settings.dictation.language.clone()
+        };
         let language = self
             .asr
             .capabilities()
-            .resolve_language(self.settings.dictation.language.as_deref());
+            .resolve_language(language_setting.as_deref());
         let asr_start = std::time::Instant::now();
         debug!(
             ?input.mode,

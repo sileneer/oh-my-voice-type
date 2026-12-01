@@ -218,6 +218,7 @@ async fn app_rule_can_skip_cleanup_entirely() {
         skip_cleanup: Some(true),
         cjk_spacing: None,
         drop_trailing_period: None,
+        language: None,
     });
     let engine = engine_with_dict(asr, llm.clone(), settings, Dictionary::default());
     let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
@@ -246,6 +247,7 @@ async fn app_rule_overrides_output_formatting() {
         skip_cleanup: None,
         cjk_spacing: Some(true),
         drop_trailing_period: Some(true),
+        language: None,
     });
     let engine = engine_with_dict(
         mock_asr("用Rust写了3个工具。"),
@@ -445,6 +447,56 @@ async fn dictation_language_auto_detect_sends_none() {
         .await
         .unwrap();
     assert!(asr.capture.lock().unwrap().language.is_none());
+}
+
+#[tokio::test]
+async fn app_rule_overrides_the_recognition_language() {
+    let asr = u2_like_asr("你好");
+    let llm = Arc::new(MockLlm {
+        reply: Ok("你好。".into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    });
+    let mut settings = Settings::default();
+    settings.dictation.language = Some("en-US".into());
+    settings.dictation.app_tones.push(AppTone {
+        app: "wechat".into(),
+        style: String::new(),
+        skip_cleanup: None,
+        cjk_spacing: None,
+        drop_trailing_period: None,
+        language: Some("zh-CN".into()),
+    });
+    let engine = engine_with_dict(asr.clone(), llm, settings.clone(), Dictionary::default());
+    let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
+    input.app_name = Some("WeChat".into());
+    engine.process(input, |_| Ok(())).await.unwrap();
+    assert_eq!(
+        asr.capture.lock().unwrap().language.as_deref(),
+        Some("zh-CN")
+    );
+
+    // History reprocessing has no app rule: the global language applies.
+    settings.dictation.app_tones.clear();
+    settings.dictation.language = Some("en-US".into());
+    let engine = engine_with_dict(
+        asr.clone(),
+        Arc::new(MockLlm {
+            reply: Ok("你好。".into()),
+            calls: AtomicUsize::new(0),
+            cleanup: Mutex::new(None),
+        }),
+        settings,
+        Dictionary::default(),
+    );
+    let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
+    input.app_name = Some("WeChat".into());
+    input.apply_app_rules = false;
+    engine.process(input, |_| Ok(())).await.unwrap();
+    assert_eq!(
+        asr.capture.lock().unwrap().language.as_deref(),
+        Some("en-US")
+    );
 }
 
 #[tokio::test]

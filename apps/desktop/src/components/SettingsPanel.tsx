@@ -246,7 +246,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
   // "Add" inserts an empty rule, and the backend rejects a rule without an app,
   // so a blank row made every save of this page fail. Drop fully blank rows;
   // a style without an app is flagged instead of silently discarded.
-  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.cjk_spacing != null || tone.drop_trailing_period != null));
+  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null));
   const save = async () => {
     if (toneMissingApp) return;
     setSaving(true);
@@ -286,7 +286,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
           {dictation.app_tones.map((tone, index) => (
             <div key={index} className="space-y-2 rounded-md border border-border p-3">
               <div className="flex flex-wrap items-end gap-2">
-                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.cjk_spacing != null || tone.drop_trailing_period != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
+                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
                 <Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field>
                 <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm">
                   <Checkbox checked={tone.skip_cleanup === true} onCheckedChange={(checked) => updateTone(index, { skip_cleanup: checked === true })} aria-label={t("settings.appToneSkipCleanup")} />
@@ -305,6 +305,17 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
                   <Select value={triState(tone.drop_trailing_period)} onValueChange={(value) => updateTone(index, { drop_trailing_period: value === "follow" ? null : value === "on" })}>
                     <SelectTrigger className="w-44" aria-label={t("settings.appTonePeriod")}><SelectValue /></SelectTrigger>
                     <SelectContent><SelectItem value="follow">{t("settings.appToneFollowGlobal")}</SelectItem><SelectItem value="on">{t("settings.appTonePeriod.drop")}</SelectItem><SelectItem value="off">{t("settings.appTonePeriod.keep")}</SelectItem></SelectContent>
+                  </Select>
+                </Field>
+                <Field label={t("settings.appToneLanguage")}>
+                  <Select value={tone.language === "auto" ? "auto" : tone.language ?? "follow"} onValueChange={(value) => updateTone(index, { language: value === "follow" ? null : value })}>
+                    <SelectTrigger className="w-48" aria-label={t("settings.appToneLanguage")}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="follow">{t("settings.appToneFollowGlobal")}</SelectItem>
+                      <SelectItem value="auto">{t("settings.language.auto")}</SelectItem>
+                      {tone.language && tone.language !== "auto" && !dictationLanguages.some((language) => language.code === tone.language) && <SelectItem value={tone.language}>{tone.language}</SelectItem>}
+                      {dictationLanguages.map((language) => <SelectItem key={language.code} value={language.code}>{language.native}</SelectItem>)}
+                    </SelectContent>
                   </Select>
                 </Field>
               </div>
