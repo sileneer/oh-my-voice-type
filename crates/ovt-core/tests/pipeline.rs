@@ -235,6 +235,33 @@ async fn app_rule_can_skip_cleanup_entirely() {
 }
 
 #[tokio::test]
+async fn notes_mode_structures_the_transcript_with_the_llm() {
+    let asr = mock_asr("今天开会讨论了三件事");
+    let llm = Arc::new(MockLlm {
+        reply: Ok("- 第一件事\n- 第二件事".into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    });
+    let engine = engine(asr, llm.clone(), None);
+    let mut input = DictationInput::new(speech_wav(), Mode::Notes);
+    input.app_name = Some("Notes".into());
+    let mut inserted = String::new();
+    let outcome = engine
+        .process(input, |text| {
+            inserted = text.to_string();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(outcome.final_text, "- 第一件事\n- 第二件事");
+    assert_eq!(inserted, outcome.final_text);
+    let request = llm.cleanup.lock().unwrap().clone().unwrap();
+    assert!(request.system.contains("note-taking"));
+    assert!(request.user.contains("Spoken notes:"));
+    assert!(request.user.contains("App: Notes"));
+}
+
+#[tokio::test]
 async fn translate_requires_llm_even_when_cleanup_is_disabled() {
     let asr = mock_asr("Bonjour tout le monde");
     let llm = Arc::new(MockLlm {

@@ -172,7 +172,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("settings.defaultMode")}>
           <Select value={dictation.default_mode ?? "dictate"} onValueChange={(value) => setDictation({ ...dictation, default_mode: value as Mode })}>
-            <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="dictate">{t("home.mode.dictate")}</SelectItem><SelectItem value="translate">{t("home.mode.translate")}</SelectItem><SelectItem value="edit_selection">{t("home.mode.edit_selection")}</SelectItem><SelectItem value="ask">{t("home.mode.ask")}</SelectItem></SelectContent>
+            <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="dictate">{t("home.mode.dictate")}</SelectItem><SelectItem value="translate">{t("home.mode.translate")}</SelectItem><SelectItem value="edit_selection">{t("home.mode.edit_selection")}</SelectItem><SelectItem value="ask">{t("home.mode.ask")}</SelectItem><SelectItem value="notes">{t("home.mode.notes")}</SelectItem></SelectContent>
           </Select>
         </Field>
         <Field label={t("settings.translationTarget")}>
@@ -194,6 +194,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
         <HotkeyField label={t("settings.translateHotkey")} value={hotkey.translate || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.translate ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, translate: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.editHotkey")} value={hotkey.edit_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.edit_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, edit_selection: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.askHotkey")} value={hotkey.ask || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.ask ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, ask: value === NONE ? "" : value })} optional />
+        <HotkeyField label={t("settings.notesHotkey")} value={hotkey.notes || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.notes ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, notes: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.translateSelectionHotkey")} value={hotkey.translate_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.translate_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, translate_selection: value === NONE ? "" : value })} optional />
       </div>
       <ToggleRow label={t("hotkey.smart")} description={t("hotkey.hint.smart")} checked={hotkey.smart_gestures} onChange={(checked) => setHotkey({ ...hotkey, smart_gestures: checked })} />
@@ -380,7 +381,7 @@ function HotkeyField({ label, value, locale, t, onChange, optional = false, erro
 
 /** The same key bound to two modes makes both hooks fire, so one start always fails. */
 function duplicateHotkey(hotkey: Settings["hotkey"]): string | null {
-  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection, hotkey.ask, hotkey.translate_selection]
+  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection, hotkey.ask, hotkey.translate_selection, hotkey.notes]
     .filter((key): key is string => typeof key === "string" && key.trim() !== "");
   return bound.find((key, index) => bound.indexOf(key) !== index) ?? null;
 }

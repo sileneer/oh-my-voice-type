@@ -61,6 +61,8 @@ pub struct HotkeySettings {
     pub ask: String,
     /// Translate the current selection without recording; empty means unbound.
     pub translate_selection: String,
+    /// Structured notes; empty means unbound.
+    pub notes: String,
 }
 
 impl Default for HotkeySettings {
@@ -73,6 +75,7 @@ impl Default for HotkeySettings {
             edit_selection: String::new(),
             ask: String::new(),
             translate_selection: String::new(),
+            notes: String::new(),
         }
     }
 }
@@ -95,6 +98,8 @@ pub enum SessionMode {
     EditSelection,
     /// Spoken question or request answered by the LLM instead of transcribed.
     Ask,
+    /// Dictation turned into structured notes.
+    Notes,
 }
 
 impl SessionMode {
@@ -104,6 +109,7 @@ impl SessionMode {
             Self::Translate => "translate",
             Self::EditSelection => "edit_selection",
             Self::Ask => "ask",
+            Self::Notes => "notes",
         }
     }
 
@@ -113,6 +119,7 @@ impl SessionMode {
             "translate" => Self::Translate,
             "edit_selection" => Self::EditSelection,
             "ask" => Self::Ask,
+            "notes" => Self::Notes,
             _ => return None,
         })
     }
@@ -125,6 +132,7 @@ impl From<crate::prompt::Mode> for SessionMode {
             crate::prompt::Mode::Translate => Self::Translate,
             crate::prompt::Mode::EditSelection => Self::EditSelection,
             crate::prompt::Mode::Ask => Self::Ask,
+            crate::prompt::Mode::Notes => Self::Notes,
         }
     }
 }
@@ -136,6 +144,7 @@ impl From<SessionMode> for crate::prompt::Mode {
             SessionMode::Translate => crate::prompt::Mode::Translate,
             SessionMode::EditSelection => crate::prompt::Mode::EditSelection,
             SessionMode::Ask => crate::prompt::Mode::Ask,
+            SessionMode::Notes => crate::prompt::Mode::Notes,
         }
     }
 }

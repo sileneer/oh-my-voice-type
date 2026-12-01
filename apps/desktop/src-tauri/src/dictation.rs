@@ -1089,6 +1089,7 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
             SessionMode::EditSelection,
         ),
         (settings.hotkey.ask.clone(), SessionMode::Ask),
+        (settings.hotkey.notes.clone(), SessionMode::Notes),
     ] {
         if key.trim().is_empty() {
             continue;

@@ -131,7 +131,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
     } catch (cause) { fail(cause); }
   };
   const reprocess = async (entry: HistoryEntry) => {
-    const entryMode: Mode = entry.mode === "translate" || entry.mode === "edit_selection" || entry.mode === "ask" ? entry.mode : "dictate";
+    const entryMode: Mode = entry.mode === "translate" || entry.mode === "edit_selection" || entry.mode === "ask" || entry.mode === "notes" ? entry.mode : "dictate";
     try {
       await api.historyReprocess(entry.id, entryMode, entry.target_language);
       setSelected(null);
@@ -214,7 +214,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <FilterSelect value={mode} onChange={(value) => setMode(value as typeof mode)} label={t("history.filter.all")} options={[
-              ["all", t("history.filter.all")], ["dictate", t("home.mode.dictate")], ["translate", t("home.mode.translate")], ["edit_selection", t("home.mode.edit_selection")], ["ask", t("home.mode.ask")],
+              ["all", t("history.filter.all")], ["dictate", t("home.mode.dictate")], ["translate", t("home.mode.translate")], ["edit_selection", t("home.mode.edit_selection")], ["ask", t("home.mode.ask")], ["notes", t("home.mode.notes")],
             ]} />
             <FilterSelect value={delivery} onChange={(value) => setDelivery(value as typeof delivery)} label={t("history.filter.delivery")} options={[
               ["all", t("history.filter.delivery")], ["inserted", t("history.delivery.inserted")], ["copied", t("history.delivery.copied")], ["needs_review", t("history.delivery.needs_review")], ["failed", t("history.delivery.failed")],
@@ -409,5 +409,6 @@ function modeLabel(mode: string, t: TFunc) {
   if (mode === "translate") return t("home.mode.translate");
   if (mode === "edit_selection") return t("home.mode.edit_selection");
   if (mode === "ask") return t("home.mode.ask");
+  if (mode === "notes") return t("home.mode.notes");
   return t("home.mode.dictate");
 }

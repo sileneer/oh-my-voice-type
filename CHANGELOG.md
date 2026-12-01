@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **History export**: the History page can save every stored entry as a Markdown file, newest first, with time, mode, app and target language.
 - **Quick language switch** on Home: change the dictation language without opening Settings; the selected language applies to the next take.
 - **Bulk dictionary entries**: add several names or terms at once by separating them with commas.
+- **Notes mode**: speak freely and get structured notes inserted at the cursor — short paragraphs, dashes for lists, headings only when you announce a topic. Start it from Home, the tray, or its own hotkey.
 
 ## [0.1.4] - 2026-12-01
 

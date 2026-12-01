@@ -294,6 +294,7 @@ impl DictationEngine {
             Mode::EditSelection => prompt::build_edit_prompt(input.app_name.as_deref(), &ctx),
             Mode::Dictate => prompt::build_cleanup_prompt(&self.settings, &ctx),
             Mode::Ask => prompt::build_answer_prompt(&ctx),
+            Mode::Notes => prompt::build_notes_prompt(&ctx),
         };
         let mut user = user_prefix;
         user.push_str(&raw_text);
@@ -373,8 +374,9 @@ impl DictationEngine {
             final_text = raw_text.clone();
         }
         // An answer is prose the model wrote, not a transcript: voice commands,
-        // punctuation normalisation and snippet cues must not rewrite it.
-        if matches!(input.mode, Mode::Dictate | Mode::Translate) {
+        // punctuation normalisation and snippet cues must not rewrite it. Notes
+        // are still the user's own words, so the output formatting applies.
+        if matches!(input.mode, Mode::Dictate | Mode::Translate | Mode::Notes) {
             final_text = crate::postprocess::format_output(&self.settings.dictation, &final_text);
         }
         if input.mode == Mode::Dictate {

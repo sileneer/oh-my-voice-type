@@ -11,6 +11,7 @@ pub enum Mode {
     Translate,
     EditSelection,
     Ask,
+    Notes,
 }
 
 impl Mode {
@@ -20,6 +21,7 @@ impl Mode {
             Self::Translate => "translate",
             Self::EditSelection => "edit_selection",
             Self::Ask => "ask",
+            Self::Notes => "notes",
         }
     }
 }
@@ -171,6 +173,46 @@ pub fn build_answer_prompt(ctx: &PromptContext) -> (String, String) {
     (system, user)
 }
 
+/// Spoken free-form text → structured notes. Keeps every fact but organises
+/// the result for scanning, instead of returning prose the way dictation does.
+pub fn build_notes_prompt(ctx: &PromptContext) -> (String, String) {
+    let mut system = String::from(
+        "You are the note-taking post-processor behind a voice input app. The user speaks freely \
+         and your output is typed into their application as notes.\n\n\
+         Rules:\n\
+         - Keep every fact, name, number, decision and action item the speaker said. Never add \
+           ideas or details of your own.\n\
+         - Remove filler words, repetitions and false starts; keep the speaker's intent and voice.\n\
+         - Organise the text for scanning: short paragraphs, and plain \"-\" bullets for \
+           enumerations, steps or key points the speaker listed.\n\
+         - Use a short plain-text heading only when the speaker clearly announces a topic.\n\
+         - Never use Markdown syntax such as #, ** or backticks.\n\
+         - Preserve the speaker's language and script; never translate.\n\
+         - Return ONLY the notes, nothing else.\n\
+         - If the input is empty, return exactly: EMPTY",
+    );
+    if ctx.preserve_wording {
+        system.push_str(
+            "\n- Keep the speaker's exact wording wherever it is already clear; only reorganise \
+             and format.",
+        );
+    }
+    append_personalization(&mut system, ctx);
+    let mut user = String::new();
+    if let (Some(app), title) = (&ctx.app_name, &ctx.window_title) {
+        user.push_str(&format!("App: {app}"));
+        if let Some(title) = title {
+            if !title.is_empty() {
+                user.push_str(&format!(" — {title}"));
+            }
+        }
+        user.push('\n');
+    }
+    append_dictionary(&mut user, ctx);
+    user.push_str("Spoken notes:\n");
+    (system, user)
+}
+
 pub fn build_edit_prompt(instruction_app: Option<&str>, ctx: &PromptContext) -> (String, String) {
     let mut system = String::from(
         "You are a text editor. The user provides: (1) the selected text, (2) a spoken instruction. \
@@ -292,6 +334,22 @@ mod tests {
         assert!(user.contains("App: Slack — #eng"));
         assert!(user.contains("previous message"));
         assert!(user.contains("Spoken request:"));
+    }
+
+    #[test]
+    fn notes_prompt_structures_without_adding_ideas() {
+        let ctx = PromptContext {
+            app_name: Some("Notes".into()),
+            preserve_wording: true,
+            ..Default::default()
+        };
+        let (system, user) = build_notes_prompt(&ctx);
+        assert!(system.contains("EMPTY"));
+        assert!(system.contains("Never add ideas"));
+        assert!(system.contains("bullets"));
+        assert!(system.contains("Keep the speaker's exact wording"));
+        assert!(user.contains("App: Notes"));
+        assert!(user.contains("Spoken notes:"));
     }
 
     #[test]

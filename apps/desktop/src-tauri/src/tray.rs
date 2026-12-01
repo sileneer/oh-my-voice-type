@@ -16,6 +16,7 @@ struct TrayItems {
     translate: MenuItem<Wry>,
     edit: MenuItem<Wry>,
     ask: MenuItem<Wry>,
+    notes: MenuItem<Wry>,
     translate_selection: MenuItem<Wry>,
     undo: MenuItem<Wry>,
     stop: MenuItem<Wry>,
@@ -35,6 +36,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         translate: item("translate")?,
         edit: item("edit")?,
         ask: item("ask")?,
+        notes: item("notes")?,
         translate_selection: item("translate_selection")?,
         undo: item("undo")?,
         stop: item("stop")?,
@@ -50,6 +52,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.translate)
         .item(&items.edit)
         .item(&items.ask)
+        .item(&items.notes)
         .item(&items.translate_selection)
         .item(&items.undo)
         .item(&items.stop)
@@ -132,6 +135,7 @@ pub fn update(app: &AppHandle) {
     set(&items.translate, label("Translate", "翻译"), !active);
     set(&items.edit, label("Edit selection", "编辑选区"), !active);
     set(&items.ask, label("Ask", "提问"), !active);
+    set(&items.notes, label("Notes", "笔记"), !active);
     set(
         &items.translate_selection,
         label("Translate selection", "翻译选区"),
@@ -189,6 +193,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "translate" => spawn_start(app, SessionMode::Translate),
         "edit" => spawn_start(app, SessionMode::EditSelection),
         "ask" => spawn_start(app, SessionMode::Ask),
+        "notes" => spawn_start(app, SessionMode::Notes),
         "translate_selection" => spawn_translate_selection(app),
         "undo" => undo_last(app),
         "stop" => {

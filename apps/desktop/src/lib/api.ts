@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export type Mode = "dictate" | "translate" | "edit_selection" | "ask";
+export type Mode = "dictate" | "translate" | "edit_selection" | "ask" | "notes";
 export type SessionState = "idle" | "starting" | "recording" | "processing" | "cancelling" | "error";
 
 export interface AppTone {
@@ -117,6 +117,7 @@ export interface Settings {
     edit_selection?: string | null;
     ask?: string | null;
     translate_selection?: string | null;
+    notes?: string | null;
   };
   dictation: {
     language: string | null;
@@ -337,7 +338,7 @@ export function missingProfileStatus(): ApiStatus {
 
 /** Every mode the backend can report; keep in sync with `SessionMode`. */
 export function isMode(value: unknown): value is Mode {
-  return value === "dictate" || value === "translate" || value === "edit_selection" || value === "ask";
+  return value === "dictate" || value === "translate" || value === "edit_selection" || value === "ask" || value === "notes";
 }
 
 export function decodeSessionState(payload: unknown): SessionStateEvent {

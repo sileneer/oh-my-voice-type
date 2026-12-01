@@ -18,7 +18,7 @@ export const mockSettings: Settings = {
   active_asr_profile_id: "asr-demo",
   active_llm_profile_id: "llm-demo",
   cleanup: { max_tokens: 1024, temperature: 0 },
-  hotkey: { dictate: "right-alt", smart_gestures: true, dictate_alt: "right-opt", translate: "f8", edit_selection: "f9", ask: "f10", translate_selection: "f6" },
+  hotkey: { dictate: "right-alt", smart_gestures: true, dictate_alt: "right-opt", translate: "f8", edit_selection: "f9", ask: "f10", translate_selection: "f6", notes: "f7" },
   dictation: {
     language: null, cleanup_enabled: true, preserve_wording: true, no_list_formatting: false,
     app_tones: [{ app: "Slack", style: " concise and friendly" }, { app: "Visual Studio Code", style: "", skip_cleanup: true }], translate_target: "English",
@@ -40,7 +40,7 @@ const sampleTexts = [
 const history: HistoryEntry[] = Array.from({ length: 55 }, (_, index) => ({
   id: `history-${index}`,
   created_at_ms: now - index * 3_600_000,
-  mode: index % 5 === 0 ? "translate" : index % 7 === 0 ? "edit_selection" : index % 11 === 0 ? "ask" : "dictate",
+  mode: index % 5 === 0 ? "translate" : index % 7 === 0 ? "edit_selection" : index % 11 === 0 ? "ask" : index % 13 === 0 ? "notes" : "dictate",
   app_name: index % 2 ? "Visual Studio Code" : "Slack",
   raw_text: sampleTexts[index % sampleTexts.length],
   final_text: sampleTexts[index % sampleTexts.length],

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Languages, LoaderCircle, Mic, PencilLine, Sparkles, Square, TriangleAlert, X } from "lucide-react";
+import { Check, Languages, LoaderCircle, Mic, NotebookPen, PencilLine, Sparkles, Square, TriangleAlert, X } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { api, events, type Mode } from "./lib/api";
 import { useTheme } from "./lib/theme";
@@ -12,7 +12,7 @@ type Phase =
   | { kind: "starting" | "recording" | "processing" | "cancelling"; mode: Mode; level: number }
   | { kind: "error" | "done"; mode: Mode; message: string };
 
-const modeIcons = { dictate: Mic, translate: Languages, edit_selection: PencilLine, ask: Sparkles };
+const modeIcons = { dictate: Mic, translate: Languages, edit_selection: PencilLine, ask: Sparkles, notes: NotebookPen };
 
 export default function Pill() {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -52,7 +52,7 @@ export default function Pill() {
     }).then((u) => unlisteners.push(u));
     void events.onSessionLevel((level) => setPhase((current) => current.kind === "recording" ? { ...current, level } : current)).then((u) => unlisteners.push(u));
     void events.onSessionOutcome((outcome) => {
-      const mode: Mode = outcome.mode === "translate" || outcome.mode === "edit_selection" || outcome.mode === "ask" ? outcome.mode : "dictate";
+      const mode: Mode = outcome.mode === "translate" || outcome.mode === "edit_selection" || outcome.mode === "ask" || outcome.mode === "notes" ? outcome.mode : "dictate";
       setPhase({ kind: "done", mode, message: outcome.final_text.slice(0, 80) });
       sessionId.current = null;
     }).then((u) => unlisteners.push(u));
