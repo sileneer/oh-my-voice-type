@@ -46,6 +46,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const [discardTarget, setDiscardTarget] = useState<PendingRecord | null>(null);
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
   const [dictionaryTerm, setDictionaryTerm] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
   const requestId = useRef(0);
@@ -58,6 +59,20 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const loadApps = useCallback(async () => {
     try { setApps(await api.historyApps()); } catch { setApps([]); }
   }, []);
+  // Suggest vocabulary from the cleanup's own corrections for the open entry.
+  useEffect(() => {
+    if (!selected) {
+      setSuggestions([]);
+      return;
+    }
+    let active = true;
+    void api.historySuggestTerms(selected.id).then((terms) => {
+      if (active) setSuggestions(terms);
+    }).catch(() => {
+      if (active) setSuggestions([]);
+    });
+    return () => { active = false; };
+  }, [selected]);
 
   const load = useCallback(async (append = false) => {
     const id = ++requestId.current;
@@ -148,6 +163,14 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const addDictionary = async () => {
     if (!dictionaryTerm.trim()) return;
     try { await api.dictionaryAdd(dictionaryTerm.trim()); setDictionaryOpen(false); setDictionaryTerm(""); } catch (cause) { fail(cause); }
+  };
+  const learnTerm = async (term: string) => {
+    if (!selected) return;
+    try {
+      await api.historyAddToDictionary(selected.id, term);
+      setSuggestions((current) => current.filter((value) => value !== term));
+      notify.success(t("history.termAdded"));
+    } catch (cause) { fail(cause); }
   };
   const retryPending = async (record: PendingRecord) => {
     if (retrying.has(record.id)) return;
@@ -319,6 +342,8 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
         onReprocess={(entry) => void reprocess(entry)}
         onExportAudio={(id) => void exportAudio(id)}
         onAddDictionary={openDictionary}
+        suggestions={suggestions}
+        onLearnTerm={(term) => void learnTerm(term)}
       />
 
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
@@ -344,7 +369,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   );
 }
 
-function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReprocess, onExportAudio, onAddDictionary }: {
+function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReprocess, onExportAudio, onAddDictionary, suggestions, onLearnTerm }: {
   entry: HistoryEntry | null;
   locale: Locale;
   t: TFunc;
@@ -354,6 +379,8 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRep
   onReprocess: (entry: HistoryEntry) => void;
   onExportAudio: (id: string) => void;
   onAddDictionary: () => void;
+  suggestions: string[];
+  onLearnTerm: (term: string) => void;
 }) {
   return (
     <Sheet open={entry !== null} onOpenChange={(open) => !open && onClose()}>
@@ -369,6 +396,19 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRep
             <div><dt className="text-xs text-muted-foreground">{t("home.translateTarget")}</dt><dd>{entry.target_language || "—"}</dd></div>
           </dl>
           {entry.warnings && entry.warnings.length > 0 && <div className="whitespace-pre-line rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">{entry.warnings.map((warning) => localizeMessage(warning, locale, t)).join("\n")}</div>}
+          {suggestions.length > 0 && (
+            <section className="rounded-md border border-border bg-muted/40 p-3">
+              <h3 className="text-xs font-medium text-muted-foreground">{t("history.suggestedTerms")}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("history.suggestedTermsHint")}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {suggestions.map((term) => (
+                  <Button key={term} type="button" variant="outline" size="sm" onClick={() => onLearnTerm(term)}>
+                    <BookPlus className="size-3.5" aria-hidden="true" />{term}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          )}
           <div className="flex flex-wrap gap-2 border-t border-border pt-4">
             <Button type="button" variant="outline" size="sm" onClick={() => onCopy(entry.final_text || entry.raw_text)}><Copy className="size-4" aria-hidden="true" />{t("history.copy")}</Button>
             {entry.raw_text && entry.raw_text !== entry.final_text && <Button type="button" variant="outline" size="sm" onClick={() => onCopy(entry.raw_text)}><Copy className="size-4" aria-hidden="true" />{t("history.copyOriginal")}</Button>}

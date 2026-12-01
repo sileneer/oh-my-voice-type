@@ -89,6 +89,7 @@ pub fn run() {
             commands::history_reprocess,
             commands::history_export_audio,
             commands::history_add_to_dictionary,
+            commands::history_suggest_terms,
             commands::dictionary_list,
             commands::dictionary_add,
             commands::dictionary_rename,

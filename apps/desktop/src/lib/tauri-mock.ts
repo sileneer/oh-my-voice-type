@@ -42,8 +42,8 @@ const history: HistoryEntry[] = Array.from({ length: 55 }, (_, index) => ({
   created_at_ms: now - index * 3_600_000,
   mode: index % 5 === 0 ? "translate" : index % 7 === 0 ? "edit_selection" : index % 11 === 0 ? "ask" : index % 13 === 0 ? "notes" : "dictate",
   app_name: index % 2 ? "Visual Studio Code" : "Slack",
-  raw_text: sampleTexts[index % sampleTexts.length],
-  final_text: sampleTexts[index % sampleTexts.length],
+  raw_text: index === 3 ? "We use cube cronets for orchestration." : sampleTexts[index % sampleTexts.length],
+  final_text: index === 3 ? "We use Kubernetes for orchestration." : sampleTexts[index % sampleTexts.length],
   asr_ms: 280 + index,
   cleanup_ms: index % 3 ? 420 + index : null,
   insert_ok: index % 9 !== 0,
@@ -146,6 +146,11 @@ export function installTauriMock() {
         return entry ? structuredClone(entry) : null;
       }
       case "history_export_audio": return false;
+      case "history_suggest_terms": {
+        const entry = activeHistory.find((item) => item.id === args.id);
+        return entry && entry.raw_text !== entry.final_text ? ["Kubernetes"] : [];
+      }
+      case "history_add_to_dictionary": return [{ term: String(args.term) }];
       case "export_history": return true;
       case "copy_text": return undefined;
       case "pending_list": return structuredClone(pending);

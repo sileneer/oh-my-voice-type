@@ -289,6 +289,9 @@ export const api = {
   historyReprocess: (id: string, mode: Mode, targetLanguage?: string | null) =>
     invoke<HistoryEntry>("history_reprocess", { id, mode, targetLanguage: targetLanguage ?? null }),
   historyExportAudio: (id: string) => invoke<boolean>("history_export_audio", { id }),
+  historySuggestTerms: (id: string) => invoke<string[]>("history_suggest_terms", { id }),
+  historyAddToDictionary: (id: string, term: string) =>
+    invoke<DictionaryEntry[]>("history_add_to_dictionary", { id, term }),
   exportHistory: (markdown: string) => invoke<boolean>("export_history", { markdown }),
   pendingList: () => invoke<PendingRecord[]>("pending_list"),
   pendingRetry: (id: string) => invoke<PendingRecord>("pending_retry", { id }),

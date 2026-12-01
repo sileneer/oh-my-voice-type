@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Bulk dictionary entries**: add several names or terms at once by separating them with commas.
 - **Notes mode**: speak freely and get structured notes inserted at the cursor — short paragraphs, dashes for lists, headings only when you announce a topic. Start it from Home, the tray, or its own hotkey.
 - **App filter in history**: narrow the history list to entries dictated into one application.
+- **Suggested vocabulary**: history details suggest terms the AI corrected (for example a misheard product name) and add them to the personal dictionary with one click.
 
 ## [0.1.4] - 2026-12-01
 

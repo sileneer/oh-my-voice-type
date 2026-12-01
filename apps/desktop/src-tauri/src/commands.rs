@@ -383,6 +383,32 @@ pub fn history_export_audio(
 }
 
 #[tauri::command]
+pub fn history_suggest_terms(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<String>, String> {
+    let entry = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("history entry not found")?;
+    let existing: Vec<String> = state
+        .dictionary
+        .snapshot()
+        .entries
+        .into_iter()
+        .map(|entry| entry.term)
+        .collect();
+    Ok(ovt_core::dictionary::suggest_terms(
+        &entry.raw_text,
+        &entry.final_text,
+        &existing,
+    ))
+}
+
+#[tauri::command]
 pub fn history_add_to_dictionary(
     state: State<'_, AppState>,
     id: String,

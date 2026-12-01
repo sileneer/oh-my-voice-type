@@ -4,6 +4,7 @@
 //! Ranking: higher hit count first; ties broken alphabetically so the budget
 //! allocation is deterministic across runs and devices.
 
+use crate::postprocess::is_cjk;
 use serde::{Deserialize, Serialize};
 
 /// Maximum characters of hotwords sent to prompt-style ASR fields (Whisper's
@@ -116,9 +117,408 @@ impl Dictionary {
     }
 }
 
+/// Ordinary words that are never worth learning as vocabulary. Kept small on
+/// purpose: the suggestion is only offered, never added automatically.
+const STOPWORDS: &[&str] = &[
+    "a",
+    "about",
+    "after",
+    "again",
+    "against",
+    "all",
+    "also",
+    "am",
+    "an",
+    "and",
+    "any",
+    "are",
+    "as",
+    "at",
+    "back",
+    "be",
+    "because",
+    "been",
+    "before",
+    "being",
+    "best",
+    "better",
+    "between",
+    "both",
+    "but",
+    "by",
+    "can",
+    "clear",
+    "could",
+    "did",
+    "do",
+    "does",
+    "doing",
+    "done",
+    "down",
+    "each",
+    "easy",
+    "even",
+    "every",
+    "few",
+    "for",
+    "from",
+    "good",
+    "great",
+    "had",
+    "has",
+    "have",
+    "he",
+    "her",
+    "here",
+    "hers",
+    "him",
+    "his",
+    "how",
+    "i",
+    "if",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "just",
+    "know",
+    "less",
+    "like",
+    "made",
+    "make",
+    "many",
+    "may",
+    "me",
+    "might",
+    "more",
+    "most",
+    "much",
+    "must",
+    "my",
+    "need",
+    "no",
+    "not",
+    "nothing",
+    "now",
+    "of",
+    "off",
+    "ok",
+    "okay",
+    "on",
+    "once",
+    "only",
+    "or",
+    "other",
+    "our",
+    "ours",
+    "out",
+    "over",
+    "own",
+    "really",
+    "should",
+    "simple",
+    "so",
+    "some",
+    "something",
+    "still",
+    "such",
+    "than",
+    "that",
+    "the",
+    "their",
+    "theirs",
+    "them",
+    "then",
+    "there",
+    "these",
+    "they",
+    "thing",
+    "things",
+    "think",
+    "this",
+    "those",
+    "through",
+    "to",
+    "today",
+    "tomorrow",
+    "tonight",
+    "too",
+    "under",
+    "up",
+    "us",
+    "very",
+    "want",
+    "was",
+    "we",
+    "well",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "while",
+    "who",
+    "why",
+    "will",
+    "with",
+    "without",
+    "would",
+    "yes",
+    "yesterday",
+    "you",
+    "your",
+    "yours",
+];
+
+/// Common Chinese words and phrases a rewrite is likely to swap; none of them
+/// is a name or term worth adding to the dictionary.
+const STOPWORDS_CJK: &[&str] = &[
+    "一个",
+    "一些",
+    "一定",
+    "一起",
+    "一样",
+    "上午",
+    "下午",
+    "不是",
+    "不能",
+    "不要",
+    "东西",
+    "为了",
+    "为什么",
+    "了解",
+    "事情",
+    "什么",
+    "今天",
+    "他们",
+    "但是",
+    "你们",
+    "使用",
+    "例如",
+    "信息",
+    "觉得",
+    "可以",
+    "可能",
+    "同时",
+    "因为",
+    "因此",
+    "如果",
+    "存在",
+    "完成",
+    "对于",
+    "开始",
+    "当然",
+    "很多",
+    "怎么",
+    "总是",
+    "我们",
+    "或者",
+    "所以",
+    "所有",
+    "接着",
+    "提供",
+    "支持",
+    "方式",
+    "明天",
+    "昨天",
+    "时候",
+    "时间",
+    "是否",
+    "晚上",
+    "最好",
+    "有些",
+    "然后",
+    "现在",
+    "由于",
+    "而且",
+    "看到",
+    "知道",
+    "确定",
+    "第一",
+    "第二",
+    "第三",
+    "简单",
+    "管理",
+    "结束",
+    "继续",
+    "自己",
+    "虽然",
+    "表示",
+    "要求",
+    "认为",
+    "讨论",
+    "通过",
+    "非常",
+    "首先",
+    "进行",
+    "那个",
+    "那么",
+    "这里",
+    "这样",
+    "这种",
+    "问题",
+    "附近",
+    "除了",
+    "随着",
+];
+
+/// Tokens are Latin words (letters/digits plus inner technical punctuation) and
+/// single CJK characters, so a one-word correction is one changed span.
+fn tokenize(text: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    // Punctuation glued to a word ("orchestration.") must not change the token.
+    let flush = |tokens: &mut Vec<String>, current: &mut String| {
+        let trimmed =
+            current.trim_matches(|c: char| matches!(c, '.' | '-' | '_' | '\'' | '\u{2019}'));
+        if !trimmed.is_empty() {
+            tokens.push(trimmed.to_string());
+        }
+        current.clear();
+    };
+    for c in text.chars() {
+        if is_cjk(c) {
+            flush(&mut tokens, &mut current);
+            tokens.push(c.to_string());
+        } else if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '\'' | '\u{2019}') {
+            current.push(c);
+        } else {
+            flush(&mut tokens, &mut current);
+        }
+    }
+    flush(&mut tokens, &mut current);
+    tokens
+}
+
+/// Join a changed span back into text: spaces only between Latin words.
+fn join_tokens(tokens: &[String]) -> String {
+    let mut out = String::new();
+    for (index, token) in tokens.iter().enumerate() {
+        let prev_latin = index > 0 && !tokens[index - 1].chars().all(is_cjk);
+        let latin = !token.chars().all(is_cjk);
+        if index > 0 && prev_latin && latin {
+            out.push(' ');
+        }
+        out.push_str(token);
+    }
+    out.trim().to_string()
+}
+
+/// Candidate dictionary terms from a corrected transcript.
+///
+/// Compares the raw recognition with the inserted text and returns the single
+/// local replacement when the two are otherwise nearly identical, e.g. "cube
+/// cronets" → "Kubernetes". Suggestions are for the user to confirm; nothing is
+/// added automatically, and ordinary words and existing terms are filtered out.
+pub fn suggest_terms(raw: &str, final_text: &str, existing: &[String]) -> Vec<String> {
+    let old = tokenize(raw);
+    let new = tokenize(final_text);
+    if old.is_empty() || new.is_empty() || old == new {
+        return Vec::new();
+    }
+    let old_lower: Vec<String> = old.iter().map(|token| token.to_lowercase()).collect();
+    let new_lower: Vec<String> = new.iter().map(|token| token.to_lowercase()).collect();
+    let mut prefix = 0;
+    while prefix < old.len() && prefix < new.len() && old_lower[prefix] == new_lower[prefix] {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < old.len() - prefix
+        && suffix < new.len() - prefix
+        && old_lower[old.len() - 1 - suffix] == new_lower[new.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let old_span = &old[prefix..old.len() - suffix];
+    let new_span = &new[prefix..new.len() - suffix];
+    // An insertion or a deletion is not a spelling correction.
+    if old_span.is_empty() || new_span.is_empty() {
+        return Vec::new();
+    }
+    let matched = prefix + suffix;
+    // A rewrite, not a correction: too little of the sentence survived.
+    if matched < 2 || matched * 2 < old.len().max(new.len()) {
+        return Vec::new();
+    }
+    let candidate = join_tokens(new_span);
+    let chars = candidate.chars().count();
+    if !(2..=24).contains(&chars) || new_span.len() > 8 {
+        return Vec::new();
+    }
+    if !candidate.chars().any(|c| c.is_alphabetic()) {
+        return Vec::new();
+    }
+    let normalized = candidate.to_lowercase();
+    if STOPWORDS.contains(&normalized.as_str()) || STOPWORDS_CJK.contains(&candidate.as_str()) {
+        return Vec::new();
+    }
+    if existing
+        .iter()
+        .any(|term| term.trim().eq_ignore_ascii_case(candidate.trim()))
+    {
+        return Vec::new();
+    }
+    // A term that already occurs elsewhere in the raw transcript is not a new
+    // spelling, and a lowercase Latin span shorter than five characters is
+    // almost always an ordinary word the rewrite swapped.
+    if old
+        .iter()
+        .any(|token| token.eq_ignore_ascii_case(&candidate))
+    {
+        return Vec::new();
+    }
+    let latin = candidate.chars().all(|c| !is_cjk(c));
+    if latin && chars < 5 && candidate == candidate.to_lowercase() {
+        return Vec::new();
+    }
+    vec![candidate]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suggests_a_corrected_proper_noun() {
+        assert_eq!(
+            suggest_terms(
+                "we use cube cronets for orchestration",
+                "We use Kubernetes for orchestration.",
+                &[]
+            ),
+            vec!["Kubernetes"]
+        );
+        assert_eq!(
+            suggest_terms("send it to jon", "Send it to John.", &[]),
+            vec!["John"]
+        );
+    }
+
+    #[test]
+    fn ignores_rewrites_stopwords_and_known_terms() {
+        assert!(suggest_terms("make this shorter please", "Short.", &[]).is_empty());
+        assert!(suggest_terms("it is good", "it is great", &[]).is_empty());
+        assert!(suggest_terms(
+            "we use cube cronets",
+            "We use Kubernetes",
+            &["kubernetes".to_string()]
+        )
+        .is_empty());
+        assert!(suggest_terms("hello world", "Hello, world.", &[]).is_empty());
+        assert!(suggest_terms("ship it today", "Ship it tomorrow", &[]).is_empty());
+    }
+
+    #[test]
+    fn suggests_chinese_names_but_not_single_characters() {
+        assert_eq!(
+            suggest_terms("请发给张三", "请发给李四。", &[]),
+            vec!["李四"]
+        );
+        // One-character differences are too ambiguous to suggest.
+        assert!(suggest_terms("请转告王小明", "请转告王晓明", &[]).is_empty());
+        assert!(suggest_terms("今天下午开会", "今天上午开会", &[]).is_empty());
+    }
 
     #[test]
     fn ranks_by_hits_then_alphabetically() {
