@@ -263,6 +263,9 @@ pub struct AppTone {
     /// default is English).
     #[serde(default)]
     pub language: Option<String>,
+    /// Punctuation width for this app; `None` follows the global setting.
+    #[serde(default)]
+    pub punctuation_style: Option<PunctuationStyle>,
 }
 
 impl DictationSettings {
@@ -302,6 +305,9 @@ impl DictationSettings {
             }
             if let Some(value) = rule.drop_trailing_period {
                 effective.drop_trailing_period = value;
+            }
+            if let Some(value) = rule.punctuation_style {
+                effective.punctuation_style = value;
             }
         }
         effective
@@ -1357,6 +1363,7 @@ mod tests {
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
+            punctuation_style: None,
         });
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
@@ -1365,6 +1372,7 @@ mod tests {
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
+            punctuation_style: None,
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
@@ -1408,6 +1416,7 @@ mod tests {
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
+            punctuation_style: None,
         });
         assert_eq!(
             settings.dictation.tone_for_app(Some("Slack")),
@@ -1422,6 +1431,7 @@ mod tests {
                 cjk_spacing: None,
                 drop_trailing_period: None,
                 language: None,
+                punctuation_style: None,
             },
             AppTone {
                 app: "notepad".into(),
@@ -1430,6 +1440,7 @@ mod tests {
                 cjk_spacing: None,
                 drop_trailing_period: None,
                 language: None,
+                punctuation_style: None,
             },
         ];
         assert_eq!(
@@ -1450,10 +1461,12 @@ mod tests {
         let mut settings = Settings::default();
         settings.dictation.cjk_spacing = true;
         settings.dictation.drop_trailing_period = false;
+        settings.dictation.punctuation_style = PunctuationStyle::HalfWidth;
         // No rule: the global formatting is used unchanged.
         let plain = settings.dictation.formatting_for_app(Some("Notepad"));
         assert!(plain.cjk_spacing);
         assert!(!plain.drop_trailing_period);
+        assert_eq!(plain.punctuation_style, PunctuationStyle::HalfWidth);
         settings.dictation.app_tones = vec![AppTone {
             app: "slack".into(),
             style: String::new(),
@@ -1461,15 +1474,19 @@ mod tests {
             cjk_spacing: Some(false),
             drop_trailing_period: Some(true),
             language: None,
+            punctuation_style: Some(PunctuationStyle::CjkFullWidth),
         }];
         let slack = settings.dictation.formatting_for_app(Some("Slack"));
         assert!(!slack.cjk_spacing);
         assert!(slack.drop_trailing_period);
+        assert_eq!(slack.punctuation_style, PunctuationStyle::CjkFullWidth);
         // Fields the rule does not set keep following the global settings.
         settings.dictation.app_tones[0].cjk_spacing = None;
+        settings.dictation.app_tones[0].punctuation_style = None;
         let partial = settings.dictation.formatting_for_app(Some("Slack"));
         assert!(partial.cjk_spacing);
         assert!(partial.drop_trailing_period);
+        assert_eq!(partial.punctuation_style, PunctuationStyle::HalfWidth);
     }
 
     #[test]
@@ -1490,6 +1507,7 @@ mod tests {
             cjk_spacing: None,
             drop_trailing_period: None,
             language: Some("zh-CN".into()),
+            punctuation_style: None,
         }];
         assert_eq!(
             settings
@@ -1563,6 +1581,7 @@ mod tests {
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
+            punctuation_style: None,
         });
         legacy.dictation.translate_target = "Chinese".into();
         legacy.asr = LegacyAsrSettings {

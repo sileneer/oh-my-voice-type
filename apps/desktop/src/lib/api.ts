@@ -14,6 +14,8 @@ export interface AppTone {
   drop_trailing_period?: boolean | null;
   /** Recognition language: null follows the global picker, "auto" detects. */
   language?: string | null;
+  /** Punctuation width for this app; null follows the global setting. */
+  punctuation_style?: PunctuationStyle | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */
