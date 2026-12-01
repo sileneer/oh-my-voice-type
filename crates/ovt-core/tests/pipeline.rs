@@ -173,6 +173,37 @@ async fn full_pipeline_dictate() {
 }
 
 #[tokio::test]
+async fn ask_mode_answers_and_leaves_the_answer_unformatted() {
+    let asr = mock_asr("explain what a mutex is");
+    let llm = Arc::new(MockLlm {
+        // Voice-command phrases and punctuation in a written answer must be
+        // delivered exactly as the model wrote them.
+        reply: Ok("第一行。换行。第二行".into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    });
+    let engine = engine(asr, llm.clone(), None);
+    let mut input = DictationInput::new(speech_wav(), Mode::Ask);
+    input.app_name = Some("Slack".into());
+    let mut inserted = String::new();
+    let outcome = engine
+        .process(input, |text| {
+            inserted = text.to_string();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(outcome.final_text, "第一行。换行。第二行");
+    assert_eq!(inserted, outcome.final_text);
+    let request = llm.cleanup.lock().unwrap().clone().unwrap();
+    assert!(request
+        .system
+        .contains("reply is typed into the application"));
+    assert!(request.user.contains("Spoken request:"));
+    assert!(request.user.contains("App: Slack"));
+}
+
+#[tokio::test]
 async fn translate_requires_llm_even_when_cleanup_is_disabled() {
     let asr = mock_asr("Bonjour tout le monde");
     let llm = Arc::new(MockLlm {

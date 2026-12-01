@@ -95,6 +95,102 @@ enum RecordingCmd {
 
 static ACTIVE: LazyLock<Mutex<Option<ActiveSession>>> = LazyLock::new(|| Mutex::new(None));
 
+/// How long after an insertion the tray may still remove it again. Long enough
+/// to notice a mistake, short enough that the caret rarely moved elsewhere.
+const UNDO_WINDOW: Duration = Duration::from_secs(120);
+
+/// What the last successful delivery typed, so "undo last insertion" can take
+/// it back. Only kept in memory: after a restart there is nothing to undo.
+struct LastInsertion {
+    text: String,
+    target: TargetInfo,
+    at: Instant,
+}
+
+static LAST_INSERTION: LazyLock<Mutex<Option<LastInsertion>>> = LazyLock::new(|| Mutex::new(None));
+
+fn remember_insertion(target: &TargetInfo, text: &str) {
+    *LAST_INSERTION
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(LastInsertion {
+        text: text.to_string(),
+        target: target.clone(),
+        at: Instant::now(),
+    });
+}
+
+pub fn has_undoable_insertion() -> bool {
+    LAST_INSERTION
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .is_some_and(|last| last.at.elapsed() <= UNDO_WINDOW)
+}
+
+/// Whether the text before the caret still ends with what was inserted. Line
+/// endings are normalised because Win32 controls report "\r\n" for the "\n"
+/// that was typed.
+fn tail_matches(before: &str, inserted: &str) -> bool {
+    let normalize = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
+    normalize(before).ends_with(&normalize(inserted))
+}
+
+/// Remove the text typed by the most recent successful dictation. Refuses when
+/// focus moved elsewhere or the text before the caret changed, so it can never
+/// delete something the user typed after the insertion.
+pub fn undo_last_insertion(app: &AppHandle) -> ovt_core::Result<()> {
+    let last = LAST_INSERTION
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    let Some(last) = last else {
+        return Err(ovt_core::Error::Config(
+            "there is no recent insertion to undo".into(),
+        ));
+    };
+    if last.at.elapsed() > UNDO_WINDOW {
+        return Err(ovt_core::Error::Config(
+            "the last insertion is too old to undo safely".into(),
+        ));
+    }
+    let state = app.state::<commands::AppState>();
+    // Selecting the tray item focuses this app; hand focus back to where the
+    // text went, exactly like delivery does.
+    if state
+        .inserters
+        .context
+        .capture()
+        .is_ok_and(|now| platform::is_own_target(&now))
+        && platform::focus_target(&last.target)
+    {
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let current = state.inserters.context.capture()?;
+    if last.target.stable_target_id.is_some()
+        && current.stable_target_id != last.target.stable_target_id
+    {
+        return Err(ovt_core::Error::Insert(
+            "the focused app changed, so the last insertion was left alone".into(),
+        ));
+    }
+    if current.secure_field {
+        return Err(ovt_core::Error::Insert(
+            "the focused field is secure; nothing was removed".into(),
+        ));
+    }
+    let chars = last.text.chars().count();
+    if let Some(before) = state.inserters.context.text_before_caret(chars + 16) {
+        if !tail_matches(&before, &last.text) {
+            return Err(ovt_core::Error::Insert(
+                "the text around the cursor changed, so the last insertion was left alone".into(),
+            ));
+        }
+    }
+    platform::delete_backwards(chars)?;
+    update_tray(app);
+    Ok(())
+}
+
 fn lock_active() -> std::sync::MutexGuard<'static, Option<ActiveSession>> {
     ACTIVE.lock().unwrap_or_else(|error| error.into_inner())
 }
@@ -552,11 +648,17 @@ async fn run_session_inner(
             // Consecutive dictations ran together ("estossecond test."):
             // separate them from preceding Latin text, as typing would.
             let before = state.inserters.context.text_before_caret(2);
-            if before.is_some_and(|before| needs_leading_space(&before, text)) {
-                state.inserters.inserter.insert(&format!(" {text}"))
+            let insert_text = if before.is_some_and(|before| needs_leading_space(&before, text)) {
+                format!(" {text}")
             } else {
-                state.inserters.inserter.insert(text)
-            }
+                text.to_string()
+            };
+            state.inserters.inserter.insert(&insert_text)?;
+            // Remember exactly what was typed (including a leading space) so
+            // the tray can undo it without guessing.
+            remember_insertion(&current, &insert_text);
+            update_tray(&app_for_insert);
+            Ok(())
         }
     };
     pending.transition(
@@ -977,6 +1079,7 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
             settings.hotkey.edit_selection.clone(),
             SessionMode::EditSelection,
         ),
+        (settings.hotkey.ask.clone(), SessionMode::Ask),
     ] {
         if key.trim().is_empty() {
             continue;
@@ -1456,6 +1559,19 @@ mod tests {
         assert!(needs_leading_space("\"done.\"", "Next"));
         assert!(needs_leading_space("the 'word'", "next"));
         assert!(needs_leading_space("\u{201C}done\u{201D}", "Next"));
+    }
+
+    #[test]
+    fn undo_matches_the_typed_tail_and_normalises_line_endings() {
+        assert!(tail_matches("before\nHello, world.", "Hello, world."));
+        assert!(tail_matches(
+            "before\r\nline one\nline two",
+            "line one\nline two"
+        ));
+        assert!(tail_matches(" padded", " padded"));
+        assert!(!tail_matches("Hello, world!", "Hello, world."));
+        assert!(!tail_matches("Hello, wor", "Hello, world."));
+        assert!(!tail_matches("", "Hello"));
     }
 
     #[test]

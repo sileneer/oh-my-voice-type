@@ -10,6 +10,7 @@ pub enum Mode {
     Dictate,
     Translate,
     EditSelection,
+    Ask,
 }
 
 impl Mode {
@@ -18,6 +19,7 @@ impl Mode {
             Self::Dictate => "dictate",
             Self::Translate => "translate",
             Self::EditSelection => "edit_selection",
+            Self::Ask => "ask",
         }
     }
 }
@@ -130,6 +132,45 @@ pub fn build_translate_prompt(target_language: &str, ctx: &PromptContext) -> (St
     (system, user)
 }
 
+/// Spoken question or request → the text the user wants to receive. Unlike the
+/// dictation prompt this one is allowed to add content: it answers, writes or
+/// plans, and the reply is inserted at the caret like typed text.
+pub fn build_answer_prompt(ctx: &PromptContext) -> (String, String) {
+    let mut system = String::from(
+        "You are the assistant behind a voice input app. The user speaks a question or a request, \
+         and your reply is typed into the application they are using.\n\n\
+         Rules:\n\
+         - Reply with the text the user should receive, ready to use. Never describe what you are \
+           about to do and never repeat the request.\n\
+         - A question gets its answer; a writing request (a message, email, summary, plan, list, \
+           code snippet) gets that content written out.\n\
+         - Match the language the user spoke unless the request asks for another language.\n\
+         - Be concise and natural. Use plain text: no Markdown syntax such as **, # or backticks, \
+           and no bullet markers other than plain dashes.\n\
+         - If the request is empty or unintelligible, return exactly: EMPTY",
+    );
+    append_personalization(&mut system, ctx);
+    let mut user = String::new();
+    if let (Some(app), title) = (&ctx.app_name, &ctx.window_title) {
+        user.push_str(&format!("App: {app}"));
+        if let Some(title) = title {
+            if !title.is_empty() {
+                user.push_str(&format!(" — {title}"));
+            }
+        }
+        user.push('\n');
+    }
+    if let Some(caret) = &ctx.caret_text {
+        if !caret.trim().is_empty() {
+            user.push_str(&format!(
+                "Text near the caret, for context only:\n{caret}\n\n"
+            ));
+        }
+    }
+    user.push_str("Spoken request:\n");
+    (system, user)
+}
+
 pub fn build_edit_prompt(instruction_app: Option<&str>, ctx: &PromptContext) -> (String, String) {
     let mut system = String::from(
         "You are a text editor. The user provides: (1) the selected text, (2) a spoken instruction. \
@@ -234,6 +275,23 @@ mod tests {
         let (system, _) = build_cleanup_prompt(&Settings::default(), &ctx);
         assert!(system.contains("Preserve the exact wording"));
         assert!(system.contains("Do not convert prose into lists"));
+    }
+
+    #[test]
+    fn answer_prompt_asks_for_ready_to_use_text() {
+        let ctx = PromptContext {
+            app_name: Some("Slack".into()),
+            window_title: Some("#eng".into()),
+            caret_text: Some("previous message".into()),
+            ..Default::default()
+        };
+        let (system, user) = build_answer_prompt(&ctx);
+        assert!(system.contains("EMPTY"));
+        assert!(system.contains("reply is typed into the application"));
+        assert!(system.contains("no Markdown syntax"));
+        assert!(user.contains("App: Slack — #eng"));
+        assert!(user.contains("previous message"));
+        assert!(user.contains("Spoken request:"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, Keyboard, LoaderCircle, Mic, PencilLine, Square, Languages, TriangleAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, Keyboard, LoaderCircle, Mic, PencilLine, Sparkles, Square, Languages, TriangleAlert } from "lucide-react";
 import { type ApiStatus, type Mode, type SessionState, type Settings } from "@/lib/api";
 import { localizeHotkey, translationTargets, type Locale, type MessageKey, type TFunc } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ const modes: Array<{ id: Mode; label: MessageKey; start: MessageKey; icon: typeo
   { id: "dictate", label: "home.mode.dictate", start: "home.start.dictate", icon: Mic },
   { id: "translate", label: "home.mode.translate", start: "home.start.translate", icon: Languages },
   { id: "edit_selection", label: "home.mode.edit_selection", start: "home.start.edit_selection", icon: PencilLine },
+  { id: "ask", label: "home.mode.ask", start: "home.start.ask", icon: Sparkles },
 ];
 
 export function DictationPanel({
@@ -86,7 +87,9 @@ export function DictationPanel({
     ? settings.hotkey.translate
     : mode === "edit_selection"
       ? settings.hotkey.edit_selection
-      : settings.hotkey.dictate;
+      : mode === "ask"
+        ? settings.hotkey.ask
+        : settings.hotkey.dictate;
   const current = modes.find((item) => item.id === mode) ?? modes[0];
 
   return (
@@ -102,7 +105,7 @@ export function DictationPanel({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t("settings.defaultMode")}>
+      <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label={t("settings.defaultMode")}>
         {modes.map(({ id, label, icon: Icon }) => (
           <Button
             key={id}
@@ -152,7 +155,7 @@ export function DictationPanel({
         </p>
         <Button type="button" variant="ghost" size="sm" onClick={onOpenHotkeys}>{t("home.changeHotkey")}<ArrowRight className="size-4" aria-hidden="true" /></Button>
       </div>
-      {needsLlm && apiStatus.llm.state !== "ready" && <p className="mt-3 text-sm text-warning">{t(mode === "translate" ? "home.translateNeedsLlm" : "home.editNeedsLlm")}</p>}
+      {needsLlm && apiStatus.llm.state !== "ready" && <p className="mt-3 text-sm text-warning">{t(mode === "translate" ? "home.translateNeedsLlm" : mode === "ask" ? "home.askNeedsLlm" : "home.editNeedsLlm")}</p>}
     </section>
   );
 }

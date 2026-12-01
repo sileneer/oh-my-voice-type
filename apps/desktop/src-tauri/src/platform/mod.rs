@@ -198,6 +198,25 @@ pub fn mute_output() -> Result<OutputMuteGuardHandle> {
     }
 }
 
+/// Press Backspace `count` times in the focused field. Used by "undo last
+/// insertion", which must remove exactly what was typed, not rely on an undo
+/// stack that direct AX/UIA writes may never create.
+pub fn delete_backwards(count: usize) -> Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::delete_backwards(count)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::delete_backwards(count)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = count;
+        Err(ovt_core::Error::Unsupported("keyboard playback".into()))
+    }
+}
+
 pub fn set_session_active(active: bool) {
     #[cfg(target_os = "windows")]
     {

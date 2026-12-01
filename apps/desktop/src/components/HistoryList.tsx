@@ -130,7 +130,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
     } catch (cause) { fail(cause); }
   };
   const reprocess = async (entry: HistoryEntry) => {
-    const entryMode: Mode = entry.mode === "translate" || entry.mode === "edit_selection" ? entry.mode : "dictate";
+    const entryMode: Mode = entry.mode === "translate" || entry.mode === "edit_selection" || entry.mode === "ask" ? entry.mode : "dictate";
     try {
       await api.historyReprocess(entry.id, entryMode, entry.target_language);
       setSelected(null);
@@ -188,7 +188,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <FilterSelect value={mode} onChange={(value) => setMode(value as typeof mode)} label={t("history.filter.all")} options={[
-              ["all", t("history.filter.all")], ["dictate", t("home.mode.dictate")], ["translate", t("home.mode.translate")], ["edit_selection", t("home.mode.edit_selection")],
+              ["all", t("history.filter.all")], ["dictate", t("home.mode.dictate")], ["translate", t("home.mode.translate")], ["edit_selection", t("home.mode.edit_selection")], ["ask", t("home.mode.ask")],
             ]} />
             <FilterSelect value={delivery} onChange={(value) => setDelivery(value as typeof delivery)} label={t("history.filter.delivery")} options={[
               ["all", t("history.filter.delivery")], ["inserted", t("history.delivery.inserted")], ["copied", t("history.delivery.copied")], ["needs_review", t("history.delivery.needs_review")], ["failed", t("history.delivery.failed")],
@@ -335,6 +335,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRep
           {entry.warnings && entry.warnings.length > 0 && <div className="whitespace-pre-line rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">{entry.warnings.map((warning) => localizeMessage(warning, locale, t)).join("\n")}</div>}
           <div className="flex flex-wrap gap-2 border-t border-border pt-4">
             <Button type="button" variant="outline" size="sm" onClick={() => onCopy(entry.final_text || entry.raw_text)}><Copy className="size-4" aria-hidden="true" />{t("history.copy")}</Button>
+            {entry.raw_text && entry.raw_text !== entry.final_text && <Button type="button" variant="outline" size="sm" onClick={() => onCopy(entry.raw_text)}><Copy className="size-4" aria-hidden="true" />{t("history.copyOriginal")}</Button>}
             <Button type="button" variant="outline" size="sm" onClick={() => onReprocess(entry)} disabled={entry.mode === "edit_selection"}><RotateCcw className="size-4" aria-hidden="true" />{t("history.reprocess")}</Button>
             <Button type="button" variant="outline" size="sm" onClick={onAddDictionary}><BookPlus className="size-4" aria-hidden="true" />{t("history.addDictionary")}</Button>
             {entry.audio_path && <Button type="button" variant="outline" size="sm" onClick={() => onExportAudio(entry.id)}><Download className="size-4" aria-hidden="true" />{t("history.exportAudio")}</Button>}
@@ -381,5 +382,6 @@ function stageLabel(stage: string, t: TFunc) {
 function modeLabel(mode: string, t: TFunc) {
   if (mode === "translate") return t("home.mode.translate");
   if (mode === "edit_selection") return t("home.mode.edit_selection");
+  if (mode === "ask") return t("home.mode.ask");
   return t("home.mode.dictate");
 }

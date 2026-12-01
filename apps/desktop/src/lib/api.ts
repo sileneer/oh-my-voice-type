@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export type Mode = "dictate" | "translate" | "edit_selection";
+export type Mode = "dictate" | "translate" | "edit_selection" | "ask";
 export type SessionState = "idle" | "starting" | "recording" | "processing" | "cancelling" | "error";
 
 export interface AppTone {
@@ -113,6 +113,7 @@ export interface Settings {
     dictate_alt: string | null;
     translate?: string | null;
     edit_selection?: string | null;
+    ask?: string | null;
   };
   dictation: {
     language: string | null;

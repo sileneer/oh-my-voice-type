@@ -9,7 +9,7 @@ import {
 } from "../lib/api";
 import { Textarea } from "./ui/textarea";
 import { notify } from "../lib/notify";
-import { localeOptions, localizeHotkey, translationTargets, type Locale, type TFunc } from "../i18n";
+import { localeOptions, localizeHotkey, translationTargets, dictationLanguages, type Locale, type TFunc } from "../i18n";
 import { normalizeThemePreference, themeOptions, useTheme } from "../lib/theme";
 import { hotkeyOptions } from "../lib/hotkeys";
 import { Button } from "./ui/button";
@@ -148,6 +148,9 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
   const dirty = changed({ hotkey, dictation, audio }, { hotkey: settings.hotkey, dictation: settings.dictation, audio: settings.audio });
   const duplicate = duplicateHotkey(hotkey);
   const duplicateError = duplicate ? t("settings.hotkeyDuplicate", { key: localizeHotkey(locale, duplicate) }) : undefined;
+  // A hand-edited or legacy value (e.g. "en") must stay visible and selected
+  // instead of silently rendering an empty picker.
+  const savedLanguage = dictation.language && !dictationLanguages.some((language) => language.code === dictation.language) ? dictation.language : null;
   const save = async () => {
     if (duplicate) return;
     setSaving(true);
@@ -158,7 +161,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("settings.defaultMode")}>
           <Select value={dictation.default_mode ?? "dictate"} onValueChange={(value) => setDictation({ ...dictation, default_mode: value as Mode })}>
-            <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="dictate">{t("home.mode.dictate")}</SelectItem><SelectItem value="translate">{t("home.mode.translate")}</SelectItem><SelectItem value="edit_selection">{t("home.mode.edit_selection")}</SelectItem></SelectContent>
+            <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="dictate">{t("home.mode.dictate")}</SelectItem><SelectItem value="translate">{t("home.mode.translate")}</SelectItem><SelectItem value="edit_selection">{t("home.mode.edit_selection")}</SelectItem><SelectItem value="ask">{t("home.mode.ask")}</SelectItem></SelectContent>
           </Select>
         </Field>
         <Field label={t("settings.translationTarget")}>
@@ -167,10 +170,19 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
           </Select>
         </Field>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t("settings.language.dictation")} hint={t("settings.language.dictationHint")}>
+          <Select value={dictation.language ?? "auto"} onValueChange={(value) => setDictation({ ...dictation, language: value === "auto" ? null : value })}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="auto">{t("settings.language.auto")}</SelectItem>{savedLanguage && <SelectItem value={savedLanguage}>{savedLanguage}</SelectItem>}{dictationLanguages.map((language) => <SelectItem key={language.code} value={language.code}>{language.native}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <HotkeyField label={t("hotkey.title")} value={hotkey.dictate} locale={locale} t={t} error={duplicate === hotkey.dictate ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, dictate: value })} />
         <HotkeyField label={t("settings.translateHotkey")} value={hotkey.translate || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.translate ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, translate: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.editHotkey")} value={hotkey.edit_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.edit_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, edit_selection: value === NONE ? "" : value })} optional />
+        <HotkeyField label={t("settings.askHotkey")} value={hotkey.ask || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.ask ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, ask: value === NONE ? "" : value })} optional />
       </div>
       <ToggleRow label={t("hotkey.smart")} description={t("hotkey.hint.smart")} checked={hotkey.smart_gestures} onChange={(checked) => setHotkey({ ...hotkey, smart_gestures: checked })} />
       <Field label={t("settings.maxRecording")} hint={t("settings.maxRecordingHint")}>
@@ -329,7 +341,7 @@ function HotkeyField({ label, value, locale, t, onChange, optional = false, erro
 
 /** The same key bound to two modes makes both hooks fire, so one start always fails. */
 function duplicateHotkey(hotkey: Settings["hotkey"]): string | null {
-  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection]
+  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection, hotkey.ask]
     .filter((key): key is string => typeof key === "string" && key.trim() !== "");
   return bound.find((key, index) => bound.indexOf(key) !== index) ?? null;
 }

@@ -15,6 +15,8 @@ struct TrayItems {
     dictate: MenuItem<Wry>,
     translate: MenuItem<Wry>,
     edit: MenuItem<Wry>,
+    ask: MenuItem<Wry>,
+    undo: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     recovery: MenuItem<Wry>,
     settings: MenuItem<Wry>,
@@ -31,6 +33,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         dictate: item("dictate")?,
         translate: item("translate")?,
         edit: item("edit")?,
+        ask: item("ask")?,
+        undo: item("undo")?,
         stop: item("stop")?,
         recovery: item("recovery")?,
         settings: item("settings")?,
@@ -43,6 +47,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.dictate)
         .item(&items.translate)
         .item(&items.edit)
+        .item(&items.ask)
+        .item(&items.undo)
         .item(&items.stop)
         .separator()
         .item(&items.recovery)
@@ -122,6 +128,12 @@ pub fn update(app: &AppHandle) {
     set(&items.dictate, label("Dictate", "听写"), !active);
     set(&items.translate, label("Translate", "翻译"), !active);
     set(&items.edit, label("Edit selection", "编辑选区"), !active);
+    set(&items.ask, label("Ask", "提问"), !active);
+    set(
+        &items.undo,
+        label("Undo last insertion", "撤销上次插入"),
+        !active && crate::dictation::has_undoable_insertion(),
+    );
     set(
         &items.stop,
         label("Stop and transcribe", "停止并转写"),
@@ -168,6 +180,8 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "dictate" => spawn_start(app, SessionMode::Dictate),
         "translate" => spawn_start(app, SessionMode::Translate),
         "edit" => spawn_start(app, SessionMode::EditSelection),
+        "ask" => spawn_start(app, SessionMode::Ask),
+        "undo" => undo_last(app),
         "stop" => {
             let _ = crate::dictation::request_stop(app);
         }
@@ -222,6 +236,20 @@ fn spawn_start(app: &AppHandle, mode: SessionMode) {
             },
         ) {
             crate::dictation::report_start_error(&app, &error.to_string());
+        }
+    });
+}
+
+/// Undo runs on a plain worker: handing focus back and replaying Backspaces
+/// blocks, and the tray menu handler must return promptly.
+fn undo_last(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = crate::dictation::undo_last_insertion(&app) {
+            let _ = app.emit(
+                "session:error",
+                serde_json::json!({ "message": error.to_string() }),
+            );
         }
     });
 }

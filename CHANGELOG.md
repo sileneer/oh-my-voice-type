@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Ask mode**: speak a question or a request and the AI answer is typed at the cursor. Pick it on Home, bind a hotkey in Settings → Modes and hotkeys, or start it from the tray. Dictation formatting, snippets and spoken commands are never applied to an answer.
+- **Dictation language**: choose the recognition language in Settings → Modes and hotkeys (15 languages, default Auto detect) instead of always relying on the provider's auto-detection.
+- **Undo last insertion**: the tray menu can remove the text typed by the most recent dictation within two minutes. It refuses when focus moved to another app or the text around the cursor changed, so it cannot delete what you typed yourself.
+- **Copy original**: history details can copy the raw speech-recognition transcript next to the cleaned text.
+
 ## [0.1.4] - 2026-12-01
 
 ### Added

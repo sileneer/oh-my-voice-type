@@ -43,7 +43,7 @@ use windows::Win32::UI::Accessibility::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    VIRTUAL_KEY, VK_CONTROL, VK_INSERT, VK_SHIFT, VK_V,
+    VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_INSERT, VK_SHIFT, VK_V,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetClassNameW, GetForegroundWindow, GetMessageW,
@@ -478,6 +478,39 @@ fn clipboard_set_text(text: &str) -> Result<()> {
 
 fn clipboard_get_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+/// Press Backspace `count` times in the focused window. Used to undo the last
+/// insertion: a UIA value write and plenty of editors never put that insert on
+/// the undo stack, so Ctrl+Z is not reliable.
+pub fn delete_backwards(count: usize) -> Result<()> {
+    if count == 0 {
+        return Ok(());
+    }
+    ensure_not_elevated()?;
+    // Long dictations mean hundreds of keys; send them in bounded batches so a
+    // single SendInput never has to allocate a huge array.
+    const BATCH: usize = 64;
+    let mut remaining = count;
+    while remaining > 0 {
+        let n = remaining.min(BATCH);
+        let mut inputs = Vec::with_capacity(n * 2);
+        for _ in 0..n {
+            inputs.push(key_input(VK_BACK.0, false));
+            inputs.push(key_input(VK_BACK.0, true));
+        }
+        let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+        if sent != inputs.len() as u32 {
+            return Err(ovt_core::Error::Insert(
+                "the focused window blocks simulated input (elevated app?)".into(),
+            ));
+        }
+        remaining -= n;
+        if remaining > 0 {
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+    Ok(())
 }
 
 fn send_paste_keystrokes() -> Result<()> {

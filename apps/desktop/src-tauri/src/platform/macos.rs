@@ -290,6 +290,29 @@ fn simulate_cmd_v() -> Result<()> {
     Ok(())
 }
 
+/// Press Backspace `count` times in the frontmost app (kVK_Delete = 51). Used
+/// by "undo last insertion"; ⌘Z is not reliable across AX and paste targets.
+pub fn delete_backwards(count: usize) -> Result<()> {
+    use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
+
+    if count == 0 {
+        return Ok(());
+    }
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+        .map_err(|_| ovt_core::Error::Insert("CGEventSource creation failed".into()))?;
+    for index in 0..count {
+        for down in [true, false] {
+            let ev = core_graphics::event::CGEvent::new_keyboard_event(source.clone(), 51, down)
+                .map_err(|_| ovt_core::Error::Insert("CGEvent creation failed".into()))?;
+            ev.post(core_graphics::event::CGEventTapLocation::HID);
+        }
+        if index % 64 == 63 {
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Foreground context
 // ---------------------------------------------------------------------------

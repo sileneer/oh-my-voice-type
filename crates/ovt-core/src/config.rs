@@ -57,6 +57,8 @@ pub struct HotkeySettings {
     pub translate: String,
     /// Selection-edit activation; empty means unbound.
     pub edit_selection: String,
+    /// Ask (spoken question answered by the LLM); empty means unbound.
+    pub ask: String,
 }
 
 impl Default for HotkeySettings {
@@ -67,6 +69,7 @@ impl Default for HotkeySettings {
             dictate_alt: None,
             translate: String::new(),
             edit_selection: String::new(),
+            ask: String::new(),
         }
     }
 }
@@ -87,6 +90,8 @@ pub enum SessionMode {
     Dictate,
     Translate,
     EditSelection,
+    /// Spoken question or request answered by the LLM instead of transcribed.
+    Ask,
 }
 
 impl SessionMode {
@@ -95,6 +100,7 @@ impl SessionMode {
             Self::Dictate => "dictate",
             Self::Translate => "translate",
             Self::EditSelection => "edit_selection",
+            Self::Ask => "ask",
         }
     }
 
@@ -103,6 +109,7 @@ impl SessionMode {
             "dictate" => Self::Dictate,
             "translate" => Self::Translate,
             "edit_selection" => Self::EditSelection,
+            "ask" => Self::Ask,
             _ => return None,
         })
     }
@@ -114,6 +121,7 @@ impl From<crate::prompt::Mode> for SessionMode {
             crate::prompt::Mode::Dictate => Self::Dictate,
             crate::prompt::Mode::Translate => Self::Translate,
             crate::prompt::Mode::EditSelection => Self::EditSelection,
+            crate::prompt::Mode::Ask => Self::Ask,
         }
     }
 }
@@ -124,6 +132,7 @@ impl From<SessionMode> for crate::prompt::Mode {
             SessionMode::Dictate => crate::prompt::Mode::Dictate,
             SessionMode::Translate => crate::prompt::Mode::Translate,
             SessionMode::EditSelection => crate::prompt::Mode::EditSelection,
+            SessionMode::Ask => crate::prompt::Mode::Ask,
         }
     }
 }
