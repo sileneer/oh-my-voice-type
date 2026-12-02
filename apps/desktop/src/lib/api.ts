@@ -174,6 +174,7 @@ export interface Settings {
     cjk_spacing?: boolean;
     drop_trailing_period?: boolean;
     voice_commands?: boolean;
+    spoken_punctuation?: boolean;
     copy_only?: boolean;
     auto_learn_terms?: boolean;
     punctuation_style?: PunctuationStyle;

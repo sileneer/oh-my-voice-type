@@ -303,6 +303,17 @@ impl DictationEngine {
             }
         }
 
+        // Spoken punctuation names become real marks before the LLM sees the
+        // text, so it copies punctuation instead of deciding what to do with a
+        // word like "逗号" (and the raw transcript still keeps the words for
+        // the history diff).
+        let prompt_text = if self.settings.dictation.spoken_punctuation
+            && matches!(input.mode, Mode::Dictate | Mode::Translate | Mode::Notes)
+        {
+            crate::postprocess::apply_spoken_punctuation(&raw_text)
+        } else {
+            raw_text.clone()
+        };
         let ctx = self.prompt_context(&input);
         let cleanup_start = std::time::Instant::now();
         let (system, user_prefix) = match input.mode {
@@ -319,7 +330,7 @@ impl DictationEngine {
             Mode::Notes => prompt::build_notes_prompt(&ctx),
         };
         let mut user = user_prefix;
-        user.push_str(&raw_text);
+        user.push_str(&prompt_text);
 
         // An app rule can opt out of rewriting (IDE, terminal) even when
         // cleanup is enabled globally.
@@ -369,14 +380,14 @@ impl DictationEngine {
                             "LLM returned an empty rewrite; source text was not inserted".into(),
                         ));
                     }
-                    Ok(_) => raw_text.clone(),
+                    Ok(_) => prompt_text.clone(),
                     Err(error) if requires_llm => return Err(error),
                     Err(error) => {
                         warn!(error = %error, "dictation cleanup failed; using raw transcript");
                         warnings.push(format!(
                             "AI cleanup unavailable ({error}); used the raw transcript"
                         ));
-                        raw_text.clone()
+                        prompt_text.clone()
                     }
                 }
             }
@@ -388,12 +399,12 @@ impl DictationEngine {
                     "AI cleanup is off (no cleanup provider available) — used the raw transcript."
                         .into(),
                 );
-                raw_text.clone()
+                prompt_text.clone()
             }
-            None => raw_text.clone(),
+            None => prompt_text.clone(),
         };
         if final_text.is_empty() {
-            final_text = raw_text.clone();
+            final_text = prompt_text;
         }
         // An answer is prose the model wrote, not a transcript: voice commands,
         // punctuation normalisation and snippet cues must not rewrite it. Notes

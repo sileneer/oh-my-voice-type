@@ -25,7 +25,7 @@ export const mockSettings: Settings = {
     default_mode: "dictate", default_tone: "Clear and natural",
     snippets: [{ trigger: "my email", text: "me@example.com" }, { trigger: "today", text: "{date}" }],
     replacements: [{ from: "my company", to: "Acme Inc." }],
-    cjk_spacing: true, drop_trailing_period: false, voice_commands: true, punctuation_style: "cjk_full_width",
+    cjk_spacing: true, drop_trailing_period: false, voice_commands: true, spoken_punctuation: true, punctuation_style: "cjk_full_width",
   },
   context: { include_app_context: true, include_caret_context: false, max_caret_chars: 300 },
   history: { retention_days: 30, keep_audio: false, pending_retention_days: 7 },

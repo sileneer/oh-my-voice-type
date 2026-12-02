@@ -293,6 +293,103 @@ fn is_soft_separator(c: char) -> bool {
     matches!(c, ',' | '，' | '、' | ';' | '；' | ':' | '：')
 }
 
+/// Spoken Chinese punctuation names and the mark each one inserts. English
+/// names are deliberately absent: "period" and "comma" are ordinary words, and
+/// English speech recognition already punctuates on its own.
+const SPOKEN_PUNCTUATION: &[(&str, &str)] = &[
+    ("感叹号", "！"),
+    ("省略号", "……"),
+    ("破折号", "——"),
+    ("问号", "？"),
+    ("逗号", "，"),
+    ("句号", "。"),
+    ("分号", "；"),
+    ("冒号", "："),
+    ("顿号", "、"),
+    ("叹号", "！"),
+];
+
+/// Replace spoken Chinese punctuation names ("逗号", "句号", …) with the mark
+/// itself, so "你好，逗号，世界" becomes "你好，世界". A name only counts when
+/// it stands on its own — set off by a pause, punctuation or a text edge on
+/// both sides — so ordinary speech about punctuation ("这句话的逗号用得不对")
+/// keeps its words. Runs before the LLM, which then sees normal punctuation.
+pub fn apply_spoken_punctuation(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    'outer: while i < chars.len() {
+        for (phrase, mark) in SPOKEN_PUNCTUATION {
+            let phrase: Vec<char> = phrase.chars().collect();
+            let end = i + phrase.len();
+            if end > chars.len() || chars[i..end] != phrase[..] {
+                continue;
+            }
+            if !(i == 0 || is_command_separator(chars[i - 1]))
+                || !(end == chars.len() || is_command_separator(chars[end]))
+            {
+                continue;
+            }
+            // A clause edge or punctuation makes the word a command; spaces
+            // alone do not ("用一个 逗号 分隔").
+            let punct_before = chars[..i]
+                .iter()
+                .rev()
+                .find(|c| !c.is_whitespace())
+                .is_none_or(|c| is_cue_punctuation(*c));
+            let punct_after = chars[end..]
+                .iter()
+                .find(|c| !c.is_whitespace())
+                .is_none_or(|c| is_cue_punctuation(*c));
+            if !punct_before && !punct_after {
+                continue;
+            }
+            // The mark takes the place of the pause that led into the word.
+            while out
+                .chars()
+                .last()
+                .is_some_and(|c| c.is_whitespace() || is_sentence_punctuation(c))
+            {
+                out.pop();
+            }
+            if !out.ends_with(mark) {
+                out.push_str(mark);
+            }
+            // Punctuation ASR put after the spoken name belongs to the mark.
+            let mut j = end;
+            while j < chars.len() && (chars[j].is_whitespace() || is_sentence_punctuation(chars[j]))
+            {
+                j += 1;
+            }
+            i = j;
+            continue 'outer;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out.trim_end_matches([' ', '\t']).to_string()
+}
+
+fn is_sentence_punctuation(c: char) -> bool {
+    matches!(
+        c,
+        ',' | '，'
+            | '、'
+            | '.'
+            | '。'
+            | '!'
+            | '！'
+            | '?'
+            | '？'
+            | ';'
+            | '；'
+            | ':'
+            | '：'
+            | '…'
+            | '—'
+    )
+}
+
 const FULL_HALF: &[(char, char)] = &[
     ('，', ','),
     ('。', '.'),
@@ -617,6 +714,29 @@ mod tests {
             "a new line of products"
         );
         assert_eq!(apply_voice_commands("renewline"), "renewline");
+    }
+
+    #[test]
+    fn spoken_punctuation_names_become_marks() {
+        assert_eq!(apply_spoken_punctuation("你好，逗号，世界"), "你好，世界");
+        assert_eq!(apply_spoken_punctuation("你好，句号"), "你好。");
+        assert_eq!(apply_spoken_punctuation("真的吗，问号"), "真的吗？");
+        assert_eq!(
+            apply_spoken_punctuation("第一项，顿号，第二项"),
+            "第一项、第二项"
+        );
+        assert_eq!(apply_spoken_punctuation("等等，省略号"), "等等……");
+        assert_eq!(apply_spoken_punctuation("好，感叹号"), "好！");
+        // Punctuation ASR put around the spoken name is absorbed, not doubled.
+        assert_eq!(apply_spoken_punctuation("你好。句号。"), "你好。");
+        // Ordinary speech about punctuation has no pause around the word.
+        assert_eq!(
+            apply_spoken_punctuation("这句话的逗号用得不对"),
+            "这句话的逗号用得不对"
+        );
+        assert_eq!(apply_spoken_punctuation("自动句号处理"), "自动句号处理");
+        // English names stay words; recognition already punctuates English.
+        assert_eq!(apply_spoken_punctuation("a period, then"), "a period, then");
     }
 
     #[test]

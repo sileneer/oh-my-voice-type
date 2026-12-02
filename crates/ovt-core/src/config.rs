@@ -180,6 +180,9 @@ pub struct DictationSettings {
     pub drop_trailing_period: bool,
     /// Turn spoken "new line" / "new paragraph" / "换行" / "另起一段" into line breaks.
     pub voice_commands: bool,
+    /// Replace spoken Chinese punctuation names ("逗号", "句号") with the mark
+    /// itself. Off by default: it changes words people may be dictating about.
+    pub spoken_punctuation: bool,
     /// Put the result on the clipboard instead of typing it, for apps that
     /// block synthetic keystrokes (remote desktops, some secure fields).
     pub copy_only: bool,
@@ -309,6 +312,7 @@ impl Default for DictationSettings {
             voice_commands: true,
             copy_only: false,
             auto_learn_terms: false,
+            spoken_punctuation: false,
             punctuation_style: PunctuationStyle::Keep,
         }
     }

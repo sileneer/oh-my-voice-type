@@ -817,6 +817,41 @@ async fn cleanup_disabled_skips_llm_and_inserts_raw() {
 }
 
 #[tokio::test]
+async fn spoken_punctuation_is_applied_before_cleanup() {
+    // The cleanup prompt must see real marks instead of the spoken names, and
+    // the stored raw transcript keeps the words for the history diff.
+    let asr = mock_asr("你好，逗号，世界，问号");
+    let llm = Arc::new(MockLlm {
+        reply: Ok("你好，世界？".into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    });
+    let mut settings = Settings::default();
+    settings.dictation.spoken_punctuation = true;
+    let engine = DictationEngine::new(
+        Some(asr),
+        Some(llm.clone() as Arc<dyn LlmProvider>),
+        settings,
+        Dictionary::default(),
+        None,
+    );
+    let outcome = engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+
+    let request = llm.cleanup.lock().unwrap().clone().unwrap();
+    assert!(
+        request.user.contains("你好，世界？"),
+        "prompt should carry the marks: {}",
+        request.user
+    );
+    assert!(!request.user.contains("逗号"));
+    assert_eq!(outcome.final_text, "你好，世界？");
+    assert_eq!(outcome.raw_text, "你好，逗号，世界，问号");
+}
+
+#[tokio::test]
 async fn rewrite_raw_runs_without_an_asr_provider() {
     let llm = Arc::new(MockLlm {
         reply: Ok("Cleaned text.".into()),
