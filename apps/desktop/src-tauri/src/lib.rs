@@ -157,6 +157,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
+            commands::default_hotkeys,
             commands::set_settings,
             commands::list_mics,
             commands::mic_test,

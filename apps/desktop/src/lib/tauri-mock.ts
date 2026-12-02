@@ -164,6 +164,7 @@ export function installTauriMock() {
     const args = (payload ?? {}) as Record<string, unknown>;
     switch (command) {
       case "get_settings": return structuredClone(state);
+      case "default_hotkeys": return { dictate: "right-alt", smart_gestures: true, dictate_alt: null, translate: "", edit_selection: "", ask: "", translate_selection: "", notes: "", undo: "", insert_last: "", learn_selection: "", recents: "", pause: "" };
       case "set_settings": {
         Object.assign(state, structuredClone(args.settings));
         // The backend emits this so every open view picks up the new settings;

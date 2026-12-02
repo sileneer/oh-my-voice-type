@@ -99,6 +99,13 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> {
     state.config.snapshot()
 }
 
+/// Factory key bindings for *Reset hotkeys*. The main key is platform-specific
+/// (Right Option on macOS, Right Alt on Windows), so the UI cannot hardcode it.
+#[tauri::command]
+pub fn default_hotkeys() -> ovt_core::config::HotkeySettings {
+    ovt_core::config::HotkeySettings::default()
+}
+
 #[tauri::command]
 pub fn set_settings(
     app: AppHandle,

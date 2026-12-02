@@ -352,6 +352,7 @@ export interface SessionOutcome {
 
 export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
+  defaultHotkeys: () => invoke<Settings["hotkey"]>("default_hotkeys"),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
   listMics: () => invoke<string[]>("list_mics"),
   micTest: (device: string | null) => invoke<{ peak: number; seconds: number; used_device?: string | null; fell_back?: boolean }>("mic_test", { device }),

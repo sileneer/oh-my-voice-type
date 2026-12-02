@@ -274,6 +274,7 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
 
 function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "settings" | "locale" | "t" | "onSave" | "onError">) {
   const [hotkey, setHotkey] = useState(settings.hotkey);
+  const [resetOpen, setResetOpen] = useState(false);
   const [dictation, setDictation] = useState(settings.dictation);
   const [audio, setAudio] = useState(settings.audio);
   const [saving, setSaving] = useState(false);
@@ -288,6 +289,14 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
     if (duplicate) return;
     setSaving(true);
     try { await onSave({ ...settings, hotkey, dictation, audio: { ...audio, max_recording_seconds: clampNumber(audio.max_recording_seconds ?? 540, 60, 900) } }); } catch (cause) { onError(String(cause)); } finally { setSaving(false); }
+  };
+  // Reset only fills the form; the Save button still applies it, so unsaved
+  // edits elsewhere on the page are not silently thrown away.
+  const resetHotkeys = async () => {
+    try {
+      setHotkey(await api.defaultHotkeys());
+      setResetOpen(false);
+    } catch (cause) { onError(String(cause)); }
   };
   return (
     <Section title={t("settings.modes")} footer={<SaveBar saving={saving} dirty={dirty && !duplicate} t={t} onClick={() => void save()} />}>
@@ -338,6 +347,21 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
         <HotkeyField label={t("settings.recentsHotkey")} value={hotkey.recents || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.recents ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, recents: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.pauseHotkey")} value={hotkey.pause || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.pause ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, pause: value === NONE ? "" : value })} optional />
       </div>
+      <div className="flex justify-end">
+        <Button type="button" variant="ghost" size="sm" onClick={() => setResetOpen(true)}>{t("settings.hotkeyReset")}</Button>
+      </div>
+      <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("settings.hotkeyReset")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("settings.hotkeyResetHint")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void resetHotkeys()}>{t("settings.hotkeyResetConfirm")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <ToggleRow label={t("hotkey.smart")} description={t("hotkey.hint.smart")} checked={hotkey.smart_gestures} onChange={(checked) => setHotkey({ ...hotkey, smart_gestures: checked })} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("settings.maxRecording")} hint={t("settings.maxRecordingHint")}>
