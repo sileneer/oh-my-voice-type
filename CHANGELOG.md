@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **One automatic retry for speech recognition**: a dropped connection, timeout, rate limit or provider 5xx is retried once after a short pause, so a finished take is not sent to the recovery queue by a momentary network blip. Invalid keys and malformed responses still fail immediately instead of retrying.
 - **Export the personal dictionary** (Settings → Personalization → Personal dictionary): the companion of *Import list* saves every term as a `.csv`/`.txt` list, with `, hits` where a term ranks above the default. The file re-imports unchanged, so vocabulary can be edited in a spreadsheet or moved between machines.
 - **Transcribe an audio file** (History → *Transcribe audio…*): pick a voice memo or meeting clip (mp3, m4a, wav, flac, ogg, up to 10 minutes) and it goes through the same speech recognition and AI cleanup as a live take, then lands in history as *needs review* with a details sheet — nothing is typed into another app. Decoding runs off the UI thread and damaged frames are skipped rather than failing the whole file.
 - **Tone on Home**: the take panel now has a tone picker next to the dictation language — Default, Professional, Friendly, Direct, Detailed, or a custom tone saved in Settings — so the next dictation can be formal or casual without opening Settings. It is the same default-tone setting, and the choice persists like the language picker.

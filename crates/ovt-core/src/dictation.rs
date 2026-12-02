@@ -206,14 +206,23 @@ impl DictationEngine {
             overflow = vocab.overflow.len(),
             "asr start"
         );
-        let transcript = asr
-            .transcribe(TranscribeRequest {
-                audio: input.wav.clone(),
-                language,
-                hotwords: vocab.hotwords.clone(),
-                context: vocab.context.clone(),
-            })
-            .await?;
+        let request = TranscribeRequest {
+            audio: input.wav.clone(),
+            language,
+            hotwords: vocab.hotwords.clone(),
+            context: vocab.context.clone(),
+        };
+        // One quick retry keeps a dropped connection from turning a finished
+        // take into a recovery-queue item.
+        let transcript = match asr.transcribe(request.clone()).await {
+            Ok(transcript) => transcript,
+            Err(error) if is_transient(&error) => {
+                debug!(error = %error, "asr failed transiently; retrying once");
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                asr.transcribe(request).await?
+            }
+            Err(error) => return Err(error),
+        };
         let asr_ms = asr_start.elapsed().as_millis() as u64;
         self.finish(
             id,
@@ -589,6 +598,17 @@ pub fn strip_reasoning(text: &str) -> String {
             Some(end) => rest = rest[end + CLOSE.len()..].trim_start(),
             None => return String::new(),
         }
+    }
+}
+
+/// Failures worth one immediate retry: a dropped connection, a timeout, rate
+/// limiting or a provider-side 5xx. Authentication, configuration and invalid
+/// response errors are permanent and surface at once.
+fn is_transient(error: &Error) -> bool {
+    match error {
+        Error::Network(_) | Error::Timeout(_) => true,
+        Error::Provider { status, .. } => *status == 429 || (500..=599).contains(status),
+        _ => false,
     }
 }
 

@@ -1066,3 +1066,80 @@ async fn scratch_phrase_is_dictated_when_undo_is_not_allowed() {
     assert!(outcome.inserted);
     assert_eq!(typed.lock().unwrap().as_slice(), ["scratch that"]);
 }
+
+/// Fails the first `remaining_failures` calls with a fixed error, then speaks.
+struct FlakyAsr {
+    remaining_failures: AtomicUsize,
+    error: fn() -> ovt_core::Error,
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl AsrProvider for FlakyAsr {
+    fn name(&self) -> &'static str {
+        "flaky"
+    }
+
+    fn capabilities(&self) -> AsrCapabilities {
+        ovt_core::providers::default_capabilities()
+    }
+
+    async fn transcribe(&self, _req: TranscribeRequest) -> ovt_core::Result<Transcript> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.remaining_failures.load(Ordering::SeqCst) > 0 {
+            self.remaining_failures.fetch_sub(1, Ordering::SeqCst);
+            return Err((self.error)());
+        }
+        Ok(Transcript {
+            text: "hello world".into(),
+            language: Some("en".into()),
+            duration_ms: Some(1000),
+        })
+    }
+}
+
+#[tokio::test]
+async fn transient_asr_failure_is_retried_once() {
+    let asr = Arc::new(FlakyAsr {
+        remaining_failures: AtomicUsize::new(1),
+        error: || ovt_core::Error::Network("connection reset".into()),
+        calls: AtomicUsize::new(0),
+    });
+    let engine = DictationEngine::new(
+        Some(asr.clone()),
+        Some(mock_llm("Hello.") as Arc<dyn LlmProvider>),
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
+    let outcome = engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(asr.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(outcome.final_text, "Hello.");
+}
+
+#[tokio::test]
+async fn permanent_asr_failure_is_not_retried() {
+    let asr = Arc::new(FlakyAsr {
+        remaining_failures: AtomicUsize::new(1),
+        error: || ovt_core::Error::Provider {
+            status: 401,
+            message: "bad key".into(),
+        },
+        calls: AtomicUsize::new(0),
+    });
+    let engine = DictationEngine::new(
+        Some(asr.clone()),
+        Some(mock_llm("Hello.") as Arc<dyn LlmProvider>),
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
+    assert!(engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .is_err());
+    assert_eq!(asr.calls.load(Ordering::SeqCst), 1);
+}
