@@ -62,6 +62,17 @@ const cancelledSessions = new Set<string>();
 /** Same word counting as the backend: CJK characters count one word each. */
 const mockWords = (text: string) => (text.match(/[぀-ヿ㐀-鿿]|[\p{L}\p{N}]+/gu) ?? []).length;
 
+/** A server on this machine needs no key, matching the backend readiness rule. */
+const isLocalEndpoint = (url?: string | null) => {
+  if (!url) return false;
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    return host === "localhost" || host === "::1" || /^127\./.test(host);
+  } catch {
+    return false;
+  }
+};
+
 export function installTauriMock() {
   const params = new URLSearchParams(window.location.search);
   const state = structuredClone(mockSettings);
@@ -86,7 +97,7 @@ export function installTauriMock() {
     const list = role === "asr" ? state.asr_profiles : state.llm_profiles;
     const active = list.find((item) => item.id === activeId);
     if (!active) return { state: "missing_profile", profile_id: null, credential_id: null, message: null };
-    if (!active.credential_id) return { state: "missing_key", profile_id: active.id, credential_id: null, message: null };
+    if (!active.credential_id && !isLocalEndpoint(active.base_url)) return { state: "missing_key", profile_id: active.id, credential_id: null, message: null };
     return { state: "ready", profile_id: active.id, credential_id: active.credential_id, message: null };
   };
   mockWindows("main", "pill");

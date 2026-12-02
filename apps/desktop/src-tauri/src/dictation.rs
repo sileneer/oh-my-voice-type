@@ -1549,6 +1549,42 @@ pub fn reload_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
     install_hotkey(app)
 }
 
+/// The key for a provider profile: empty for a server on this machine (which
+/// needs none), otherwise the credential stored in the system vault.
+fn asr_key_for(
+    profile: &ovt_core::config::AsrProfile,
+    vault: &keys::SystemCredentialStore,
+) -> Result<String, String> {
+    if profile.is_local() {
+        return Ok(String::new());
+    }
+    let id = profile
+        .credential_id
+        .as_deref()
+        .ok_or("ASR API key missing")?;
+    vault
+        .load(id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "ASR API key missing — open Settings and add it".to_string())
+}
+
+fn llm_key_for(
+    profile: &ovt_core::config::LlmProfile,
+    vault: &keys::SystemCredentialStore,
+) -> Result<String, String> {
+    if profile.is_local() {
+        return Ok(String::new());
+    }
+    let id = profile
+        .credential_id
+        .as_deref()
+        .ok_or("LLM API key missing — add it in Settings")?;
+    vault
+        .load(id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "bound LLM API key is missing".to_string())
+}
+
 fn build_session_providers(
     settings: &Settings,
     mode: SessionMode,
@@ -1559,12 +1595,8 @@ fn build_session_providers(
         .iter()
         .find(|profile| Some(&profile.id) == settings.active_asr_profile_id.as_ref())
         .ok_or("select an ASR profile in Settings")?;
-    let asr_key_id = asr.credential_id.as_deref().ok_or("ASR API key missing")?;
     let vault = keys::SystemCredentialStore;
-    let asr_key = vault
-        .load(asr_key_id)
-        .map_err(|error| error.to_string())?
-        .ok_or("ASR API key missing — open Settings and add it")?;
+    let asr_key = asr_key_for(asr, &vault)?;
     let asr_provider = build_asr(asr, &asr_key).ok_or("ASR profile is not configured")?;
     let strictly_requires_llm = mode != SessionMode::Dictate;
     if !strictly_requires_llm && (!settings.dictation.cleanup_enabled || skip_cleanup) {
@@ -1580,17 +1612,14 @@ fn build_session_providers(
         }
         return Ok((asr_provider, None));
     };
-    let Some(llm_key_id) = llm.credential_id.as_deref() else {
-        if strictly_requires_llm {
-            return Err("LLM API key missing — add it in Settings".into());
+    let llm_key = match llm_key_for(llm, &vault) {
+        Ok(key) => key,
+        Err(message) => {
+            if strictly_requires_llm {
+                return Err(message);
+            }
+            return Ok((asr_provider, None));
         }
-        return Ok((asr_provider, None));
-    };
-    let Some(llm_key) = vault.load(llm_key_id).map_err(|error| error.to_string())? else {
-        if strictly_requires_llm {
-            return Err("bound LLM API key is missing".into());
-        }
-        return Ok((asr_provider, None));
     };
     let Some(provider) = build_llm(llm, &llm_key) else {
         if strictly_requires_llm {
@@ -1865,15 +1894,7 @@ fn build_active_llm(settings: &Settings) -> Result<Arc<dyn LlmProvider>, String>
         .iter()
         .find(|profile| Some(&profile.id) == settings.active_llm_profile_id.as_ref())
         .ok_or("translation requires an LLM profile; select one in Settings")?;
-    let key_id = llm
-        .credential_id
-        .as_deref()
-        .ok_or("LLM API key missing — add it in Settings")?;
-    let vault = keys::SystemCredentialStore;
-    let key = vault
-        .load(key_id)
-        .map_err(|error| error.to_string())?
-        .ok_or("bound LLM API key is missing")?;
+    let key = llm_key_for(llm, &keys::SystemCredentialStore)?;
     build_llm(llm, &key).ok_or_else(|| "LLM profile is not configured".into())
 }
 

@@ -1185,12 +1185,12 @@ pub async fn list_models(
                 .asr_profiles
                 .iter()
                 .find(|item| item.id == profile_id)
-                .map(|p| (p.resolved_base_url(), p.credential_id.clone())),
+                .map(|p| (p.resolved_base_url(), p.credential_id.clone(), p.is_local())),
             ProfileRole::Llm => settings
                 .llm_profiles
                 .iter()
                 .find(|item| item.id == profile_id)
-                .map(|p| (p.resolved_base_url(), p.credential_id.clone())),
+                .map(|p| (p.resolved_base_url(), p.credential_id.clone(), p.is_local())),
         });
 
     let resolved_url = args
@@ -1199,7 +1199,11 @@ pub async fn list_models(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string)
-        .or_else(|| saved_profile_info.as_ref().and_then(|(url, _)| url.clone()))
+        .or_else(|| {
+            saved_profile_info
+                .as_ref()
+                .and_then(|(url, _, _)| url.clone())
+        })
         .ok_or_else(|| "endpoint base URL is required to fetch models".to_string())?;
 
     let key = if let Some(explicit) = args
@@ -1210,18 +1214,24 @@ pub async fn list_models(
     {
         explicit.to_string()
     } else if args.profile_id.is_some() {
-        let (saved_url, credential_id) = saved_profile_info.ok_or("profile not found")?;
+        let (saved_url, credential_id, local) = saved_profile_info.ok_or("profile not found")?;
         let saved_host = saved_url.as_deref().and_then(url_host);
         let target_host = url_host(&resolved_url);
-        if saved_host != target_host {
+        if saved_host != target_host && !local {
             return Err("enter an API key or save the new host before fetching models".into());
         }
-        let credential_id = credential_id.ok_or("enter an API key to fetch available models")?;
-        let vault: Arc<dyn CredentialStore> = Arc::new(SystemCredentialStore);
-        vault
-            .load(&credential_id)
-            .map_err(|e| e.to_string())?
-            .ok_or("bound API key is missing")?
+        if local {
+            // A server on this machine normally lists models without a key.
+            String::new()
+        } else {
+            let credential_id =
+                credential_id.ok_or("enter an API key to fetch available models")?;
+            let vault: Arc<dyn CredentialStore> = Arc::new(SystemCredentialStore);
+            vault
+                .load(&credential_id)
+                .map_err(|e| e.to_string())?
+                .ok_or("bound API key is missing")?
+        }
     } else {
         return Err("enter an API key to fetch available models".into());
     };

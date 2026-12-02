@@ -81,9 +81,11 @@ impl LlmProvider for AnthropicLlm {
         let payload = self.payload(&req);
         let direct = direct_http_client();
         let resp = send_with_proxy_fallback(&self.client, &direct, "llm (anthropic)", |http| {
-            Ok(http
-                .post(&url)
-                .header("x-api-key", &self.api_key)
+            let mut builder = http.post(&url);
+            if !self.api_key.trim().is_empty() {
+                builder = builder.header("x-api-key", &self.api_key);
+            }
+            Ok(builder
                 .header("anthropic-version", "2023-06-01")
                 .json(&payload))
         })

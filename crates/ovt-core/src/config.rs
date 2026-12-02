@@ -517,6 +517,11 @@ impl AsrProfile {
     pub fn is_configured(&self) -> bool {
         self.resolved_base_url().is_some() && self.resolved_model().is_some()
     }
+
+    /// A server on this machine (whisper.cpp, LM Studio, …) needs no API key.
+    pub fn is_local(&self) -> bool {
+        endpoint_is_loopback(self.resolved_base_url().as_deref())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -631,6 +636,11 @@ impl LlmProfile {
     pub fn is_configured(&self) -> bool {
         self.resolved_base_url().is_some() && self.resolved_model().is_some()
     }
+
+    /// A server on this machine (Ollama, LM Studio, …) needs no API key.
+    pub fn is_local(&self) -> bool {
+        endpoint_is_loopback(self.resolved_base_url().as_deref())
+    }
 }
 
 fn normalized_base_url(value: &Option<String>) -> Option<String> {
@@ -639,6 +649,26 @@ fn normalized_base_url(value: &Option<String>) -> Option<String> {
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(|value| value.trim_end_matches('/').to_string())
+}
+
+/// Whether a URL points back at this machine. Local model servers usually
+/// accept requests without an API key, so the key requirement is skipped.
+fn endpoint_is_loopback(url: Option<&str>) -> bool {
+    let Some(url) = url else {
+        return false;
+    };
+    let Ok(parsed) = Url::parse(url.trim()) else {
+        return false;
+    };
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .map(|address| address.is_loopback())
+            .unwrap_or(false)
 }
 
 fn normalized_model(value: &Option<String>) -> Option<String> {
@@ -1251,6 +1281,34 @@ mod tests {
         );
         assert_eq!(llm.resolved_model().as_deref(), Some("custom-model"));
         assert_eq!(llm.base_url.as_deref(), Some("https://llm.example.com/v1/"));
+    }
+
+    #[test]
+    fn local_endpoints_need_no_api_key() {
+        let local_asr = AsrProfile {
+            engine: AsrEngine::OpenaiCompatible,
+            base_url: Some("http://127.0.0.1:8080/v1".into()),
+            model: Some("whisper".into()),
+            ..AsrProfile::default()
+        };
+        assert!(local_asr.is_local());
+        let local_llm = LlmProfile {
+            base_url: Some("http://localhost:11434/v1".into()),
+            ..LlmProfile::default()
+        };
+        assert!(local_llm.is_local());
+        let ipv6 = LlmProfile {
+            base_url: Some("http://[::1]:11434/v1".into()),
+            ..LlmProfile::default()
+        };
+        assert!(ipv6.is_local());
+        let remote = LlmProfile {
+            base_url: Some("https://api.example.com/v1".into()),
+            ..LlmProfile::default()
+        };
+        assert!(!remote.is_local());
+        // A preset without an explicit URL points at a remote service.
+        assert!(!AsrProfile::default().is_local());
     }
 
     #[test]

@@ -198,6 +198,28 @@ describe("ProviderProfiles", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
+  it("saves a local server without an API key", async () => {
+    const { onChanged, onError } = renderProfiles();
+    await userEvent.click(screen.getByRole("button", { name: "New LLM profile" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Provider" }));
+    await userEvent.click(screen.getByRole("option", { name: "Custom provider" }));
+    await userEvent.type(screen.getByLabelText("Base URL"), "http://127.0.0.1:11434/v1");
+    await userEvent.type(screen.getByLabelText("Model"), "llama3");
+
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+
+    await waitFor(() => expect(mocks.saveLlmProfile).toHaveBeenCalledOnce());
+    expect(mocks.saveLlmProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ base_url: "http://127.0.0.1:11434/v1", model: "llama3" }),
+      null,
+      false,
+    );
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("clears live-model error when the API key is cleared", async () => {
     mocks.listModels.mockRejectedValueOnce(new Error("models: authentication failed"));
     renderProfiles();

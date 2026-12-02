@@ -226,7 +226,13 @@ pub fn format_network_error(context: &str, err: &reqwest::Error) -> String {
 
 /// Attach the API key to a builder.
 pub fn with_bearer(builder: reqwest::RequestBuilder, api_key: &str) -> reqwest::RequestBuilder {
-    builder.bearer_auth(api_key)
+    // Local model servers run without a key; an empty bearer header is not
+    // neutral (some reject it), so it is left off entirely.
+    if api_key.trim().is_empty() {
+        builder
+    } else {
+        builder.bearer_auth(api_key)
+    }
 }
 
 #[cfg(test)]
@@ -299,6 +305,46 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), 302);
         server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_empty_key_sends_no_authorization_header() {
+        use std::io::{BufRead, BufWriter, Write};
+        use std::net::TcpListener;
+
+        // Local model servers run without a key; an empty bearer header is not
+        // neutral and some reject it.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                assert!(reader.read_line(&mut line).unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
+                request.push_str(&line.to_lowercase());
+            }
+            let mut writer = BufWriter::new(stream);
+            write!(
+                writer,
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+            )
+            .unwrap();
+            writer.flush().unwrap();
+            request
+        });
+
+        let response = with_bearer(http_client().get(format!("http://{address}/")), "   ")
+            .send()
+            .await
+            .unwrap();
+        assert!(response.status().is_success());
+        let request = server.join().unwrap();
+        assert!(!request.contains("authorization:"), "{request}");
     }
 
     #[test]

@@ -822,8 +822,10 @@ function ProfileSection<T extends AnyProfile>({
                 ? t("profiles.keySaved", { hint: profile.credential_hint })
                 : profile.credential_id
                   ? t("profiles.credential.missing")
-                  : t("profiles.credential.none");
-              const missingKey = !profile.credential_id;
+                  : isLocalEndpoint(profile.base_url)
+                    ? t("profiles.credential.local")
+                    : t("profiles.credential.none");
+              const missingKey = !profile.credential_id && !isLocalEndpoint(profile.base_url);
               const testKey = `${role}:${profile.id}`;
               const result = testResults[testKey];
               const isTesting = testBusy === testKey;
@@ -1021,7 +1023,7 @@ function AsrProfileEditor({
       if (urlError) return urlError;
     }
     if (needsEndpoint && !profile.model?.trim()) return t("profiles.validation.model");
-    if (!apiKey.trim() && !profile.credential_id) {
+    if (!apiKey.trim() && !profile.credential_id && !isLocalEndpoint(profile.base_url)) {
       return providerSwitched
         ? t("profiles.validation.newKeyForProvider")
         : t("profiles.validation.apiKey");
@@ -1109,6 +1111,7 @@ function AsrProfileEditor({
             apiKey={apiKey}
             savedHint={profile.credential_hint}
             hasSavedKey={Boolean(profile.credential_id)}
+            optional={isLocalEndpoint(profile.base_url)}
             keyUrl={keyUrl}
             busy={busy}
             t={t}
@@ -1343,7 +1346,7 @@ function LlmProfileEditor({
       if (urlError) return urlError;
     }
     if (needsEndpoint && !profile.model?.trim()) return t("profiles.validation.model");
-    if (!apiKey.trim() && !profile.credential_id) {
+    if (!apiKey.trim() && !profile.credential_id && !isLocalEndpoint(profile.base_url)) {
       return providerSwitched
         ? t("profiles.validation.newKeyForProvider")
         : t("profiles.validation.apiKey");
@@ -1431,6 +1434,7 @@ function LlmProfileEditor({
             apiKey={apiKey}
             savedHint={profile.credential_hint}
             hasSavedKey={Boolean(profile.credential_id)}
+            optional={isLocalEndpoint(profile.base_url)}
             keyUrl={keyUrl}
             busy={busy}
             t={t}
@@ -1676,6 +1680,7 @@ export function ApiKeyField({
   apiKey,
   savedHint,
   hasSavedKey,
+  optional = false,
   keyUrl,
   busy,
   t,
@@ -1684,6 +1689,8 @@ export function ApiKeyField({
   apiKey: string;
   savedHint: string | null;
   hasSavedKey: boolean;
+  /** A local server: the key may be left empty. */
+  optional?: boolean;
   keyUrl?: string;
   busy: boolean;
   t: TFunc;
@@ -1712,7 +1719,7 @@ export function ApiKeyField({
           </a>
         ) : undefined
       }
-      hint={hasSavedKey ? t("profiles.apiKeyKeep", { hint: savedHint ?? "••••" }) : t("profiles.apiKeyRequired")}
+      hint={hasSavedKey ? t("profiles.apiKeyKeep", { hint: savedHint ?? "••••" }) : optional ? t("profiles.apiKeyOptionalLocal") : t("profiles.apiKeyRequired")}
     >
       {(field) => (
         <div className="relative">
@@ -1878,6 +1885,12 @@ function isLoopbackHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase();
   if (lower === "localhost" || lower === "[::1]" || lower === "::1") return true;
   return /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(lower);
+}
+
+/** A server on this machine needs no API key (whisper.cpp, Ollama, LM Studio). */
+function isLocalEndpoint(url: string | null): boolean {
+  const host = endpointHost(url);
+  return host ? isLoopbackHostname(host) : false;
 }
 
 function validateBaseUrl(raw: string, allowInsecureHttp: boolean, t: TFunc): string | null {

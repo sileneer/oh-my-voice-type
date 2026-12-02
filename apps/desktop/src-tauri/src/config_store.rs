@@ -304,23 +304,32 @@ impl ConfigStore {
             .iter()
             .find(|item| item.id == profile.id)
             .cloned();
+        // A server on this machine needs no key; such a profile keeps no
+        // credential and never asks for one.
+        let keyless =
+            profile.is_local() && !api_key.as_deref().is_some_and(|key| !key.trim().is_empty());
         if existing
             .as_ref()
             .is_some_and(|existing| existing.preset != profile.preset)
             && !api_key.as_deref().is_some_and(|key| !key.trim().is_empty())
+            && !keyless
         {
             return Err("enter a new API key when changing providers".into());
         }
-        let (credential_id, credential_hint) = prepare_profile_key(
-            existing
-                .as_ref()
-                .and_then(|item| item.credential_id.as_deref()),
-            existing
-                .as_ref()
-                .and_then(|item| item.credential_hint.clone()),
-            api_key.as_deref(),
-            &self.vault,
-        )?;
+        let (credential_id, credential_hint) = if keyless {
+            (None, None)
+        } else {
+            prepare_profile_key(
+                existing
+                    .as_ref()
+                    .and_then(|item| item.credential_id.as_deref()),
+                existing
+                    .as_ref()
+                    .and_then(|item| item.credential_hint.clone()),
+                api_key.as_deref(),
+                &self.vault,
+            )?
+        };
         profile.credential_id = credential_id;
         profile.credential_hint = credential_hint;
         let old_credential_id = existing
@@ -332,6 +341,7 @@ impl ConfigStore {
             let host_changed = endpoint_host(existing.resolved_base_url().as_deref())
                 != endpoint_host(profile.resolved_base_url().as_deref());
             if host_changed
+                && !keyless
                 && (existing.credential_id.is_some()
                     || profile.credential_id.is_some()
                     || api_key.as_deref().is_some_and(|key| !key.trim().is_empty()))
@@ -390,23 +400,31 @@ impl ConfigStore {
             .iter()
             .find(|item| item.id == profile.id)
             .cloned();
+        // Local servers need no key (see save_asr_profile).
+        let keyless =
+            profile.is_local() && !api_key.as_deref().is_some_and(|key| !key.trim().is_empty());
         if existing
             .as_ref()
             .is_some_and(|existing| existing.preset != profile.preset)
             && !api_key.as_deref().is_some_and(|key| !key.trim().is_empty())
+            && !keyless
         {
             return Err("enter a new API key when changing providers".into());
         }
-        let (credential_id, credential_hint) = prepare_profile_key(
-            existing
-                .as_ref()
-                .and_then(|item| item.credential_id.as_deref()),
-            existing
-                .as_ref()
-                .and_then(|item| item.credential_hint.clone()),
-            api_key.as_deref(),
-            &self.vault,
-        )?;
+        let (credential_id, credential_hint) = if keyless {
+            (None, None)
+        } else {
+            prepare_profile_key(
+                existing
+                    .as_ref()
+                    .and_then(|item| item.credential_id.as_deref()),
+                existing
+                    .as_ref()
+                    .and_then(|item| item.credential_hint.clone()),
+                api_key.as_deref(),
+                &self.vault,
+            )?
+        };
         profile.credential_id = credential_id;
         profile.credential_hint = credential_hint;
         let old_credential_id = existing
@@ -418,6 +436,7 @@ impl ConfigStore {
             let host_changed = endpoint_host(existing.resolved_base_url().as_deref())
                 != endpoint_host(profile.resolved_base_url().as_deref());
             if host_changed
+                && !keyless
                 && (existing.credential_id.is_some()
                     || profile.credential_id.is_some()
                     || api_key.as_deref().is_some_and(|key| !key.trim().is_empty()))
@@ -680,23 +699,29 @@ fn readiness(
     role: ProfileRole,
     vault: &Arc<dyn CredentialStore>,
 ) -> Result<Readiness, String> {
-    let (profile_id, credential_id) = match role {
-        ProfileRole::Asr => (
-            settings.active_asr_profile_id.clone(),
-            settings
+    let (profile_id, credential_id, local) = match role {
+        ProfileRole::Asr => {
+            let profile = settings
                 .asr_profiles
                 .iter()
-                .find(|profile| Some(&profile.id) == settings.active_asr_profile_id.as_ref())
-                .and_then(|profile| profile.credential_id.clone()),
-        ),
-        ProfileRole::Llm => (
-            settings.active_llm_profile_id.clone(),
-            settings
+                .find(|profile| Some(&profile.id) == settings.active_asr_profile_id.as_ref());
+            (
+                settings.active_asr_profile_id.clone(),
+                profile.and_then(|profile| profile.credential_id.clone()),
+                profile.is_some_and(|profile| profile.is_local()),
+            )
+        }
+        ProfileRole::Llm => {
+            let profile = settings
                 .llm_profiles
                 .iter()
-                .find(|profile| Some(&profile.id) == settings.active_llm_profile_id.as_ref())
-                .and_then(|profile| profile.credential_id.clone()),
-        ),
+                .find(|profile| Some(&profile.id) == settings.active_llm_profile_id.as_ref());
+            (
+                settings.active_llm_profile_id.clone(),
+                profile.and_then(|profile| profile.credential_id.clone()),
+                profile.is_some_and(|profile| profile.is_local()),
+            )
+        }
     };
     let base = Readiness {
         state: ReadinessState::MissingProfile,
@@ -704,6 +729,14 @@ fn readiness(
         credential_id: credential_id.clone(),
         message: None,
     };
+    // A local server is ready without a key, even if an old bound credential
+    // has since disappeared from the vault.
+    if local {
+        return Ok(Readiness {
+            state: ReadinessState::Ready,
+            ..base
+        });
+    }
     let Some(credential_id) = credential_id else {
         return Ok(Readiness {
             state: if base.profile_id.is_some() {
@@ -790,6 +823,22 @@ mod tests {
             .save_asr_profile(AsrProfile::default(), Some("secret".into()), false)
             .is_err());
         assert!(store.snapshot().unwrap().asr_profiles.is_empty());
+    }
+
+    #[test]
+    fn a_local_profile_saves_and_is_ready_without_a_key() {
+        let store = ConfigStore::load(temp_path("local-keyless"), MemoryVault::new()).unwrap();
+        let profile = AsrProfile {
+            id: "local-asr".into(),
+            label: "whisper.cpp".into(),
+            engine: ovt_core::config::AsrEngine::OpenaiCompatible,
+            base_url: Some("http://127.0.0.1:8080/v1".into()),
+            model: Some("whisper".into()),
+            ..AsrProfile::default()
+        };
+        let settings = store.save_asr_profile(profile, None, false).unwrap();
+        assert!(settings.asr_profiles[0].credential_id.is_none());
+        assert_eq!(store.status().unwrap().asr.state, ReadinessState::Ready);
     }
 
     #[test]

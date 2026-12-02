@@ -317,10 +317,13 @@ pub async fn fetch_models(req: &ModelListRequest, api_key: &str) -> Result<Model
     let resp = send_with_proxy_fallback(&client, &direct, "list models", |http| {
         Ok(match req.protocol {
             ModelListProtocol::OpenAi => with_bearer(http.get(&url), key),
-            ModelListProtocol::Anthropic => http
-                .get(&url)
-                .header("x-api-key", key)
-                .header("anthropic-version", "2023-06-01"),
+            ModelListProtocol::Anthropic => {
+                let mut builder = http.get(&url);
+                if !key.trim().is_empty() {
+                    builder = builder.header("x-api-key", key);
+                }
+                builder.header("anthropic-version", "2023-06-01")
+            }
         })
     })
     .await?;
