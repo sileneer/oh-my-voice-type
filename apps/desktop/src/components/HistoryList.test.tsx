@@ -19,6 +19,15 @@ describe("HistoryList", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
+  it("opens already filtered to the requested delivery status", async () => {
+    installTauriMock();
+    render(<HistoryList locale="en" t={makeT("en")} initialDelivery="needs_review" />);
+
+    // The mock history has no needs-review rows, so the filtered count is zero
+    // while the unfiltered list would show all 55.
+    expect(await screen.findByText("0 dictations stored locally")).toBeInTheDocument();
+  });
+
   it("explains why an interrupted session failed and removes it on discard", async () => {
     installTauriMock();
     const user = userEvent.setup();

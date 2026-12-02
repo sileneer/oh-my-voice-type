@@ -37,13 +37,13 @@ const REWRITE_TONES: MessageKey[] = [
 
 const PAGE_SIZE = 50;
 
-export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTarget }: { locale: Locale; t: TFunc; hotkey?: string; defaultTarget?: string }) {
+export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTarget, initialDelivery }: { locale: Locale; t: TFunc; hotkey?: string; defaultTarget?: string; initialDelivery?: NonNullable<HistoryEntry["delivery_status"]> | null }) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [pending, setPending] = useState<PendingRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"all" | Mode>("all");
-  const [delivery, setDelivery] = useState<"all" | NonNullable<HistoryEntry["delivery_status"]>>("all");
+  const [delivery, setDelivery] = useState<"all" | NonNullable<HistoryEntry["delivery_status"]>>(initialDelivery ?? "all");
   const [appFilter, setAppFilter] = useState<"all" | string>("all");
   const [apps, setApps] = useState<string[]>([]);
   const [pinnedOnly, setPinnedOnly] = useState(false);

@@ -30,6 +30,8 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [settingsSection, setSettingsSection] = useState<{ id: string; nonce: number } | null>(null);
+  // Set when a link should open History already filtered to what needs review.
+  const [historyDelivery, setHistoryDelivery] = useState<"needs_review" | null>(null);
   const localeRef = useRef<string | undefined>(undefined);
   localeRef.current = settings?.ui.locale;
   const activeSessionId = useRef<string | null>(null);
@@ -57,11 +59,17 @@ export default function App() {
 
   const navigate = useCallback((next: Tab) => {
     setTab(next);
+    // Any plain navigation starts unfiltered; the review link sets it after.
+    setHistoryDelivery(null);
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>("h1")?.focus());
   }, []);
   const openSettings = useCallback((section: string) => {
     navigate("settings");
     setSettingsSection({ id: section, nonce: Date.now() });
+  }, [navigate]);
+  const openHistoryReview = useCallback(() => {
+    navigate("history");
+    setHistoryDelivery("needs_review");
   }, [navigate]);
 
   useEffect(() => {
@@ -113,7 +121,7 @@ export default function App() {
       const t = makeT(resolveLocale(localeRef.current));
       notify.success(t("history.recoveredToast"), {
         duration: 12000,
-        action: { label: t("history.recoveredToastAction"), onClick: () => navigate("history") },
+        action: { label: t("history.recoveredToastAction"), onClick: openHistoryReview },
       });
     }).then((u) => unlisteners.push(u));
     void events.onDictationPaused((value) => setPaused(value)).then((u) => unlisteners.push(u));
@@ -132,7 +140,7 @@ export default function App() {
       });
     }).then((u) => unlisteners.push(u));
     return () => unlisteners.forEach((u) => u());
-  }, [navigate, openSettings, refreshPending]);
+  }, [navigate, openHistoryReview, openSettings, refreshPending]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -226,8 +234,8 @@ export default function App() {
           onNavigate={navigate}
           onOpenProviders={() => openSettings("providers")}
         >
-          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} paused={paused} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onResumeDictation={() => void resumeDictation()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onToneChange={(tone) => void changeTone(tone)} onRefreshPermissions={refreshPermissions} />}
-          {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} defaultTarget={settings.dictation.translate_target} />}
+          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} paused={paused} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onOpenReview={openHistoryReview} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onResumeDictation={() => void resumeDictation()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onToneChange={(tone) => void changeTone(tone)} onRefreshPermissions={refreshPermissions} />}
+          {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} defaultTarget={settings.dictation.translate_target} initialDelivery={historyDelivery} />}
           {tab === "settings" && <SettingsPanel settings={settings} apiStatus={apiStatus} t={t} locale={locale} onSave={saveSettings} onError={(message) => notify.error(message)} onChanged={refreshSettings} onApiStatusChanged={refreshStatus} section={settingsSection} />}
         </AppShell>
       )}

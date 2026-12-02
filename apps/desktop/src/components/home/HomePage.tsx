@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Copy, Pause, RotateCcw, TextCursorInput } from "lucide-react";
+import { ArrowRight, ClipboardCheck, Copy, Pause, RotateCcw, TextCursorInput } from "lucide-react";
 import { api, events, type ApiStatus, type HistoryEntry, type Mode, type SessionState, type Settings } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { localizeHotkey, type Locale, type TFunc } from "@/i18n";
@@ -25,6 +25,7 @@ export function HomePage({
   t,
   onOpenSettings,
   onOpenHistory,
+  onOpenReview,
   onModeChange,
   onTargetChange,
   onStart,
@@ -50,6 +51,8 @@ export function HomePage({
   t: TFunc;
   onOpenSettings: () => void;
   onOpenHistory: () => void;
+  /** Open History filtered to the takes whose delivery was never confirmed. */
+  onOpenReview: () => void;
   onModeChange: (mode: Mode) => void;
   onTargetChange: (language: string) => void;
   onStart: () => void;
@@ -62,26 +65,35 @@ export function HomePage({
   onRefreshPermissions: () => Promise<void>;
 }) {
   const [recent, setRecent] = useState<HistoryEntry[]>([]);
+  const [reviewCount, setReviewCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const loadRecent = useCallback(async () => {
     try {
       // Newest first: pinned-first ordering showed old pinned items as "recent".
-      const page = await api.historyList({ limit: 3, offset: 0, newest_first: true });
+      // The second query is one row wide; only its total is used.
+      const [page, review] = await Promise.all([
+        api.historyList({ limit: 3, offset: 0, newest_first: true }),
+        api.historyList({ limit: 1, offset: 0, delivery: "needs_review" }),
+      ]);
       setRecent(page.entries);
+      setReviewCount(review.total);
     } catch {
       setRecent([]);
+      setReviewCount(0);
     }
   }, []);
   useEffect(() => { void loadRecent(); }, [loadRecent, session]);
   // Selection translation and other quick actions finish without a session
-  // state change, so refresh the recent list on the outcome event too.
+  // state change, so refresh the lists on the outcome event too. A background
+  // recovery deletes a pending task and then appears here, hence pending:changed.
   useEffect(() => {
     let active = true;
-    let unsubscribe = () => {};
-    void events.onSessionOutcome(() => { if (active) void loadRecent(); }).then((fn) => {
-      if (active) unsubscribe = fn; else fn();
-    });
-    return () => { active = false; unsubscribe(); };
+    const unsubscribers: Array<() => void> = [];
+    const reload = () => { if (active) void loadRecent(); };
+    for (const subscribe of [events.onSessionOutcome, events.onPendingChanged]) {
+      void subscribe(reload).then((fn) => { if (active) unsubscribers.push(fn); else fn(); });
+    }
+    return () => { active = false; unsubscribers.forEach((unsubscribe) => unsubscribe()); };
   }, [loadRecent]);
 
   const refreshPermissions = async () => {
@@ -105,6 +117,12 @@ export function HomePage({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/25 bg-warning/10 p-4" role="status">
           <div className="flex items-center gap-2 text-sm"><RotateCcw className="size-4 text-warning" aria-hidden="true" />{pendingCount === 1 ? t("home.recoveryOne") : t("home.recovery", { n: pendingCount })}</div>
           <Button type="button" variant="outline" size="sm" onClick={onOpenHistory}>{t("home.openRecovery")}</Button>
+        </div>
+      )}
+      {reviewCount > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/10 p-4" role="status">
+          <div className="flex items-center gap-2 text-sm"><ClipboardCheck className="size-4 text-primary" aria-hidden="true" />{reviewCount === 1 ? t("home.reviewOne") : t("home.review", { n: reviewCount })}</div>
+          <Button type="button" variant="outline" size="sm" onClick={onOpenReview}>{t("home.openReview")}</Button>
         </div>
       )}
       {paused && (
