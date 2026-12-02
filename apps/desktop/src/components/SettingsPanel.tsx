@@ -334,6 +334,15 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
           onChange={(event) => setDictation({ ...dictation, custom_instruction: event.target.value })}
         />
       </Field>
+      <Field label={t("settings.notesTemplate")} hint={t("settings.notesTemplateHint")}>
+        <Textarea
+          rows={3}
+          maxLength={1000}
+          value={dictation.notes_template ?? ""}
+          placeholder={t("settings.notesTemplatePlaceholder")}
+          onChange={(event) => setDictation({ ...dictation, notes_template: event.target.value })}
+        />
+      </Field>
       <ToggleRow label={t("settings.copyOnly")} description={t("settings.copyOnlyHint")} checked={dictation.copy_only ?? false} onChange={(checked) => setDictation({ ...dictation, copy_only: checked })} />
       <Group title={t("settings.group.output")}>
         <ToggleRow label={t("settings.cjkSpacing")} description={t("settings.cjkSpacingHint")} checked={dictation.cjk_spacing ?? false} onChange={(checked) => setDictation({ ...dictation, cjk_spacing: checked })} />

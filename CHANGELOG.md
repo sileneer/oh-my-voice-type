@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **A notes outline you choose** (Settings → Modes and hotkeys → *Notes outline*): type the section names Notes mode should use, one per line (for example *Summary / Decisions / Action items*), and the structured notes follow that order and wording. A section nobody spoke about is left out, and every other mode ignores the outline.
 - **Copy the last result** (tray menu): puts the most recent take on the clipboard, for pasting somewhere that is not an editable field. It shares the ten-minute window and the disabled-while-recording state with *Insert last result*.
 - **Reuse the provider connection**: the HTTP client is now built once and shared, so a take reuses the TLS connection the previous one opened instead of paying a handshake on every dictation — a small but real cut in the delay between releasing the hotkey and text appearing.
 - **Meeting-length recordings** (Settings → General → Maximum recording time, now up to 3600 seconds): a take streams straight to its pending WAV while recording and is decoded from disk to 16 kHz in blocks when it ends, so a long recording no longer keeps its native-rate audio in memory. Live takes, recovered retries and the trim step all use the streaming path; the *nearing the time limit* warning now fires 60 seconds before the configured limit instead of always at eight minutes.

@@ -178,6 +178,9 @@ pub struct DictationSettings {
     /// Standing preferences added to every AI request ("British spelling",
     /// "no em dashes", "keep technical terms in English").
     pub custom_instruction: String,
+    /// Optional outline for Notes mode: section names and order the notes
+    /// should follow ("Summary / Decisions / Action items").
+    pub notes_template: String,
     /// Voice snippets: saying the cue inserts the saved text.
     pub snippets: Vec<Snippet>,
     /// Deterministic find-and-replace rules applied to every dictated result,
@@ -235,6 +238,9 @@ pub const MAX_REPLACEMENT_TO_CHARS: usize = 4000;
 
 /// Longest free-form instruction added to every AI request.
 pub const MAX_CUSTOM_INSTRUCTION_CHARS: usize = 400;
+
+/// The Notes outline is a short list of section names, not a prompt.
+pub const MAX_NOTES_TEMPLATE_CHARS: usize = 1000;
 
 /// A deterministic correction applied to the final text, e.g. a name the
 /// recogniser always misspells.
@@ -318,6 +324,7 @@ impl Default for DictationSettings {
             default_mode: SessionMode::Dictate,
             default_tone: String::new(),
             custom_instruction: String::new(),
+            notes_template: String::new(),
             snippets: Vec::new(),
             replacements: Vec::new(),
             cjk_spacing: false,
@@ -960,6 +967,11 @@ impl Settings {
                 "dictation.custom_instruction must be at most {MAX_CUSTOM_INSTRUCTION_CHARS} characters"
             )));
         }
+        if self.dictation.notes_template.chars().count() > MAX_NOTES_TEMPLATE_CHARS {
+            return Err(config_error(format!(
+                "dictation.notes_template must be at most {MAX_NOTES_TEMPLATE_CHARS} characters"
+            )));
+        }
         validate_style("dictation.default_tone", &self.dictation.default_tone)?;
         let mut app_matches = HashSet::new();
         for tone in &self.dictation.app_tones {
@@ -1570,6 +1582,11 @@ mod tests {
         settings.dictation.custom_instruction = "Use British spelling.".into();
         settings.validate().unwrap();
         settings.dictation.custom_instruction = "长".repeat(MAX_CUSTOM_INSTRUCTION_CHARS + 1);
+        assert!(settings.validate().is_err());
+        settings.dictation.custom_instruction = String::new();
+        settings.dictation.notes_template = "Summary\nDecisions\nAction items".into();
+        settings.validate().unwrap();
+        settings.dictation.notes_template = "x".repeat(MAX_NOTES_TEMPLATE_CHARS + 1);
         assert!(settings.validate().is_err());
     }
 

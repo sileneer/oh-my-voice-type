@@ -24,6 +24,7 @@ export const mockSettings: Settings = {
     app_tones: [{ app: "Slack", style: " concise and friendly" }, { app: "Visual Studio Code", style: "", skip_cleanup: true }, { app: "Remote Desktop", style: "", copy_only: true }], translate_target: "English",
     default_mode: "dictate", default_tone: "Clear and natural",
     custom_instruction: "Use British spelling and avoid em dashes.",
+    notes_template: "",
     snippets: [{ trigger: "my email", text: "me@example.com" }, { trigger: "today", text: "{date}" }],
     replacements: [{ from: "my company", to: "Acme Inc." }],
     cjk_spacing: true, drop_trailing_period: false, voice_commands: true, spoken_punctuation: true, punctuation_style: "cjk_full_width",

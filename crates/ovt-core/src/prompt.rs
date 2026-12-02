@@ -39,6 +39,8 @@ pub struct PromptContext {
     /// Standing preferences the user typed in Settings, applied to every
     /// cleanup-style request ("British spelling", "no em dashes").
     pub custom_instruction: Option<String>,
+    /// Optional outline for Notes mode (section names and order).
+    pub notes_template: Option<String>,
     /// Personal dictionary terms (correct spellings the model may rely on,
     /// but must never insert unless spoken).
     pub dictionary: Vec<String>,
@@ -209,6 +211,18 @@ pub fn build_notes_prompt(ctx: &PromptContext) -> (String, String) {
         );
     }
     append_personalization(&mut system, ctx);
+    if let Some(template) = ctx
+        .notes_template
+        .as_deref()
+        .map(str::trim)
+        .filter(|template| !template.is_empty())
+    {
+        system.push_str(&format!(
+            "\n- Shape the notes after this outline the user saved. Keep its section names and \
+             order, and use those headings exactly as written even where the rule above discourages \
+             markdown; leave a section out when nothing was said for it.\n{template}"
+        ));
+    }
     let mut user = String::new();
     if let (Some(app), title) = (&ctx.app_name, &ctx.window_title) {
         user.push_str(&format!("App: {app}"));
@@ -450,5 +464,31 @@ mod tests {
         assert!(instruction.contains("keep every fact, name, number"));
         assert!(instruction.contains("the language it is written in"));
         assert!(instruction.contains("do not explain"));
+    }
+
+    #[test]
+    fn notes_template_shapes_only_notes() {
+        let template = "Summary\nDecisions\nAction items";
+        let ctx = PromptContext {
+            notes_template: Some(template.into()),
+            ..Default::default()
+        };
+        let (notes, _) = build_notes_prompt(&ctx);
+        assert!(notes.contains(template));
+        // Every other mode ignores it.
+        let (cleanup, _) = build_cleanup_prompt(
+            &Settings::default(),
+            &PromptContext {
+                notes_template: Some(template.into()),
+                ..Default::default()
+            },
+        );
+        assert!(!cleanup.contains("Action items"));
+        // A blank template adds nothing.
+        let blank = PromptContext {
+            notes_template: Some("   ".into()),
+            ..Default::default()
+        };
+        assert!(!build_notes_prompt(&blank).0.contains("Shape the notes"));
     }
 }

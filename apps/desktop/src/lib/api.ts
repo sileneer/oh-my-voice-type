@@ -186,6 +186,7 @@ export interface Settings {
     default_mode?: Mode;
     default_tone?: string | null;
     custom_instruction?: string;
+    notes_template?: string;
     snippets?: Snippet[];
     replacements?: Replacement[];
     cjk_spacing?: boolean;
