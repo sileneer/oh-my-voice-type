@@ -24,6 +24,8 @@ export interface AppTone {
   mode?: Mode | null;
   /** Refuse to start dictation while this app is in front (password managers, games). */
   disabled?: boolean | null;
+  /** Insert here but never store the take in local history. */
+  skip_history?: boolean | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */

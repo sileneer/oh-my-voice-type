@@ -359,6 +359,11 @@ pub struct AppTone {
     /// records) dictation.
     #[serde(default)]
     pub disabled: Option<bool>,
+    /// `Some(true)` keeps dictating into this app but stores nothing in
+    /// history — a journal, a health portal, anything the user does not want a
+    /// local transcript of. The text is still inserted.
+    #[serde(default)]
+    pub skip_history: Option<bool>,
 }
 
 impl DictationSettings {
@@ -401,6 +406,12 @@ impl DictationSettings {
     pub fn is_disabled_for_app(&self, app_name: Option<&str>) -> bool {
         self.rule_for_app(app_name)
             .is_some_and(|tone| tone.disabled == Some(true))
+    }
+
+    /// Whether a take in this app is inserted but never stored in history.
+    pub fn skips_history_for_app(&self, app_name: Option<&str>) -> bool {
+        self.rule_for_app(app_name)
+            .is_some_and(|tone| tone.skip_history == Some(true))
     }
 
     /// Settings used by [`crate::postprocess::format_output`] for one target
@@ -1565,6 +1576,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            skip_history: None,
             disabled: None,
         });
         settings.dictation.app_tones.push(AppTone {
@@ -1578,6 +1590,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            skip_history: None,
             disabled: None,
         });
         assert!(settings.validate().is_err());
@@ -1626,6 +1639,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            skip_history: None,
             disabled: None,
         });
         assert_eq!(
@@ -1645,6 +1659,7 @@ mod tests {
                 punctuation_style: None,
                 translate_target: None,
                 mode: None,
+                skip_history: None,
                 disabled: None,
             },
             AppTone {
@@ -1658,6 +1673,7 @@ mod tests {
                 punctuation_style: None,
                 translate_target: None,
                 mode: None,
+                skip_history: None,
                 disabled: None,
             },
         ];
@@ -1696,6 +1712,7 @@ mod tests {
             punctuation_style: Some(PunctuationStyle::CjkFullWidth),
             translate_target: None,
             mode: None,
+            skip_history: None,
             disabled: None,
         }];
         let slack = settings.dictation.formatting_for_app(Some("Slack"));
@@ -1733,6 +1750,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            skip_history: None,
             disabled: None,
         }];
         assert_eq!(
@@ -1776,6 +1794,7 @@ mod tests {
             punctuation_style: None,
             translate_target: Some("Chinese (Simplified)".into()),
             mode: None,
+            skip_history: None,
             disabled: None,
         }];
         assert_eq!(
@@ -1805,6 +1824,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: Some(SessionMode::Notes),
+            skip_history: None,
             disabled: None,
         }];
         assert_eq!(
@@ -1855,6 +1875,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            skip_history: None,
             disabled: None,
         }];
         // The rule turns typing back on for one app while everything else
@@ -1881,6 +1902,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            skip_history: None,
             disabled: Some(true),
         }];
         assert!(settings.dictation.is_disabled_for_app(Some("Bitwarden")));
@@ -1890,6 +1912,31 @@ mod tests {
         // A rule that only styles an app never pauses it.
         settings.dictation.app_tones[0].disabled = None;
         assert!(!settings.dictation.is_disabled_for_app(Some("Bitwarden")));
+    }
+
+    #[test]
+    fn app_rule_can_skip_history_for_one_app() {
+        let mut settings = Settings::default();
+        assert!(!settings.dictation.skips_history_for_app(Some("Journal")));
+        settings.dictation.app_tones = vec![AppTone {
+            app: "journal".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            copy_only: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
+            language: None,
+            punctuation_style: None,
+            translate_target: None,
+            mode: None,
+            skip_history: Some(true),
+            disabled: None,
+        }];
+        assert!(settings.dictation.skips_history_for_app(Some("Journal")));
+        assert!(!settings.dictation.skips_history_for_app(Some("Slack")));
+        // Turning the rule off stores history again.
+        settings.dictation.app_tones[0].skip_history = None;
+        assert!(!settings.dictation.skips_history_for_app(Some("Journal")));
     }
 
     #[test]
@@ -2001,6 +2048,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            skip_history: None,
             disabled: None,
         });
         legacy.dictation.translate_target = "Chinese".into();

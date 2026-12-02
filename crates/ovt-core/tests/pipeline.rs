@@ -223,6 +223,7 @@ async fn app_rule_can_skip_cleanup_entirely() {
         punctuation_style: None,
         translate_target: None,
         mode: None,
+        skip_history: None,
         disabled: None,
     });
     let engine = engine_with_dict(asr, llm.clone(), settings, Dictionary::default());
@@ -257,6 +258,7 @@ async fn app_rule_overrides_output_formatting() {
         punctuation_style: None,
         translate_target: None,
         mode: None,
+        skip_history: None,
         disabled: None,
     });
     let engine = engine_with_dict(
@@ -486,6 +488,7 @@ async fn app_rule_overrides_the_recognition_language() {
         punctuation_style: None,
         translate_target: None,
         mode: None,
+        skip_history: None,
         disabled: None,
     });
     let engine = engine_with_dict(asr.clone(), llm, settings.clone(), Dictionary::default());

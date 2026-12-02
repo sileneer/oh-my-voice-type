@@ -730,7 +730,16 @@ async fn run_session_inner(
         return Err(error);
     }
     let dictionary = state.dictionary.snapshot();
-    let history = state.history.clone();
+    // A rule can keep a private app off the local history entirely; the text is
+    // still inserted and the pending take is still cleaned up.
+    let history = if settings
+        .dictation
+        .skips_history_for_app(target.app_name.as_deref())
+    {
+        None
+    } else {
+        state.history.clone()
+    };
     let engine = DictationEngine::new(
         Some(providers.0),
         providers.1,
@@ -1787,12 +1796,22 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
     }
     pending.save(&task)?;
     notify_pending(app);
+    // A rule can keep a private app out of the local history; recovery still
+    // works, it just produces no stored entry.
+    let history = if settings
+        .dictation
+        .skips_history_for_app(task.app_name.as_deref())
+    {
+        None
+    } else {
+        state.history.clone()
+    };
     let engine = DictationEngine::new(
         Some(providers.0),
         providers.1,
         settings.clone(),
         state.dictionary.snapshot(),
-        state.history.clone(),
+        history.clone(),
     );
     let input = DictationInput {
         wav,
@@ -1837,7 +1856,7 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
             ))
         }
         Ok(outcome) => {
-            if let Some(history) = &state.history {
+            if let Some(history) = &history {
                 history.set_delivery(&outcome.id, "needs_review")?;
             }
             task.raw_text = outcome.raw_text;
