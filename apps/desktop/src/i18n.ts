@@ -625,6 +625,7 @@ const en = {
   "pill.processing": "Processing…",
   "pill.processingParts": "Transcribing part {part} of {parts}…",
   "pill.done": "Done",
+  "pill.recovered": "Recovered · saved to History",
   "pill.cancel": "Cancel",
   "pill.error": "Needs attention",
 
@@ -1252,6 +1253,7 @@ const zhCN: Record<MessageKey, string> = {
   "pill.processing": "正在处理…",
   "pill.processingParts": "正在转写第 {part}/{parts} 段…",
   "pill.done": "已完成",
+  "pill.recovered": "已恢复 · 已存入历史",
   "pill.cancel": "取消",
   "pill.error": "需要处理",
 

@@ -18,6 +18,7 @@ vi.mock("./lib/api", () => ({
     onSessionLevel: async (callback: (payload: never) => void) => { listeners.level = callback; return () => undefined; },
     onSessionOutcome: async (callback: (payload: never) => void) => { listeners.outcome = callback; return () => undefined; },
     onSessionWarning: async (callback: (payload: never) => void) => { listeners.warning = callback; return () => undefined; },
+    onPendingRecovered: async (callback: (payload: never) => void) => { listeners.recovered = callback; return () => undefined; },
   },
 }));
 
@@ -76,5 +77,14 @@ describe("Pill", () => {
     act(() => { vi.advanceTimersByTime(8_100); });
     expect(screen.queryByText(/No microphone activity/)).not.toBeInTheDocument();
     expect(screen.getByText(/Listening/)).toBeInTheDocument();
+  });
+
+  it("reports a take recovered in the background", async () => {
+    render(<Pill />);
+    await act(async () => {});
+
+    act(() => { listeners.recovered?.({ final_text: "Recovered text", mode: "dictate" } as never); });
+
+    expect(screen.getByText("Recovered · saved to History")).toBeInTheDocument();
   });
 });

@@ -10,9 +10,15 @@ import { localizeMessage } from "./lib/messages";
 type Phase =
   | { kind: "idle" }
   | { kind: "starting" | "recording" | "processing" | "cancelling"; mode: Mode; level: number; part?: number; parts?: number }
+  | { kind: "recovered"; mode: Mode }
   | { kind: "error" | "done"; mode: Mode; message: string };
 
 const modeIcons = { dictate: Mic, translate: Languages, edit_selection: PencilLine, ask: Sparkles, notes: NotebookPen };
+
+/** Narrow an event string to a known mode, falling back to plain dictation. */
+function asMode(value: string): Mode {
+  return value === "translate" || value === "edit_selection" || value === "ask" || value === "notes" ? value : "dictate";
+}
 
 export default function Pill() {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -61,9 +67,15 @@ export default function Pill() {
     void events.onSessionWarning((message) => setWarning(message)).then((u) => unlisteners.push(u));
     void events.onSessionLevel((level) => setPhase((current) => current.kind === "recording" ? { ...current, level } : current)).then((u) => unlisteners.push(u));
     void events.onSessionOutcome((outcome) => {
-      const mode: Mode = outcome.mode === "translate" || outcome.mode === "edit_selection" || outcome.mode === "ask" || outcome.mode === "notes" ? outcome.mode : "dictate";
+      const mode = asMode(outcome.mode);
       setPhase({ kind: "done", mode, message: outcome.final_text.slice(0, 80) });
       sessionId.current = null;
+    }).then((u) => unlisteners.push(u));
+    // A take that failed earlier was retried in the background. Show it here
+    // too: the main window is usually behind the app being dictated into.
+    void events.onPendingRecovered((payload) => {
+      setWarning(null);
+      setPhase({ kind: "recovered", mode: asMode(payload.mode) });
     }).then((u) => unlisteners.push(u));
     return () => unlisteners.forEach((u) => u());
   }, []);
@@ -87,11 +99,12 @@ export default function Pill() {
   }, [warning]);
 
   useEffect(() => {
-    if (phase.kind !== "done" && phase.kind !== "error") return;
+    if (phase.kind !== "done" && phase.kind !== "error" && phase.kind !== "recovered") return;
     // Hide through the backend: on Windows the pill is shown with a raw Win32
     // call, so `getCurrentWindow().hide()` silently does nothing. A result is
     // a glance, but an error needs time to read.
-    const timer = window.setTimeout(() => { if (isTauri()) void api.pillHide().catch(() => undefined); }, phase.kind === "error" ? 6000 : 1500);
+    const duration = phase.kind === "error" ? 6000 : phase.kind === "recovered" ? 4000 : 1500;
+    const timer = window.setTimeout(() => { if (isTauri()) void api.pillHide().catch(() => undefined); }, duration);
     return () => window.clearTimeout(timer);
   }, [phase.kind]);
 
@@ -111,11 +124,12 @@ export default function Pill() {
         ? t("pill.processingParts", { part: phase.part ?? 1, parts: phase.parts })
         : t("pill.processing");
       case "cancelling": return t("common.cancel");
+      case "recovered": return t("pill.recovered");
       case "done": return t("pill.done");
       case "error": return localizeMessage(phase.message, locale, t);
     }
   })();
-  const StatusIcon = phase.kind === "done" ? Check : phase.kind === "error" ? TriangleAlert : active && phase.kind !== "recording" ? LoaderCircle : ModeIcon;
+  const StatusIcon = phase.kind === "done" || phase.kind === "recovered" ? Check : phase.kind === "error" ? TriangleAlert : active && phase.kind !== "recording" ? LoaderCircle : ModeIcon;
   // The take stops by itself at the configured limit; warn before it happens.
   const remaining = phase.kind === "starting" || phase.kind === "recording" ? Math.max(0, limit - elapsed) : null;
   const nearlyDone = remaining !== null && remaining <= 30;

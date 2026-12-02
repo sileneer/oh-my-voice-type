@@ -28,6 +28,11 @@ pub fn init(app: &AppHandle) {
                             "app_name": task.app_name,
                         }),
                     );
+                    // The toast lives in the main window; when that window is
+                    // not in front, the pill is the only visible surface.
+                    if !main_window_focused(&app) {
+                        dictation::pill_show(&app);
+                    }
                 }
                 Ok(None) => {}
                 Err(error) => eprintln!("pending recovery skipped: {error}"),
@@ -75,4 +80,11 @@ async fn recover_once(app: &AppHandle) -> ovt_core::Result<Option<ovt_core::pend
             Ok(None)
         }
     }
+}
+
+/// Whether the main window is in front, so its toast will actually be seen.
+fn main_window_focused(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .and_then(|window| window.is_focused().ok())
+        .unwrap_or(false)
 }

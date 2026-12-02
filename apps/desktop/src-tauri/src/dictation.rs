@@ -1328,7 +1328,7 @@ fn notify_pending(app: &AppHandle) {
     update_tray(app);
 }
 
-fn pill_show(app: &AppHandle) {
+pub(crate) fn pill_show(app: &AppHandle) {
     let app = app.clone();
     let _ = app.clone().run_on_main_thread(move || {
         let Some(pill) = app.get_webview_window("pill") else {
