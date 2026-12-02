@@ -1063,7 +1063,10 @@ mod tests {
         let back: Settings =
             serde_json::from_str(r#"{"mutated_by_future_version": true}"#).unwrap();
         assert!(back.hotkey.smart_gestures);
+        assert!(back.hotkey.undo.is_empty());
         assert!(back.dictation.cleanup_enabled);
+        assert!(!back.dictation.copy_only);
+        assert!(!back.dictation.auto_learn_terms);
         assert_eq!(back.schema_version, 3);
     }
 
