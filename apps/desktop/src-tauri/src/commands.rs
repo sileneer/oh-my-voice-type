@@ -929,6 +929,24 @@ pub fn dictionary_import(
     })
 }
 
+#[tauri::command(async)]
+pub fn dictionary_export(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let content = ovt_core::dictionary::render_term_list(&state.dictionary.snapshot().entries);
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("Term list", &["csv", "txt"])
+        .set_file_name("oh-my-voice-type-dictionary.csv")
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    std::fs::write(path, content).map_err(|error| format!("write term list: {error}"))?;
+    Ok(true)
+}
+
 #[tauri::command]
 pub fn pending_list(state: State<'_, AppState>) -> Result<Vec<PendingRecord>, String> {
     state

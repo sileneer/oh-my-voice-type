@@ -566,6 +566,26 @@ pub fn parse_term_list(text: &str) -> Vec<DictEntry> {
     entries
 }
 
+/// Render the dictionary as the same term list that [`parse_term_list`] reads:
+/// one term per line, with `, <hits>` only when the count is above one. The
+/// output round-trips, including terms that contain a comma.
+pub fn render_term_list(entries: &[DictEntry]) -> String {
+    let mut out = String::new();
+    for entry in entries {
+        let term = entry.term.trim();
+        if term.is_empty() {
+            continue;
+        }
+        if entry.hits > 1 {
+            out.push_str(&format!("{term}, {}\n", entry.hits));
+        } else {
+            out.push_str(term);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -649,6 +669,35 @@ mod tests {
         // Empty input and header-only files import nothing.
         assert!(parse_term_list("").is_empty());
         assert!(parse_term_list("term\n\n").is_empty());
+    }
+
+    #[test]
+    fn rendered_term_lists_round_trip() {
+        let entries = vec![
+            DictEntry {
+                term: "Kubernetes".into(),
+                hits: 1,
+            },
+            DictEntry {
+                term: "Grafana".into(),
+                hits: 4,
+            },
+            DictEntry {
+                term: "Beijing, China".into(),
+                hits: 2,
+            },
+        ];
+        let rendered = render_term_list(&entries);
+        assert!(rendered.contains("Kubernetes\n"));
+        assert!(rendered.contains("Grafana, 4\n"));
+        let parsed = parse_term_list(&rendered);
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed[0].term, "Kubernetes");
+        assert_eq!(parsed[0].hits, 1);
+        assert_eq!(parsed[1].term, "Grafana");
+        assert_eq!(parsed[1].hits, 4);
+        assert_eq!(parsed[2].term, "Beijing, China");
+        assert_eq!(parsed[2].hits, 2);
     }
 
     #[test]

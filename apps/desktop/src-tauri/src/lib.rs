@@ -107,6 +107,7 @@ pub fn run() {
             commands::history_add_snippet,
             commands::dictionary_add,
             commands::dictionary_import,
+            commands::dictionary_export,
             commands::dictionary_rename,
             commands::dictionary_remove,
             commands::pending_list,

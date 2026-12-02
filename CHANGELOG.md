@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Export the personal dictionary** (Settings → Personalization → Personal dictionary): the companion of *Import list* saves every term as a `.csv`/`.txt` list, with `, hits` where a term ranks above the default. The file re-imports unchanged, so vocabulary can be edited in a spreadsheet or moved between machines.
 - **Transcribe an audio file** (History → *Transcribe audio…*): pick a voice memo or meeting clip (mp3, m4a, wav, flac, ogg, up to 10 minutes) and it goes through the same speech recognition and AI cleanup as a live take, then lands in history as *needs review* with a details sheet — nothing is typed into another app. Decoding runs off the UI thread and damaged frames are skipped rather than failing the whole file.
 - **Tone on Home**: the take panel now has a tone picker next to the dictation language — Default, Professional, Friendly, Direct, Detailed, or a custom tone saved in Settings — so the next dictation can be formal or casual without opening Settings. It is the same default-tone setting, and the choice persists like the language picker.
 - **Import a personal dictionary** (Settings → Personalization → Personal dictionary): pick a `.csv` or `.txt` list — one term per line, optionally `term, 4` to set how often it ranks first — and merge it in. Existing spellings win, duplicates are skipped, and the toast reports how many terms were added, so importing the same file twice is harmless.
