@@ -279,6 +279,11 @@ export function installTauriMock() {
         target.audio_path = null;
         return true;
       }
+      case "history_delete_all_audio": {
+        const removed = activeHistory.filter((entry) => entry.audio_path).length;
+        activeHistory.forEach((entry) => { entry.audio_path = null; });
+        return removed;
+      }
       case "transcribe_audio_file": {
         const base = activeHistory[0];
         const created: HistoryEntry = {

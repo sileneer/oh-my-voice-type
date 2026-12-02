@@ -596,6 +596,7 @@ function PrivacySettings({ settings, t, onSave, onError }: Pick<Props, "settings
   const [context, setContext] = useState(settings.context);
   const [pendingCount, setPendingCount] = useState(0);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
+  const [confirmRecordings, setConfirmRecordings] = useState(false);
   const [saving, setSaving] = useState(false);
   useEffect(() => { setHistory(settings.history); setContext(settings.context); }, [settings.history, settings.context]);
   const dirty = changed({ history, context }, { history: settings.history, context: settings.context });
@@ -611,12 +612,24 @@ function PrivacySettings({ settings, t, onSave, onError }: Pick<Props, "settings
   }, [loadPending]);
   const save = async () => { setSaving(true); try { await onSave({ ...settings, history, context }); } catch (cause) { onError(String(cause)); } finally { setSaving(false); } };
   const cleanup = async () => { try { await api.pendingCleanup(); setConfirmCleanup(false); await loadPending(); } catch (cause) { onError(String(cause)); } };
+  const deleteRecordings = async () => {
+    try {
+      const removed = await api.historyDeleteAllAudio();
+      setConfirmRecordings(false);
+      notify.success(t("settings.recordingsDeleted", { n: removed }));
+    } catch (cause) { onError(String(cause)); }
+  };
   const retention = history.retention_days === null ? "forever" : history.retention_days === 0 ? "never" : String(history.retention_days);
   return (
     <Section title={t("settings.privacy")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
       <p className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm leading-relaxed text-warning">{t("settings.pendingDisclosure")}</p>
       <Field label={t("settings.retention")}><Select value={retention} onValueChange={(value) => setHistory({ ...history, retention_days: value === "forever" ? null : Number(value) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="forever">{t("settings.forever")}</SelectItem><SelectItem value="30">{t("settings.days", { n: 30 })}</SelectItem><SelectItem value="7">{t("settings.days", { n: 7 })}</SelectItem><SelectItem value="never">{t("settings.never")}</SelectItem></SelectContent></Select></Field>
       <ToggleRow label={t("settings.keepAudio")} description={t("settings.keepAudioHint")} checked={history.keep_audio} onChange={(checked) => setHistory({ ...history, keep_audio: checked })} />
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm text-muted-foreground">{t("settings.deleteRecordingsHint")}</span>
+        <Button type="button" variant="outline" size="sm" onClick={() => setConfirmRecordings(true)}><Trash2 className="size-4" aria-hidden="true" />{t("settings.deleteRecordings")}</Button>
+      </div>
+      <AlertDialog open={confirmRecordings} onOpenChange={setConfirmRecordings}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("settings.deleteRecordings")}</AlertDialogTitle><AlertDialogDescription>{t("settings.deleteRecordingsConfirm")}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => void deleteRecordings()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{t("settings.deleteRecordings")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       <Field label={t("settings.pendingRetention")}><Select value={String(history.pending_retention_days ?? 7)} onValueChange={(value) => setHistory({ ...history, pending_retention_days: Number(value) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[1, 3, 7, 14, 30].map((days) => <SelectItem key={days} value={String(days)}>{t("settings.days", { n: days })}</SelectItem>)}</SelectContent></Select></Field>
       <ToggleRow label={t("settings.appContext")} description={t("settings.appContextHint")} checked={context.include_app_context} onChange={(checked) => setContext({ ...context, include_app_context: checked })} />
       <ToggleRow label={t("settings.caretContext")} description={t("settings.caretContextHint")} checked={context.include_caret_context} onChange={(checked) => setContext({ ...context, include_caret_context: checked })} />

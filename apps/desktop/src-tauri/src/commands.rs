@@ -775,6 +775,25 @@ pub fn history_delete_audio(state: State<'_, AppState>, id: String) -> Result<bo
     Ok(true)
 }
 
+#[tauri::command(async)]
+pub fn history_delete_all_audio(state: State<'_, AppState>) -> Result<u64, String> {
+    let history = state.history.as_ref().ok_or("history disabled")?;
+    let paths = history.audio_paths().map_err(|e| e.to_string())?;
+    // Files first: if one cannot be removed, the entry keeps pointing at it so
+    // the purge can be retried instead of leaking an unreferenced file.
+    for relative in &paths {
+        if let Ok(path) = crate::pending::resolve_history_audio(&app_data_dir(), relative) {
+            match std::fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("delete retained audio: {error}")),
+            }
+        }
+    }
+    history.clear_all_audio_paths().map_err(|e| e.to_string())?;
+    Ok(paths.len() as u64)
+}
+
 #[tauri::command]
 pub fn history_suggest_terms(
     state: State<'_, AppState>,

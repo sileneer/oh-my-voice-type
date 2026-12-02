@@ -455,6 +455,16 @@ impl HistoryRepo {
         Ok(paths)
     }
 
+    /// Forget every retained recording while keeping the transcripts. The
+    /// caller removes the files first, so a failed delete can be retried.
+    pub fn clear_all_audio_paths(&self) -> Result<()> {
+        self.conn.lock().unwrap().execute(
+            "UPDATE history SET audio_path = NULL WHERE audio_path IS NOT NULL",
+            [],
+        )?;
+        Ok(())
+    }
+
     pub fn delete_all(&self) -> Result<Vec<String>> {
         let paths = self.audio_paths()?;
         self.conn
@@ -1136,6 +1146,21 @@ mod tests {
         assert_eq!(kept.final_text, voiced.final_text);
         // The second call has nothing left to forget.
         assert_eq!(repo.clear_audio_path("voiced").unwrap(), None);
+    }
+
+    #[test]
+    fn clearing_all_recordings_keeps_every_transcript() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        let mut voiced = entry("voiced", 1000);
+        voiced.audio_path = Some("audio/voiced.wav".into());
+        repo.insert(&voiced).unwrap();
+        repo.insert(&entry("typed", 2000)).unwrap();
+
+        assert_eq!(repo.audio_paths().unwrap(), vec!["audio/voiced.wav"]);
+        repo.clear_all_audio_paths().unwrap();
+        assert!(repo.audio_paths().unwrap().is_empty());
+        assert_eq!(repo.count().unwrap(), 2);
+        assert!(repo.get("voiced").unwrap().unwrap().audio_path.is_none());
     }
 
     #[test]

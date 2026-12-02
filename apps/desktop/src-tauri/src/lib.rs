@@ -102,6 +102,7 @@ pub fn run() {
             commands::history_export_audio,
             commands::history_audio_playback,
             commands::history_delete_audio,
+            commands::history_delete_all_audio,
             commands::history_add_to_dictionary,
             commands::history_suggest_terms,
             commands::history_suggest_replacement,
