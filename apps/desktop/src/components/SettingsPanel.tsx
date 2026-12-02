@@ -179,6 +179,7 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
   const [saving, setSaving] = useState(false);
   const [testingMic, setTestingMic] = useState(false);
   const [micPeak, setMicPeak] = useState<number | null>(null);
+  const [micFallback, setMicFallback] = useState<string | null>(null);
   useTheme(ui.theme);
   useEffect(() => { setUi(settings.ui); setAudio(settings.audio); }, [settings.ui, settings.audio]);
   const dirty = changed({ ui, audio }, { ui: settings.ui, audio: settings.audio });
@@ -192,9 +193,11 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
   const testMic = async () => {
     setTestingMic(true);
     setMicPeak(null);
+    setMicFallback(null);
     try {
       const result = await api.micTest(audio.mic_device ?? null);
       setMicPeak(result.peak);
+      setMicFallback(result.fell_back ? result.used_device ?? "" : null);
     } catch (cause) { onError(String(cause)); } finally { setTestingMic(false); }
   };
   return (
@@ -231,6 +234,11 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
               </p>
             )}
           </div>
+          {!testingMic && micFallback !== null && (
+            <p role="status" className="text-xs leading-relaxed text-warning">
+              {t("settings.micTestFallback", { device: micFallback || t("settings.audio.systemDefault") })}
+            </p>
+          )}
           <p className="text-xs leading-relaxed text-muted-foreground">{t("settings.micTestHint")}</p>
         </div>
         <ToggleRow label={t("settings.prewarm")} description={t("settings.prewarmHint")} checked={audio.prewarm ?? false} onChange={(checked) => setAudio({ ...audio, prewarm: checked })} />

@@ -10,9 +10,15 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CaptureInfo {
     pub sample_rate: u32,
+    /// Name of the device that was actually opened, when the host reports one.
+    pub device: Option<String>,
+    /// The configured microphone was missing, so the system default was used.
+    /// The take is still recorded, but the user should know why it may sound
+    /// different.
+    pub fell_back: bool,
 }
 
 enum AudioCmd {
@@ -179,20 +185,33 @@ fn audio_thread(
                             ));
                         }
                         let host = cpal::default_host();
+                        let mut fell_back = false;
                         let device = match device.as_deref() {
-                            Some(requested) => host
-                                .input_devices()
-                                .map_err(|error| ovt_core::Error::Audio(error.to_string()))?
-                                .find(|device| {
-                                    device
-                                        .name()
-                                        .map(|candidate| candidate == requested)
-                                        .unwrap_or(false)
-                                })
-                                .or_else(|| host.default_input_device()),
-                            None => host.default_input_device(),
-                        }
-                        .ok_or_else(|| ovt_core::Error::Audio("no microphone found".into()))?;
+                            Some(name) => {
+                                let matched = host
+                                    .input_devices()
+                                    .map_err(|error| ovt_core::Error::Audio(error.to_string()))?
+                                    .find(|device| {
+                                        device
+                                            .name()
+                                            .map(|candidate| candidate == name)
+                                            .unwrap_or(false)
+                                    });
+                                match matched {
+                                    Some(device) => device,
+                                    None => {
+                                        fell_back = true;
+                                        host.default_input_device().ok_or_else(|| {
+                                            ovt_core::Error::Audio("no microphone found".into())
+                                        })?
+                                    }
+                                }
+                            }
+                            None => host.default_input_device().ok_or_else(|| {
+                                ovt_core::Error::Audio("no microphone found".into())
+                            })?,
+                        };
+                        let opened = device.name().ok();
                         let config = device
                             .default_input_config()
                             .map_err(|error| ovt_core::Error::Audio(error.to_string()))?;
@@ -255,6 +274,8 @@ fn audio_thread(
                         last_flush = Instant::now();
                         Ok(CaptureInfo {
                             sample_rate: native_rate,
+                            device: opened,
+                            fell_back,
                         })
                     })();
                     if result.is_err() {

@@ -177,7 +177,7 @@ export function installTauriMock() {
         llm: readinessFor("llm"),
       };
       case "list_mics": return ["Default microphone", "Studio Microphone"];
-      case "mic_test": return { peak: 0.28, seconds: 1.8 };
+      case "mic_test": return { peak: 0.28, seconds: 1.8, used_device: null, fell_back: false };
       case "history_list": {
         const limit = Number(args.limit ?? 50);
         const offset = Number(args.offset ?? 0);

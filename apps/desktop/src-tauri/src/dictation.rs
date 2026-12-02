@@ -684,6 +684,19 @@ async fn run_session_inner(
         pending.save(&task)?;
     }
     set_phase(meta, Phase::Recording);
+    if capture.fell_back {
+        // The configured microphone is gone (a headset was unplugged, a dock
+        // was disconnected). Recording from the system default keeps the take
+        // alive, but the user should know why the room suddenly sounds different.
+        emit_warning(
+            app,
+            meta,
+            &format!(
+                "Selected microphone is unavailable; recording from {}.",
+                capture.device.as_deref().unwrap_or("the system default")
+            ),
+        );
+    }
     if settings.audio.prewarm {
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_millis(250)) => {}

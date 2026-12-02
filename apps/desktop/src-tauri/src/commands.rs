@@ -145,6 +145,10 @@ pub struct MicTestResult {
     /// Loudest sample seen during the test, 0..1.
     peak: f32,
     seconds: f32,
+    /// Device that actually captured the test.
+    used_device: Option<String>,
+    /// The chosen microphone was missing, so the system default was tested.
+    fell_back: bool,
 }
 
 /// Record a short take without keeping it, so a muted or silent microphone is
@@ -156,7 +160,7 @@ pub fn mic_test(device: Option<String>) -> Result<MicTestResult, String> {
         return Err("stop the current recording first".into());
     }
     let handle = AudioHandle::new();
-    handle
+    let capture = handle
         .start_level(device.as_deref())
         .map_err(|error| error.to_string())?;
     let started = std::time::Instant::now();
@@ -175,7 +179,12 @@ pub fn mic_test(device: Option<String>) -> Result<MicTestResult, String> {
     } else {
         samples.len() as f32 / rate as f32
     };
-    Ok(MicTestResult { peak, seconds })
+    Ok(MicTestResult {
+        peak,
+        seconds,
+        used_device: capture.device,
+        fell_back: capture.fell_back,
+    })
 }
 
 #[tauri::command]
