@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Pick an exact date range in History**: the date filter now offers *Last 30 days* and *Custom range* with start and end date pickers (either side may be left open), and the range drives export, *Pin matched* and *Delete matched* like every other filter. The end day is inclusive.
 - **Carry your personalization to another machine** (Settings → Personalization → *Export pack* / *Import pack*): voice snippets, text replacement rules and app rules travel as one small JSON file, without history, recordings or provider keys. Importing merges instead of replacing — a cue, replacement source or app that already exists locally keeps the local version — and the toast reports how much came in.
 - **Send a chat message right after dictating** (Settings → Personalization → app rules → *Press Enter*): an app rule can now press Enter once the text lands, so a chat window sends without a second keypress. It is off by default and per app on purpose, waits briefly for an asynchronous paste, and a blocked keystroke only logs a warning — the transcript is already in the field either way.
 - **Pin a whole search result at once** (History): when filters are active, *Pin matched (N)* marks every matching entry as pinned in one step, and the same button becomes *Unpin matched (N)* under *Pinned only*. Pinned entries are what the retention cleanup keeps, so a search is now enough to protect a batch of keepers.

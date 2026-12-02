@@ -11,6 +11,10 @@ class ResizeObserverMock {
 
 globalThis.ResizeObserver = ResizeObserverMock;
 HTMLElement.prototype.scrollIntoView = () => {};
+// jsdom has no pointer capture; Radix selects call it on pointerdown.
+HTMLElement.prototype.hasPointerCapture ??= () => false;
+HTMLElement.prototype.setPointerCapture ??= () => {};
+HTMLElement.prototype.releasePointerCapture ??= () => {};
 // jsdom has no matchMedia; the theme hook calls it when following the system.
 if (!window.matchMedia) {
   Object.defineProperty(window, "matchMedia", {

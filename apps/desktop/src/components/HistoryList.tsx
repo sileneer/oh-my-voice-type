@@ -47,7 +47,10 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const [appFilter, setAppFilter] = useState<"all" | string>("all");
   const [apps, setApps] = useState<string[]>([]);
   const [pinnedOnly, setPinnedOnly] = useState(false);
-  const [dateRange, setDateRange] = useState<"all" | "today" | "week">("all");
+  const [dateRange, setDateRange] = useState<"all" | "today" | "week" | "month" | "custom">("all");
+  // "YYYY-MM-DD" from the date inputs; empty means unbounded on that side.
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -107,9 +110,25 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   // filter, so it is built in one place.
   const buildQuery = useCallback((offset: number): HistoryQuery => {
     const now = new Date();
+    // Local midnight for a picked calendar day; an unparsable value means the
+    // user has not finished typing, so that side stays unbounded.
+    const dayStart = (value: string) => {
+      const [year, month, day] = value.split("-").map(Number);
+      if (!year || !month || !day) return null;
+      const date = new Date(year, month - 1, day);
+      return Number.isNaN(date.getTime()) ? null : date.getTime();
+    };
     const from = dateRange === "today"
       ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-      : dateRange === "week" ? now.getTime() - 7 * 24 * 60 * 60 * 1000 : null;
+      : dateRange === "week" ? now.getTime() - 7 * 24 * 60 * 60 * 1000
+      : dateRange === "month" ? now.getTime() - 30 * 24 * 60 * 60 * 1000
+      : dateRange === "custom" ? dayStart(customFrom)
+      : null;
+    // A custom range includes the whole "to" day, so tomorrow is exclusive.
+    const customEnd = dateRange === "custom" && customTo ? dayStart(customTo) : null;
+    const to = dateRange === "custom"
+      ? (customEnd === null ? null : customEnd + 24 * 60 * 60 * 1000)
+      : dateRange === "all" ? null : now.getTime();
     return {
       limit: PAGE_SIZE,
       offset,
@@ -119,9 +138,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       app_name: appFilter === "all" ? null : appFilter,
       pinned: pinnedOnly ? true : null,
       from_ms: from,
-      to_ms: dateRange === "all" ? null : now.getTime(),
+      to_ms: to,
     };
-  }, [appFilter, dateRange, delivery, mode, pinnedOnly, query]);
+  }, [appFilter, customFrom, customTo, dateRange, delivery, mode, pinnedOnly, query]);
 
   const load = useCallback(async (append = false) => {
     const id = ++requestId.current;
@@ -444,7 +463,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     if (!discardTarget) return;
     try { await api.pendingDiscard(discardTarget.id); setDiscardTarget(null); await loadPending(); } catch (cause) { fail(cause); }
   };
-  const clearFilters = () => { setQuery(""); setMode("all"); setDelivery("all"); setAppFilter("all"); setPinnedOnly(false); setDateRange("all"); };
+  const clearFilters = () => { setQuery(""); setMode("all"); setDelivery("all"); setAppFilter("all"); setPinnedOnly(false); setDateRange("all"); setCustomFrom(""); setCustomTo(""); };
   const filtered = query.trim() !== "" || mode !== "all" || delivery !== "all" || appFilter !== "all" || pinnedOnly || dateRange !== "all";
 
   return (
@@ -496,6 +515,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
             ]} />
             <FilterSelect value={dateRange} onChange={(value) => setDateRange(value as typeof dateRange)} label={t("history.filter.date")} options={[
               ["all", t("history.filter.date")], ["today", t("history.filter.today")], ["week", t("history.filter.week")],
+              ["month", t("history.filter.month")], ["custom", t("history.filter.custom")],
             ]} />
             {apps.length > 0 && <FilterSelect value={appFilter} onChange={setAppFilter} label={t("history.filter.app")} options={[
               ["all", t("history.filter.app")], ...apps.map((app) => [app, app] as [string, string]),
@@ -505,6 +525,23 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
             </Button>
           </div>
         </div>
+        {dateRange === "custom" && (
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              {t("history.filter.from")}
+              <Input type="date" value={customFrom} max={customTo || undefined} onChange={(event) => setCustomFrom(event.target.value)} className="h-9 w-40" aria-label={t("history.filter.fromDate")} />
+            </label>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              {t("history.filter.to")}
+              <Input type="date" value={customTo} min={customFrom || undefined} onChange={(event) => setCustomTo(event.target.value)} className="h-9 w-40" aria-label={t("history.filter.toDate")} />
+            </label>
+            {(customFrom || customTo) && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => { setCustomFrom(""); setCustomTo(""); }}>
+                <X className="size-3.5" aria-hidden="true" />{t("history.filter.clearDates")}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="mt-3 flex min-h-8 items-center justify-between gap-3 text-xs text-muted-foreground">
           <span aria-live="polite">{loaded ? (total === 1 ? t("history.count.one") : t("history.count.other", { n: total })) : ""}</span>
           {filtered && <Button type="button" variant="link" size="sm" onClick={clearFilters}><X className="size-3.5" aria-hidden="true" />{t("common.clearFilters")}</Button>}

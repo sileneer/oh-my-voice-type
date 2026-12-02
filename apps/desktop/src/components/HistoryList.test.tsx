@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { installTauriMock } from "../lib/tauri-mock";
@@ -81,6 +81,24 @@ describe("HistoryList", () => {
     await user.click(screen.getByRole("button", { name: "Pinned only" }));
     expect(await screen.findByText("14 dictations stored locally")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Unpin matched (14)" })).toBeInTheDocument();
+  });
+
+  it("filters history by a custom date range", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.click(screen.getByRole("combobox", { name: "Date range" }));
+    await user.click(await screen.findByRole("option", { name: "Custom range" }));
+
+    // A range that is entirely ahead of the stored entries matches nothing.
+    const day = 24 * 60 * 60 * 1000;
+    const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: iso(new Date(Date.now() + day)) } });
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: iso(new Date(Date.now() + 7 * day)) } });
+
+    expect(await screen.findByText("0 dictations stored locally")).toBeInTheDocument();
   });
 
   it("highlights the search term in the list", async () => {
