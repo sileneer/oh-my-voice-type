@@ -320,6 +320,75 @@ pub fn pill_hide(app: AppHandle) {
     dictation::pill_hide(&app);
 }
 
+/// The recent-results palette: a small always-on-top window listing the newest
+/// takes, opened from its own hotkey. Unlike the pill it takes focus, because
+/// it is driven by the keyboard.
+pub fn show_recents(app: &AppHandle) {
+    if dictation::is_active() {
+        return;
+    }
+    let Some(window) = app.get_webview_window("recents") else {
+        return;
+    };
+    // Pressing the key again closes the palette instead of re-showing it.
+    if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
+        hide_recents(app);
+        return;
+    }
+    let _ = window.center();
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = window.emit("recents:show", ());
+}
+
+/// Give focus back to the app the palette was opened over, then hide it: the
+/// palette covers the target window, so it must be gone before text lands.
+/// When focus already moved elsewhere (a click outside), nothing is stolen.
+fn hide_recents(app: &AppHandle) {
+    let own_foreground = app
+        .state::<AppState>()
+        .inserters
+        .context
+        .capture()
+        .is_ok_and(|target| platform::is_own_target(&target));
+    platform::yield_focus_to_previous_app(app, own_foreground);
+    if let Some(window) = app.get_webview_window("recents") {
+        let _ = window.hide();
+    }
+}
+
+#[tauri::command]
+pub fn recents_hide(app: AppHandle) {
+    hide_recents(&app);
+}
+
+/// Insert one entry from the palette. Hiding first hands focus back to the
+/// window the user was in, exactly like History → *Insert again*.
+#[tauri::command(async)]
+pub fn recents_insert(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    let entry = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .get(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or("history entry not found")?;
+    let text = if entry.final_text.trim().is_empty() {
+        entry.raw_text
+    } else {
+        entry.final_text
+    };
+    hide_recents(&app);
+    dictation::insert_stored_text(&app, &text).map_err(|error| error.to_string())?;
+    dictation::remember_result(&text);
+    crate::tray::update(&app);
+    Ok(())
+}
+
 /// Tell every window (sidebar badge, home banner, settings count) and the tray
 /// that the pending queue changed; deletes made from the UI never did.
 fn notify_pending_changed(app: &AppHandle, state: &AppState) {

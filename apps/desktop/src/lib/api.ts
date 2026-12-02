@@ -195,6 +195,8 @@ export interface Settings {
     undo?: string | null;
     insert_last?: string | null;
     learn_selection?: string | null;
+    /** Open the recent-results palette; empty means unbound. */
+    recents?: string | null;
   };
   dictation: {
     language: string | null;
@@ -358,6 +360,8 @@ export const api = {
   stop: () => invoke<void>("dictation_stop"),
   translateSelection: () => invoke<void>("translate_selection"),
   pillHide: () => invoke<void>("pill_hide"),
+  recentsHide: () => invoke<void>("recents_hide"),
+  recentsInsert: (id: string) => invoke<void>("recents_insert", { id }),
   sessionStart: (request: SessionRequest) => invoke<{ session_id: string }>("session_start", { request }),
   // Tauri 2 maps every Rust command parameter to a camelCase key; snake_case
   // keys are silently ignored (optional) or rejected (required). Struct-typed
@@ -601,6 +605,8 @@ export const events = {
         app_name: typeof payload?.app_name === "string" ? payload.app_name : null,
       });
     }),
+  /** The recent-results palette was shown again; reload its list. */
+  onRecentsShow: (cb: () => void) => listen("recents:show", () => cb()),
   onDictationPaused: (cb: (paused: boolean) => void) =>
     listen("dictation:paused", (e) => cb(Boolean((e.payload as { paused?: unknown } | null)?.paused))),
   onAppNavigate: (cb: (payload: { tab: string; section?: string }) => void) =>

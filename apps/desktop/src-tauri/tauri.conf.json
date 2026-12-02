@@ -33,6 +33,22 @@
         "skipTaskbar": true,
         "visible": false,
         "focus": false
+      },
+      {
+        "label": "recents",
+        "title": "Recent results",
+        "url": "index.html?view=recents",
+        "width": 460,
+        "height": 440,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "focus": true,
+        "center": true
       }
     ],
     "security": {

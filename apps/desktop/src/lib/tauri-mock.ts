@@ -18,7 +18,7 @@ export const mockSettings: Settings = {
   active_asr_profile_id: "asr-demo",
   active_llm_profile_id: "llm-demo",
   cleanup: { max_tokens: 1024, temperature: 0 },
-  hotkey: { dictate: "right-alt", smart_gestures: true, dictate_alt: null, translate: "f8", edit_selection: "f9", ask: "f10", translate_selection: "f6", notes: "f7", undo: "", insert_last: "", learn_selection: "" },
+  hotkey: { dictate: "right-alt", smart_gestures: true, dictate_alt: null, translate: "f8", edit_selection: "f9", ask: "f10", translate_selection: "f6", notes: "f7", undo: "", insert_last: "", learn_selection: "", recents: "" },
   dictation: {
     language: null, cleanup_enabled: true, preserve_wording: true, no_list_formatting: false,
     app_tones: [{ app: "Slack", style: " concise and friendly" }, { app: "Visual Studio Code", style: "", skip_cleanup: true }, { app: "Remote Desktop", style: "", copy_only: true }], translate_target: "English",
@@ -443,6 +443,12 @@ export function installTauriMock() {
         return { deleted_count: deleted, freed_bytes: deleted * 512 };
       }
       case "pill_hide": return undefined;
+      case "recents_hide": return undefined;
+      case "recents_insert": {
+        const entry = activeHistory.find((item) => item.id === args.id);
+        if (!entry) throw new Error("history entry not found");
+        return undefined;
+      }
       case "dictionary_list": return [{ term: "Qoder" }, { term: "WebView2" }, { term: "standby power" }];
       case "dictionary_import": {
         const entries = [{ term: "Qoder" }, { term: "WebView2" }, { term: "standby power" }, { term: "Kubernetes" }];

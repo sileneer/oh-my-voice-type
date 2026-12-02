@@ -1,0 +1,210 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { Check, Copy, History as HistoryIcon, LoaderCircle, Search, X } from "lucide-react";
+import { api, events, type HistoryEntry } from "./lib/api";
+import { useTheme } from "./lib/theme";
+import { makeT, resolveLocale, type Locale, type MessageKey } from "./i18n";
+import { formatWhen } from "./lib/format";
+import { cn } from "./lib/utils";
+import { Button } from "./components/ui/button";
+import { Input } from "./components/ui/input";
+
+/** Newest takes offered by the palette; enough to pick from without scrolling. */
+const LIMIT = 20;
+
+const modeKeys: Record<string, MessageKey> = {
+  dictate: "home.mode.dictate",
+  translate: "home.mode.translate",
+  edit_selection: "home.mode.edit_selection",
+  ask: "home.mode.ask",
+  notes: "home.mode.notes",
+};
+
+const textOf = (entry: HistoryEntry) => entry.final_text.trim() !== "" ? entry.final_text : entry.raw_text;
+
+/**
+ * The recent-results palette: a focused, keyboard-driven list of the newest
+ * takes, opened from its own hotkey. Enter types the selected result into the
+ * app the palette was opened over; Escape closes it.
+ */
+export default function Recents() {
+  const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [locale, setLocale] = useState<Locale>(() => resolveLocale("auto"));
+  const [theme, setTheme] = useState("system");
+  const searchRef = useRef<HTMLInputElement>(null);
+  // While an insert runs, hiding the window is expected; the blur handler must
+  // not race it with a second hide.
+  const inserting = useRef(false);
+  useTheme(theme);
+  const t = useMemo(() => makeT(locale), [locale]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const page = await api.historyList({ limit: LIMIT, offset: 0, newest_first: true });
+      setEntries(page.entries.filter((entry) => textOf(entry).trim() !== ""));
+      setSelected(0);
+      setError(null);
+    } catch (cause) {
+      setEntries([]);
+      setError(String(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void api.getSettings().then((settings) => {
+      setLocale(resolveLocale(settings.ui.locale));
+      setTheme(settings.ui.theme);
+    }).catch(() => undefined);
+    const unsubscribers: Array<() => void> = [];
+    void events.onSettingsChanged((settings) => {
+      setLocale(resolveLocale(settings.ui.locale));
+      setTheme(settings.ui.theme);
+    }).then((unsubscribe) => unsubscribers.push(unsubscribe));
+    // The window is reused every time the hotkey fires, so the list has to
+    // refresh and the search has to start clean.
+    void events.onRecentsShow(() => {
+      inserting.current = false;
+      setQuery("");
+      void load();
+      window.setTimeout(() => searchRef.current?.focus(), 30);
+    }).then((unsubscribe) => unsubscribers.push(unsubscribe));
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, [load]);
+  // Closing on blur keeps the palette from lingering over the app once the
+  // user clicks elsewhere, like every other command palette.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let seenFocus = false;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/window")
+      .then(({ getCurrentWindow }) => getCurrentWindow().onFocusChanged(({ payload }) => {
+        if (payload) {
+          seenFocus = true;
+          return;
+        }
+        if (active && seenFocus && !inserting.current) void api.recentsHide().catch(() => undefined);
+      }))
+      .then((fn) => { if (active) unlisten = fn; else fn(); })
+      .catch(() => undefined);
+    return () => { active = false; unlisten?.(); };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return needle === "" ? entries : entries.filter((entry) => textOf(entry).toLowerCase().includes(needle));
+  }, [entries, query]);
+  const current = Math.min(selected, Math.max(0, filtered.length - 1));
+  useEffect(() => {
+    setSelected((value) => Math.min(value, Math.max(0, filtered.length - 1)));
+  }, [filtered.length]);
+
+  const insert = async (entry: HistoryEntry) => {
+    if (inserting.current) return;
+    inserting.current = true;
+    try {
+      await api.recentsInsert(entry.id);
+    } catch (cause) {
+      inserting.current = false;
+      setError(String(cause));
+    }
+  };
+  const copy = async (entry: HistoryEntry) => {
+    try {
+      await api.copyText(textOf(entry));
+      setCopied(entry.id);
+      window.setTimeout(() => setCopied((id) => id === entry.id ? null : id), 1500);
+    } catch (cause) {
+      setError(String(cause));
+    }
+  };
+  const hide = () => { void api.recentsHide().catch(() => undefined); };
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      hide();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (filtered.length === 0) return;
+      event.preventDefault();
+      setSelected((value) => event.key === "ArrowDown"
+        ? (value + 1) % filtered.length
+        : (value - 1 + filtered.length) % filtered.length);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const entry = filtered[current];
+      if (entry) void insert(entry);
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") {
+      const entry = filtered[current];
+      if (entry) { event.preventDefault(); void copy(entry); }
+    }
+  };
+
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-2xl" onKeyDown={onKeyDown}>
+      <header className="flex items-start gap-2 border-b border-border px-4 py-3">
+        <HistoryIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <h1 className="text-sm font-semibold">{t("recents.title")}</h1>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">{t("recents.hint")}</p>
+        </div>
+        <Button type="button" variant="ghost" size="icon" aria-label={t("common.close")} onClick={hide}><X className="size-4" aria-hidden="true" /></Button>
+      </header>
+
+      <div className="relative px-4 py-3">
+        <Search className="pointer-events-none absolute left-7 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input ref={searchRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("recents.searchPlaceholder")} aria-label={t("recents.searchPlaceholder")} className="pl-9" />
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{t("common.loading")}</div>
+        ) : filtered.length === 0 ? (
+          <p className="px-2 py-10 text-center text-sm text-muted-foreground">{t("recents.empty")}</p>
+        ) : (
+          <ul role="listbox" aria-label={t("recents.title")} aria-activedescendant={filtered[current] ? `recents-option-${filtered[current].id}` : undefined} className="flex flex-col gap-0.5">
+            {filtered.map((entry, index) => (
+              <li
+                key={entry.id}
+                id={`recents-option-${entry.id}`}
+                role="option"
+                aria-selected={index === current}
+                className={cn("flex items-start gap-2 rounded-lg px-2 py-2", index === current ? "bg-muted" : "hover:bg-muted/60")}
+                onMouseEnter={() => setSelected(index)}
+              >
+                <button type="button" className="min-w-0 flex-1 text-left focus-visible:outline-none" onClick={() => void insert(entry)}>
+                  <p className="line-clamp-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{textOf(entry)}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {formatWhen(entry.created_at_ms, locale)}
+                    {entry.app_name ? ` · ${entry.app_name}` : ""}
+                    {` · ${t(modeKeys[entry.mode] ?? "home.mode.dictate")}`}
+                  </p>
+                </button>
+                <Button type="button" variant="ghost" size="icon" aria-label={t("recents.copy")} title={t("recents.copy")} onClick={() => void copy(entry)}>
+                  {copied === entry.id ? <Check className="size-4 text-success" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {error && <p className="border-t border-border px-4 py-2 text-xs text-destructive" role="alert">{error}</p>}
+    </div>
+  );
+}

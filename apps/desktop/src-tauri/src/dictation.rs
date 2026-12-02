@@ -1578,6 +1578,19 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         slot.push(handle);
         bound.push(learn_key.to_string());
     }
+    let recents_key = settings.hotkey.recents.trim();
+    if !recents_key.is_empty() && !bound.iter().any(|other| other == recents_key) {
+        let events = spawn_action_worker(app.clone(), HotkeyAction::ShowRecents)?;
+        let handle = listener.start(
+            recents_key,
+            false,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        )?;
+        slot.push(handle);
+        bound.push(recents_key.to_string());
+    }
     // Optional second key for the same Dictate take (for example Right Option
     // next to Fn). Ownership is per mode, so either key can stop the take the
     // other one started.
@@ -1606,6 +1619,7 @@ enum HotkeyAction {
     UndoLastInsertion,
     InsertLastResult,
     LearnSelection,
+    ShowRecents,
 }
 
 /// Fires a one-shot action when the key gesture completes.
@@ -1683,6 +1697,9 @@ fn spawn_action_worker(
                                 );
                             }
                         });
+                    }
+                    HotkeyAction::ShowRecents => {
+                        commands::show_recents(&app);
                     }
                 }
             }

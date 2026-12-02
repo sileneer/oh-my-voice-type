@@ -123,7 +123,10 @@
 
   html[data-view="pill"],
   html[data-view="pill"] body,
-  html[data-view="pill"] #root {
+  html[data-view="pill"] #root,
+  html[data-view="recents"],
+  html[data-view="recents"] body,
+  html[data-view="recents"] #root {
     background: transparent;
   }
 

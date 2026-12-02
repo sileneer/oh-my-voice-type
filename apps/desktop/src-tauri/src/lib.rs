@@ -159,6 +159,8 @@ pub fn run() {
             commands::dictation_stop,
             commands::translate_selection,
             commands::pill_hide,
+            commands::recents_hide,
+            commands::recents_insert,
             commands::history_list,
             commands::history_apps,
             commands::history_stats,
