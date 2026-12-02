@@ -240,11 +240,7 @@ fn audio_thread(
                                 // decoded from there at stop, so a long meeting
                                 // does not grow the heap with every sample. The
                                 // microphone test has no file and keeps memory.
-                                if let Some(tx) = &audio_tx {
-                                    let _ = tx.send(mono);
-                                } else if let Ok(mut buffer) = buffer.lock() {
-                                    buffer.extend_from_slice(&mono);
-                                }
+                                store_chunk(mono, audio_tx.as_ref(), &buffer);
                             },
                             |error| eprintln!("audio stream error: {error}"),
                             None,
@@ -338,6 +334,17 @@ fn audio_thread(
 
 fn set_pending_error(slot: &Mutex<Option<String>>, error: ovt_core::Error) {
     *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(error.to_string());
+}
+
+/// Route one mono block to the durable writer when there is one, otherwise keep
+/// it in memory (the microphone test). A pending take is decoded from its file
+/// at stop, so its samples never accumulate on the heap.
+fn store_chunk(mono: Vec<f32>, writer: Option<&Sender<Vec<f32>>>, buffer: &Mutex<Vec<f32>>) {
+    if let Some(tx) = writer {
+        let _ = tx.send(mono);
+    } else if let Ok(mut buffer) = buffer.lock() {
+        buffer.extend_from_slice(&mono);
+    }
 }
 
 pub fn to_wav(samples: Vec<f32>, rate: u32) -> (Vec<u8>, f32) {
@@ -453,6 +460,21 @@ fn amplify(value: f32, gain: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::amplify;
+    use super::store_chunk;
+    use std::sync::mpsc::channel;
+    use std::sync::Mutex;
+
+    #[test]
+    fn a_pending_take_is_streamed_instead_of_buffered() {
+        let (tx, rx) = channel();
+        let buffer = Mutex::new(Vec::new());
+        store_chunk(vec![0.25, -0.25], Some(&tx), &buffer);
+        assert!(buffer.lock().unwrap().is_empty(), "the heap must stay flat");
+        assert_eq!(rx.try_recv().unwrap(), vec![0.25, -0.25]);
+        // Without a file (the microphone test) the samples stay in memory.
+        store_chunk(vec![0.5], None, &buffer);
+        assert_eq!(*buffer.lock().unwrap(), vec![0.5]);
+    }
 
     #[test]
     fn boost_is_linear_and_clips_at_full_scale() {
