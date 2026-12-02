@@ -5,14 +5,14 @@ import {
 } from "lucide-react";
 import packageJson from "../../package.json";
 import {
-  api, events, type ApiStatus, type DictionaryEntry, type Mode, type PunctuationStyle, type Replacement, type Settings, type Snippet,
+  api, events, type ApiStatus, type DictionaryEntry, type Mode, type PunctuationStyle, type Replacement, type Settings, type Snippet, type StorageStatus,
 } from "../lib/api";
 import { Textarea } from "./ui/textarea";
 import { notify } from "../lib/notify";
 import { localeOptions, localizeHotkey, translationTargets, dictationLanguages, type Locale, type TFunc } from "../i18n";
 import { normalizeThemePreference, themeOptions, useTheme } from "../lib/theme";
 import { duplicateHotkey, hotkeyOptions } from "../lib/hotkeys";
-import { formatWhen } from "../lib/format";
+import { formatBytes, formatWhen } from "../lib/format";
 import { TONE_PRESETS } from "../lib/tone-presets";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -644,6 +644,7 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
   const [context, setContext] = useState(settings.context);
   const [pendingCount, setPendingCount] = useState(0);
   const [backup, setBackup] = useState<{ last_ms: number | null; count: number } | null>(null);
+  const [storage, setStorage] = useState<StorageStatus | null>(null);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
   const [confirmRecordings, setConfirmRecordings] = useState(false);
   const [confirmBackups, setConfirmBackups] = useState(false);
@@ -652,8 +653,10 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
   const dirty = changed({ history, context }, { history: settings.history, context: settings.context });
   const loadPending = useCallback(async () => { try { setPendingCount((await api.pendingList()).length); } catch { setPendingCount(0); } }, []);
   const loadBackup = useCallback(async () => { try { setBackup(await api.backupStatus()); } catch { setBackup(null); } }, []);
+  const loadStorage = useCallback(async () => { try { setStorage(await api.storageStatus()); } catch { setStorage(null); } }, []);
   useEffect(() => { void loadPending(); }, [loadPending]);
   useEffect(() => { void loadBackup(); }, [loadBackup]);
+  useEffect(() => { void loadStorage(); }, [loadStorage]);
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
@@ -663,11 +666,12 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
     return () => { active = false; unlisten?.(); };
   }, [loadPending]);
   const save = async () => { setSaving(true); try { await onSave({ ...settings, history, context }); } catch (cause) { onError(String(cause)); } finally { setSaving(false); } };
-  const cleanup = async () => { try { await api.pendingCleanup(); setConfirmCleanup(false); await loadPending(); } catch (cause) { onError(String(cause)); } };
+  const cleanup = async () => { try { await api.pendingCleanup(); setConfirmCleanup(false); await loadPending(); await loadStorage(); } catch (cause) { onError(String(cause)); } };
   const deleteRecordings = async () => {
     try {
       const removed = await api.historyDeleteAllAudio();
       setConfirmRecordings(false);
+      await loadStorage();
       notify.success(t("settings.recordingsDeleted", { n: removed }));
     } catch (cause) { onError(String(cause)); }
   };
@@ -675,6 +679,7 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
     try {
       const path = await api.backupNow();
       await loadBackup();
+      await loadStorage();
       if (path) notify.success(t("settings.backupSaved")); else notify.info(t("settings.backupNothing"));
     } catch (cause) { onError(String(cause)); }
   };
@@ -682,6 +687,7 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
     try {
       const summary = await api.restoreLatestBackup();
       await loadBackup();
+      await loadStorage();
       if (summary) notify.success(t("settings.backupRestored", { n: summary.imported })); else notify.info(t("settings.backupNoFile"));
     } catch (cause) { onError(String(cause)); }
   };
@@ -690,6 +696,7 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
       const removed = await api.backupDeleteAll();
       setConfirmBackups(false);
       await loadBackup();
+      await loadStorage();
       notify.success(t("settings.backupDeleted", { n: removed }));
     } catch (cause) { onError(String(cause)); }
   };
@@ -712,6 +719,20 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-muted-foreground">{t("settings.deleteRecordingsHint")}</span>
         <Button type="button" variant="outline" size="sm" onClick={() => setConfirmRecordings(true)}><Trash2 className="size-4" aria-hidden="true" />{t("settings.deleteRecordings")}</Button>
+      </div>
+      <div className="space-y-1.5" data-setting>
+        <span className="block text-xs font-medium text-secondary-foreground" data-setting-label>{t("settings.storage")}</span>
+        <p className="text-sm text-muted-foreground">
+          {storage
+            ? t("settings.storageSummary", {
+                history: formatBytes(storage.history_bytes, locale),
+                recordings: formatBytes(storage.audio_bytes + storage.pending_bytes, locale),
+                files: new Intl.NumberFormat(locale).format(storage.audio_files + storage.pending_files),
+                backups: formatBytes(storage.backup_bytes, locale),
+              })
+            : t("settings.storageMeasuring")}
+        </p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{t("settings.storageHint")}</p>
       </div>
       <AlertDialog open={confirmRecordings} onOpenChange={setConfirmRecordings}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("settings.deleteRecordings")}</AlertDialogTitle><AlertDialogDescription>{t("settings.deleteRecordingsConfirm")}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => void deleteRecordings()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{t("settings.deleteRecordings")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       <Field label={t("settings.pendingRetention")}><Select value={String(history.pending_retention_days ?? 7)} onValueChange={(value) => setHistory({ ...history, pending_retention_days: Number(value) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[1, 3, 7, 14, 30].map((days) => <SelectItem key={days} value={String(days)}>{t("settings.days", { n: days })}</SelectItem>)}</SelectContent></Select></Field>

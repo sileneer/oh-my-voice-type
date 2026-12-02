@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHistoryCsv, buildHistoryMarkdown, diffWords, formatWhen, highlightParts, minutesSaved, startOfLocalDay } from "./format";
+import { buildHistoryCsv, buildHistoryMarkdown, diffWords, formatBytes, formatWhen, highlightParts, minutesSaved, startOfLocalDay } from "./format";
 
 const now = new Date(2026, 10, 26, 15, 0);
 
@@ -13,6 +13,17 @@ describe("formatWhen", () => {
   it("shows the year only for older entries", () => {
     expect(formatWhen(new Date(2026, 9, 3, 9, 0).getTime(), "en", now)).toMatch(/^Oct 3 /);
     expect(formatWhen(new Date(2025, 9, 3, 9, 0).getTime(), "en", now)).toMatch(/2025/);
+  });
+});
+
+describe("formatBytes", () => {
+  it("picks a readable unit and drops needless decimals", () => {
+    expect(formatBytes(0, "en")).toBe("0 B");
+    expect(formatBytes(512, "en")).toBe("512 B");
+    expect(formatBytes(1536, "en")).toBe("1.5 KB");
+    expect(formatBytes(1024 * 1024, "en")).toBe("1 MB");
+    expect(formatBytes(12.34 * 1024 * 1024, "en")).toBe("12.3 MB");
+    expect(formatBytes(-5, "en")).toBe("0 B");
   });
 });
 

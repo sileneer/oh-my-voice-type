@@ -630,6 +630,13 @@ pub fn backup_delete_all() -> Result<usize, String> {
     crate::backup::delete_all()
 }
 
+/// Settings → Privacy: how much disk the local database, recordings, pending
+/// audio and backups use, so the cleanup buttons have a visible effect.
+#[tauri::command(async)]
+pub fn storage_status() -> crate::storage::StorageStatus {
+    crate::storage::status()
+}
+
 #[tauri::command]
 pub fn history_set_pinned(
     state: State<'_, AppState>,

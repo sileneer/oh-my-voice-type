@@ -381,6 +381,11 @@ export function installTauriMock() {
         mockBackups.length = 0;
         return removed;
       }
+      case "storage_status": return {
+        history_bytes: 2_412_000, audio_bytes: 18_700_000, audio_files: 12,
+        pending_bytes: 320_000, pending_files: 1,
+        backup_bytes: mockBackups.length * 1_850_000, backup_files: mockBackups.length,
+      };
       case "copy_text": return undefined;
       case "pending_list": return structuredClone(pending);
       case "pending_retry": {

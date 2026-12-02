@@ -61,6 +61,17 @@ export interface BackupStatus {
   count: number;
 }
 
+/** Disk used by the app's local data, shown in Settings → Privacy. */
+export interface StorageStatus {
+  history_bytes: number;
+  audio_bytes: number;
+  audio_files: number;
+  pending_bytes: number;
+  pending_files: number;
+  backup_bytes: number;
+  backup_files: number;
+}
+
 export interface HistoryStats {
   sessions: number;
   words: number;
@@ -397,6 +408,7 @@ export const api = {
   backupNow: () => invoke<string | null>("backup_now"),
   restoreLatestBackup: () => invoke<HistoryImportSummary | null>("restore_latest_backup"),
   backupDeleteAll: () => invoke<number>("backup_delete_all"),
+  storageStatus: () => invoke<StorageStatus>("storage_status"),
   pendingList: () => invoke<PendingRecord[]>("pending_list"),
   pendingRetry: (id: string) => invoke<PendingRecord>("pending_retry", { id }),
   pendingCopy: (id: string) => invoke<void>("pending_copy", { id }),

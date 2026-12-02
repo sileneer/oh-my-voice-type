@@ -10,6 +10,7 @@ mod pending;
 mod personalization;
 mod platform;
 mod recovery;
+mod storage;
 mod tray;
 mod updater;
 
@@ -105,6 +106,7 @@ pub fn run() {
             commands::backup_now,
             commands::restore_latest_backup,
             commands::backup_delete_all,
+            commands::storage_status,
             commands::history_reprocess,
             commands::transcribe_audio_file,
             commands::preview_cleanup,

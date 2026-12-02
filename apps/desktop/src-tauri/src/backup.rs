@@ -113,7 +113,7 @@ pub(crate) fn delete_all() -> Result<usize, String> {
     Ok(removed)
 }
 
-fn dir() -> PathBuf {
+pub(crate) fn dir() -> PathBuf {
     commands::app_data_dir().join("backups")
 }
 

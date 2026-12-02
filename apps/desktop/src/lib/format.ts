@@ -16,6 +16,20 @@ export function formatWhen(ms: number, locale: string, now: Date = new Date()): 
   return `${day} ${time}`;
 }
 
+/** Short, locale-aware file size: "0 B", "512 B", "1.5 KB", "12.3 MB". */
+export function formatBytes(bytes: number, locale: string): string {
+  const units = ["B", "KB", "MB", "GB"];
+  let value = Number.isFinite(bytes) ? Math.max(0, bytes) : 0;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  // Whole bytes and larger numbers read better without a decimal.
+  const digits = unit === 0 || value >= 100 ? 0 : 1;
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value)} ${units[unit]}`;
+}
+
 /** Typing and speaking speeds behind the "time saved" estimate, in words per minute. */
 export const TYPING_WPM = 40;
 export const SPEAKING_WPM = 150;
