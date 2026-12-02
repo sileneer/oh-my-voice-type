@@ -1132,6 +1132,11 @@ async fn run_session_inner(
         &meta.pending_id,
         settings.history.keep_audio && !skip_history,
     )?;
+    // A long run of takes must not push the recording folder past its budget;
+    // the oldest audio goes first and every transcript stays.
+    if let Err(error) = crate::storage::enforce_from_settings(app) {
+        tracing::warn!(%error, "could not trim recordings to the storage limit");
+    }
     pending.delete(&meta.pending_id)?;
     notify_pending(app);
     emit_warnings(app, meta, &outcome.warnings);

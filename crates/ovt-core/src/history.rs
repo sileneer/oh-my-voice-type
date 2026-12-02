@@ -497,6 +497,23 @@ impl HistoryRepo {
         Ok(paths)
     }
 
+    /// Recordings still referenced by an entry, oldest first, as
+    /// `(entry id, path relative to the audio directory)`. The storage budget
+    /// needs the oldest ones so it can drop the audio before the transcript.
+    pub fn audio_entries_oldest(&self) -> Result<Vec<(String, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, audio_path FROM history WHERE audio_path IS NOT NULL
+             ORDER BY created_at_ms ASC, id ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
     /// Forget every retained recording while keeping the transcripts. The
     /// caller removes the files first, so a failed delete can be retried.
     pub fn clear_all_audio_paths(&self) -> Result<()> {

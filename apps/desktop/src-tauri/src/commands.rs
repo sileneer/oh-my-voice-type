@@ -135,6 +135,10 @@ pub fn set_settings(
             }
         }
     }
+    // A new recording budget takes effect immediately, not on the next launch.
+    if let Err(error) = crate::storage::enforce_from_settings(&app) {
+        tracing::warn!(%error, "could not trim recordings to the storage limit");
+    }
     let _ = app.emit("settings:changed", saved.clone());
     Ok(saved)
 }

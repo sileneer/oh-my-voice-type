@@ -755,6 +755,9 @@ pub struct HistorySettings {
     pub retention_days: Option<u32>,
     /// Keep the WAV recording alongside the transcript (off by default).
     pub keep_audio: bool,
+    /// Delete the oldest recordings once they take more than this many
+    /// megabytes; `None` keeps every recording that retention does not remove.
+    pub audio_budget_mb: Option<u32>,
     /// Retention for failed/interrupted pending tasks, in days.
     pub pending_retention_days: u32,
     /// Retry interrupted takes in the background until they succeed or the
@@ -770,6 +773,7 @@ impl Default for HistorySettings {
         Self {
             retention_days: Some(30),
             keep_audio: false,
+            audio_budget_mb: None,
             pending_retention_days: 7,
             auto_recover_pending: true,
             auto_backup_days: Some(7),
@@ -1070,6 +1074,13 @@ impl Settings {
             if !(1..=30).contains(&days) {
                 return Err(config_error(
                     "history.auto_backup_days must be off or between 1 and 30",
+                ));
+            }
+        }
+        if let Some(mb) = self.history.audio_budget_mb {
+            if !(100..=102_400).contains(&mb) {
+                return Err(config_error(
+                    "history.audio_budget_mb must be off or between 100 and 102400",
                 ));
             }
         }
@@ -1607,6 +1618,7 @@ mod tests {
         assert_eq!(settings.audio.max_recording_seconds, 540);
         assert_eq!(settings.history.pending_retention_days, 7);
         assert_eq!(settings.history.auto_backup_days, Some(7));
+        assert_eq!(settings.history.audio_budget_mb, None);
         let legacy_history: HistorySettings =
             serde_json::from_str(r#"{"retention_days":7,"keep_audio":false}"#).unwrap();
         assert_eq!(
@@ -1660,6 +1672,14 @@ mod tests {
         settings.history.auto_backup_days = None;
         settings.validate().unwrap();
         settings.history.auto_backup_days = Some(30);
+        settings.history.audio_budget_mb = Some(99);
+        assert!(settings.validate().is_err());
+        settings.history.audio_budget_mb = Some(102_401);
+        assert!(settings.validate().is_err());
+        settings.history.audio_budget_mb = None;
+        settings.validate().unwrap();
+        settings.history.audio_budget_mb = Some(1024);
+        settings.validate().unwrap();
         settings.dictation.default_tone = "x".repeat(501);
         assert!(settings.validate().is_err());
         settings.dictation.default_tone.clear();

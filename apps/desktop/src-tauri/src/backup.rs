@@ -27,7 +27,16 @@ pub fn init(app: &AppHandle) {
         tokio::time::sleep(STARTUP_DELAY).await;
         loop {
             let worker = app.clone();
-            let result = tauri::async_runtime::spawn_blocking(move || run_once(&worker)).await;
+            let result = tauri::async_runtime::spawn_blocking(move || {
+                let outcome = run_once(&worker);
+                // The same slow tick is a good place to enforce the recording
+                // budget for a long-running session.
+                if let Err(error) = crate::storage::enforce_from_settings(&worker) {
+                    tracing::warn!(%error, "could not trim recordings to the storage limit");
+                }
+                outcome
+            })
+            .await;
             match result {
                 Ok(Ok(Some(path))) => {
                     tracing::info!(path = %path.display(), "wrote automatic backup")
