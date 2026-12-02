@@ -21,7 +21,7 @@ describe("HistoryList", () => {
 
   it("opens already filtered to the requested delivery status", async () => {
     installTauriMock();
-    render(<HistoryList locale="en" t={makeT("en")} initialDelivery="needs_review" />);
+    render(<HistoryList locale="en" t={makeT("en")} filter={{ delivery: "needs_review", nonce: 1 }} />);
 
     // The mock history has no needs-review rows, so the filtered count is zero
     // while the unfiltered list would show all 55.

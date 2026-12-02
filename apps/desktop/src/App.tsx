@@ -31,7 +31,8 @@ export default function App() {
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [settingsSection, setSettingsSection] = useState<{ id: string; nonce: number } | null>(null);
   // Set when a link should open History already filtered to what needs review.
-  const [historyDelivery, setHistoryDelivery] = useState<"needs_review" | null>(null);
+  // The nonce re-applies the filter when History is already on screen.
+  const [historyFilter, setHistoryFilter] = useState<{ delivery: "needs_review" | null; nonce: number } | null>(null);
   const localeRef = useRef<string | undefined>(undefined);
   localeRef.current = settings?.ui.locale;
   const activeSessionId = useRef<string | null>(null);
@@ -60,7 +61,7 @@ export default function App() {
   const navigate = useCallback((next: Tab) => {
     setTab(next);
     // Any plain navigation starts unfiltered; the review link sets it after.
-    setHistoryDelivery(null);
+    setHistoryFilter(null);
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>("h1")?.focus());
   }, []);
   const openSettings = useCallback((section: string) => {
@@ -69,7 +70,7 @@ export default function App() {
   }, [navigate]);
   const openHistoryReview = useCallback(() => {
     navigate("history");
-    setHistoryDelivery("needs_review");
+    setHistoryFilter({ delivery: "needs_review", nonce: Date.now() });
   }, [navigate]);
 
   useEffect(() => {
@@ -235,7 +236,7 @@ export default function App() {
           onOpenProviders={() => openSettings("providers")}
         >
           {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} paused={paused} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onOpenReview={openHistoryReview} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onResumeDictation={() => void resumeDictation()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onToneChange={(tone) => void changeTone(tone)} onRefreshPermissions={refreshPermissions} />}
-          {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} defaultTarget={settings.dictation.translate_target} initialDelivery={historyDelivery} />}
+          {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} defaultTarget={settings.dictation.translate_target} filter={historyFilter} />}
           {tab === "settings" && <SettingsPanel settings={settings} apiStatus={apiStatus} t={t} locale={locale} onSave={saveSettings} onError={(message) => notify.error(message)} onChanged={refreshSettings} onApiStatusChanged={refreshStatus} section={settingsSection} />}
         </AppShell>
       )}

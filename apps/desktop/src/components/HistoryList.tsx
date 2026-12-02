@@ -37,13 +37,13 @@ const REWRITE_TONES: MessageKey[] = [
 
 const PAGE_SIZE = 50;
 
-export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTarget, initialDelivery }: { locale: Locale; t: TFunc; hotkey?: string; defaultTarget?: string; initialDelivery?: NonNullable<HistoryEntry["delivery_status"]> | null }) {
+export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTarget, filter }: { locale: Locale; t: TFunc; hotkey?: string; defaultTarget?: string; filter?: { delivery: NonNullable<HistoryEntry["delivery_status"]> | null; nonce: number } | null }) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [pending, setPending] = useState<PendingRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"all" | Mode>("all");
-  const [delivery, setDelivery] = useState<"all" | NonNullable<HistoryEntry["delivery_status"]>>(initialDelivery ?? "all");
+  const [delivery, setDelivery] = useState<"all" | NonNullable<HistoryEntry["delivery_status"]>>(filter?.delivery ?? "all");
   const [appFilter, setAppFilter] = useState<"all" | string>("all");
   const [apps, setApps] = useState<string[]>([]);
   const [pinnedOnly, setPinnedOnly] = useState(false);
@@ -69,6 +69,11 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const requestId = useRef(0);
   const entriesRef = useRef(0);
   useEffect(() => { entriesRef.current = entries.length; }, [entries.length]);
+  // A review link can arrive while History is already open; the object changes
+  // on every request, so the new filter applies without remounting the page.
+  useEffect(() => {
+    if (filter) setDelivery(filter.delivery ?? "all");
+  }, [filter]);
 
   const loadPending = useCallback(async () => {
     try { setPending(await api.pendingList()); } catch { setPending([]); }
