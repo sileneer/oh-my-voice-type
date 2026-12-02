@@ -620,6 +620,8 @@ pub async fn transcribe_audio_file(
         .get(&outcome.id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "the transcript was not saved".to_string())?;
+    dictation::remember_result(&entry.final_text);
+    crate::tray::update(&app);
     Ok(Some(entry))
 }
 
@@ -677,7 +679,10 @@ pub fn history_reinsert(
     } else {
         entry.final_text
     };
-    dictation::insert_stored_text(&app, &text).map_err(|e| e.to_string())
+    dictation::insert_stored_text(&app, &text).map_err(|e| e.to_string())?;
+    dictation::remember_result(&text);
+    crate::tray::update(&app);
+    Ok(())
 }
 
 #[tauri::command(async)]

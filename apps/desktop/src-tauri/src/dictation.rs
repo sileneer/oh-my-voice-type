@@ -99,6 +99,60 @@ static ACTIVE: LazyLock<Mutex<Option<ActiveSession>>> = LazyLock::new(|| Mutex::
 /// to notice a mistake, short enough that the caret rarely moved elsewhere.
 const UNDO_WINDOW: Duration = Duration::from_secs(120);
 
+/// How long the tray offers *Insert last result*: long enough to move the text
+/// into another app, short enough that it is still "the last thing I said".
+const RESULT_WINDOW: Duration = Duration::from_secs(600);
+
+/// The final text of the most recent successful take, whatever its delivery
+/// (typed, copied, or a file transcript), so the tray can type it somewhere
+/// else without opening History.
+struct LastResult {
+    text: String,
+    at: Instant,
+}
+
+static LAST_RESULT: LazyLock<Mutex<Option<LastResult>>> = LazyLock::new(|| Mutex::new(None));
+
+pub(crate) fn remember_result(text: &str) {
+    let text = text.trim();
+    if text.is_empty() {
+        return;
+    }
+    *LAST_RESULT
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(LastResult {
+        text: text.to_string(),
+        at: Instant::now(),
+    });
+}
+
+fn recent_result() -> Option<String> {
+    LAST_RESULT
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .filter(|last| last.at.elapsed() <= RESULT_WINDOW)
+        .map(|last| last.text.clone())
+}
+
+pub fn has_recent_result() -> bool {
+    recent_result().is_some()
+}
+
+/// Type the most recent successful result into the focused app. Used by the
+/// tray, so a good dictation can be reused elsewhere without finding it in
+/// History first.
+pub fn insert_last_result(app: &AppHandle) -> ovt_core::Result<()> {
+    if is_active() {
+        return Err(ovt_core::Error::Config(
+            "another voice session is already active".into(),
+        ));
+    }
+    let text = recent_result()
+        .ok_or_else(|| ovt_core::Error::Config("there is no recent result to insert".into()))?;
+    insert_stored_text(app, &text)
+}
+
 /// How long "edit the last dictation" may still target an insertion. Longer
 /// than the undo window: rewriting a sentence is a normal follow-up, not a
 /// mistake to take back.
@@ -236,7 +290,7 @@ pub fn insert_stored_text(app: &AppHandle, text: &str) -> ovt_core::Result<()> {
     let target = state.inserters.context.capture()?;
     if platform::is_own_target(&target) {
         return Err(ovt_core::Error::Insert(
-            "focus the destination app before inserting from history".into(),
+            "focus the destination app, then insert again".into(),
         ));
     }
     if target.secure_field {
@@ -980,6 +1034,8 @@ async fn run_session_inner(
         }
         "copied"
     };
+    // Keep the text around so the tray can type it into another app.
+    remember_result(&outcome.final_text);
     if let Some(history) = &history {
         history.set_delivery(&outcome.id, delivery_status)?;
     }
@@ -2157,11 +2213,13 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
             };
             history.insert(&entry)?;
         }
+        remember_result(&text_for_delivery);
         Ok::<_, ovt_core::Error>(())
     })
     .await
     .map_err(|error| ovt_core::Error::Config(error.to_string()))??;
 
+    update_tray(app);
     // Refresh history and recent lists without a reload.
     let _ = app.emit(
         "session:outcome",

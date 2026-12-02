@@ -20,6 +20,7 @@ struct TrayItems {
     notes: MenuItem<Wry>,
     translate_selection: MenuItem<Wry>,
     undo: MenuItem<Wry>,
+    insert_last: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     recovery: MenuItem<Wry>,
     settings: MenuItem<Wry>,
@@ -41,6 +42,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         notes: item("notes")?,
         translate_selection: item("translate_selection")?,
         undo: item("undo")?,
+        insert_last: item("insert_last")?,
         stop: item("stop")?,
         recovery: item("recovery")?,
         settings: item("settings")?,
@@ -59,6 +61,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.notes)
         .item(&items.translate_selection)
         .item(&items.undo)
+        .item(&items.insert_last)
         .item(&items.stop)
         .separator()
         .item(&items.recovery)
@@ -183,6 +186,11 @@ pub fn update(app: &AppHandle) {
         !active && crate::dictation::has_undoable_insertion(),
     );
     set(
+        &items.insert_last,
+        label("Insert last result", "插入上次结果"),
+        !active && crate::dictation::has_recent_result(),
+    );
+    set(
         &items.stop,
         label("Stop and transcribe", "停止并转写"),
         active,
@@ -235,6 +243,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "notes" => spawn_start(app, SessionMode::Notes),
         "translate_selection" => spawn_translate_selection(app),
         "undo" => undo_last(app),
+        "insert_last" => insert_last(app),
         "stop" => {
             let _ = crate::dictation::request_stop(app);
         }
@@ -313,6 +322,20 @@ fn undo_last(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Err(error) = crate::dictation::undo_last_insertion(&app) {
+            let _ = app.emit(
+                "session:error",
+                serde_json::json!({ "message": error.to_string() }),
+            );
+        }
+    });
+}
+
+/// Typing into the focused app blocks on the same focus hand-off as a normal
+/// delivery, so it also belongs on a worker thread.
+fn insert_last(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = crate::dictation::insert_last_result(&app) {
             let _ = app.emit(
                 "session:error",
                 serde_json::json!({ "message": error.to_string() }),
