@@ -46,6 +46,15 @@ interface Props {
 const NONE = "__none__";
 const KEEP_ALIVE = "mt-0 data-[state=inactive]:hidden";
 
+// Ready-made outlines for Notes mode, filled in the interface language so the
+// sections match the notes the model writes.
+const NOTES_PRESETS = [
+  { label: "settings.notesPreset.meeting", value: "settings.notesPreset.meetingValue" },
+  { label: "settings.notesPreset.standup", value: "settings.notesPreset.standupValue" },
+  { label: "settings.notesPreset.interview", value: "settings.notesPreset.interviewValue" },
+  { label: "settings.notesPreset.lecture", value: "settings.notesPreset.lectureValue" },
+] as const;
+
 export default function SettingsPanel({ settings, apiStatus, t, locale, onSave, onError, onChanged, onApiStatusChanged, section }: Props) {
   const [tab, setTab] = useState(section?.id ?? "general");
   useEffect(() => { if (section) setTab(section.id); }, [section]);
@@ -351,9 +360,30 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
           maxLength={1000}
           value={dictation.notes_template ?? ""}
           placeholder={t("settings.notesTemplatePlaceholder")}
+          aria-label={t("settings.notesTemplate")}
           onChange={(event) => setDictation({ ...dictation, notes_template: event.target.value })}
         />
       </Field>
+      {/* One-click outlines for the notes people actually dictate; the textarea
+          above stays the source of truth and can still be edited freely. */}
+      <div className="flex flex-wrap items-center gap-2">
+        {NOTES_PRESETS.map((preset) => (
+          <Button
+            key={preset.label}
+            type="button"
+            size="sm"
+            variant={dictation.notes_template === t(preset.value) ? "secondary" : "outline"}
+            onClick={() => setDictation({ ...dictation, notes_template: t(preset.value) })}
+          >
+            {t(preset.label)}
+          </Button>
+        ))}
+        {(dictation.notes_template ?? "") !== "" && (
+          <Button type="button" size="sm" variant="ghost" onClick={() => setDictation({ ...dictation, notes_template: "" })}>
+            {t("settings.notesPreset.clear")}
+          </Button>
+        )}
+      </div>
       <ToggleRow label={t("settings.copyOnly")} description={t("settings.copyOnlyHint")} checked={dictation.copy_only ?? false} onChange={(checked) => setDictation({ ...dictation, copy_only: checked })} />
       <Group title={t("settings.group.output")}>
         <ToggleRow label={t("settings.cjkSpacing")} description={t("settings.cjkSpacingHint")} checked={dictation.cjk_spacing ?? false} onChange={(checked) => setDictation({ ...dictation, cjk_spacing: checked })} />

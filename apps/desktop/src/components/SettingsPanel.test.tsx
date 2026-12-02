@@ -191,4 +191,36 @@ describe("SettingsPanel", () => {
       expect(options).toContain("Visual Studio Code");
     });
   });
+
+  it("fills the notes outline from a preset", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    const settings = await api.getSettings();
+    const saved: Settings[] = [];
+    render(
+      <SettingsPanel
+        settings={settings}
+        apiStatus={{ asr: ready, llm: ready }}
+        t={makeT("en")}
+        locale="en"
+        onSave={async (next) => { saved.push(next); }}
+        onError={() => {}}
+        onChanged={async () => {}}
+        onApiStatusChanged={async () => {}}
+        section={{ id: "modes", nonce: 0 }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Meeting" }));
+    expect(screen.getByRole("textbox", { name: "Notes outline" })).toHaveValue("Summary\nDecisions\nAction items");
+
+    const modes = document.querySelector<HTMLElement>('[data-section="modes"]');
+    expect(modes).not.toBeNull();
+    const dirtySave = within(modes as HTMLElement)
+      .getAllByRole("button", { name: "Save settings" })
+      .find((button) => !(button as HTMLButtonElement).disabled);
+    expect(dirtySave).toBeDefined();
+    await user.click(dirtySave as HTMLElement);
+    expect(saved[saved.length - 1]?.dictation.notes_template).toBe("Summary\nDecisions\nAction items");
+  });
 });
