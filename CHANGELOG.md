@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-02
+
 ### Added
 - **A recent-results palette on a hotkey** (Settings → Modes and hotkeys → *Recent results hotkey*, unbound by default): the newest takes open in a small always-on-top list over any app — type to filter, move with ↑↓, press Enter to type the chosen result where the palette was opened, ⌘/Ctrl+C to copy it, or Esc to close. The list refreshes each time it opens, closes when you click elsewhere, and stays quiet while a recording is running. The tray's *Recent results* submenu ends with *Browse all…*; the palette can pin a result against retention cleanup and delete a wrong one with an inline *Undo*, all without opening History.
 - **Pick an exact date range in History**: the date filter now offers *Last 30 days* and *Custom range* with start and end date pickers (either side may be left open), and the range drives export, *Pin matched* and *Delete matched* like every other filter. The end day is inclusive.
@@ -76,10 +78,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Time left in the pill**: during the last 30 seconds before the configured recording limit the pill shows how long is left, so a long take never ends as a surprise. Error messages also stay for six seconds instead of one and a half.
 - **Reprocessing works without speech settings**: *Reprocess transcript* (clean up again, notes, translation) no longer needs an ASR profile or its key — only the LLM is involved, and without one the deterministic formatting rules still apply.
 - **Local model servers need no API key**: a provider profile pointing at this machine (`localhost`, `127.x`, `::1`) can be saved and used without a key, so whisper.cpp, Ollama and LM Studio work out of the box — model discovery runs keyless and no empty bearer header is sent. Cloud endpoints still require a key.
-
-## [0.1.5] - 2026-12-02
-
-### Added
 - **Ask mode**: speak a question or a request and the AI answer is typed at the cursor. Pick it on Home, bind a hotkey in Settings → Modes and hotkeys, or start it from the tray. Dictation formatting, snippets and spoken commands are never applied to an answer.
 - **Dictation language**: choose the recognition language in Settings → Modes and hotkeys (15 languages, default Auto detect) instead of always relying on the provider's auto-detection.
 - **Undo last insertion**: the tray menu can remove the text typed by the most recent dictation within two minutes. It refuses when focus moved to another app or the text around the cursor changed, so it cannot delete what you typed yourself.
