@@ -384,6 +384,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
           </Button>
         )}
       </div>
+      <ToggleRow label={t("settings.clipboardAsk")} description={t("settings.clipboardAskHint")} checked={dictation.clipboard_context ?? false} onChange={(checked) => setDictation({ ...dictation, clipboard_context: checked })} />
       <ToggleRow label={t("settings.copyOnly")} description={t("settings.copyOnlyHint")} checked={dictation.copy_only ?? false} onChange={(checked) => setDictation({ ...dictation, copy_only: checked })} />
       <Group title={t("settings.group.output")}>
         <ToggleRow label={t("settings.cjkSpacing")} description={t("settings.cjkSpacingHint")} checked={dictation.cjk_spacing ?? false} onChange={(checked) => setDictation({ ...dictation, cjk_spacing: checked })} />

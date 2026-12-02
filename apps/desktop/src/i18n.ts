@@ -207,6 +207,8 @@ const en = {
   "settings.notesPreset.lectureValue": "Key points\nDetails\nQuestions to follow up",
   "settings.notesPreset.clear": "Clear outline",
   "settings.copyOnly": "Copy to the clipboard instead of typing",
+  "settings.clipboardAsk": "Use the clipboard as Ask context",
+  "settings.clipboardAskHint": "When you press the Ask hotkey with nothing selected, the clipboard text is what your question refers to (“summarize this”). Off by default: the clipboard can hold anything.",
   "settings.copyOnlyHint": "Each result is only put on the clipboard, ready to paste yourself. Useful when an app blocks simulated keystrokes, such as a remote desktop.",
   "settings.behavior.appContext": "Send the app name/window title for tone matching",
 
@@ -942,6 +944,8 @@ const zhCN: Record<MessageKey, string> = {
   "settings.notesPreset.lectureValue": "要点\n细节\n待查问题",
   "settings.notesPreset.clear": "清除大纲",
   "settings.copyOnly": "只复制到剪贴板，不自动输入",
+  "settings.clipboardAsk": "把剪贴板作为提问上下文",
+  "settings.clipboardAskHint": "按下提问快捷键时如果没有选中文字，就把剪贴板内容当作问题所指的对象（例如“总结一下这个”）。默认关闭：剪贴板里可能是任何内容。",
   "settings.copyOnlyHint": "每次结果只放到剪贴板，由你手动粘贴。适合远程桌面等无法接收模拟按键的应用。",
   "settings.behavior.appContext": "发送应用名称/窗口标题以匹配语气",
 

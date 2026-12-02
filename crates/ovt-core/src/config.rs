@@ -203,6 +203,9 @@ pub struct DictationSettings {
     /// Replace spoken Chinese punctuation names ("逗号", "句号") with the mark
     /// itself. Off by default: it changes words people may be dictating about.
     pub spoken_punctuation: bool,
+    /// When Ask is used with nothing selected, send the clipboard text as what
+    /// the question refers to. Off by default: the clipboard can hold anything.
+    pub clipboard_context: bool,
     /// Put the result on the clipboard instead of typing it, for apps that
     /// block synthetic keystrokes (remote desktops, some secure fields).
     pub copy_only: bool,
@@ -417,6 +420,7 @@ impl Default for DictationSettings {
             copy_only: false,
             auto_learn_terms: false,
             spoken_punctuation: false,
+            clipboard_context: false,
             punctuation_style: PunctuationStyle::Keep,
         }
     }

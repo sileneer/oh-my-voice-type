@@ -333,6 +333,35 @@ pub fn is_active() -> bool {
     lock_active().is_some()
 }
 
+/// The longest clipboard text sent as Ask context, so a copied document does
+/// not blow up the prompt.
+const MAX_CLIPBOARD_CONTEXT_CHARS: usize = 4000;
+
+/// Ask refers to the selection when there is one. With the setting on and
+/// nothing selected, the clipboard stands in for it — but never from a secure
+/// field, where the surrounding text is private.
+fn ask_wants_clipboard(
+    mode: SessionMode,
+    selection: Option<&str>,
+    enabled: bool,
+    secure: bool,
+) -> bool {
+    mode == SessionMode::Ask
+        && enabled
+        && !secure
+        && selection.is_none_or(|text| text.trim().is_empty())
+}
+
+fn clipboard_context_text() -> Option<String> {
+    let mut clipboard = arboard::Clipboard::new().ok()?;
+    let text = clipboard.get_text().ok()?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.chars().take(MAX_CLIPBOARD_CONTEXT_CHARS).collect())
+}
+
 fn current_phase() -> Option<Phase> {
     lock_active().as_ref().map(|session| session.phase)
 }
@@ -437,6 +466,18 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
                 }
             } else {
                 validate_edit_target(&target)?;
+            }
+        }
+        // A question about something copied from elsewhere: with nothing
+        // selected, the clipboard is what "this" refers to.
+        if ask_wants_clipboard(
+            request.mode,
+            target.selection.as_deref(),
+            settings.dictation.clipboard_context,
+            target.secure_field,
+        ) {
+            if let Some(text) = clipboard_context_text() {
+                target.selection = Some(text);
             }
         }
         let skip_cleanup = settings
@@ -2614,6 +2655,33 @@ mod tests {
             take_owner(SessionMode::EditSelection).as_deref(),
             Some("e-1")
         );
+    }
+
+    #[test]
+    fn ask_uses_the_clipboard_only_without_a_selection() {
+        assert!(ask_wants_clipboard(SessionMode::Ask, None, true, false));
+        assert!(ask_wants_clipboard(
+            SessionMode::Ask,
+            Some("  "),
+            true,
+            false
+        ));
+        assert!(!ask_wants_clipboard(
+            SessionMode::Ask,
+            Some("selected"),
+            true,
+            false
+        ));
+        // Off by default; a secure field must never take the clipboard.
+        assert!(!ask_wants_clipboard(SessionMode::Ask, None, false, false));
+        assert!(!ask_wants_clipboard(SessionMode::Ask, None, true, true));
+        // Only Ask uses clipboard context.
+        assert!(!ask_wants_clipboard(
+            SessionMode::Dictate,
+            None,
+            true,
+            false
+        ));
     }
 
     #[test]
