@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, FileAudio, FileText, History as HistoryIcon,
+  BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, Eraser, FileAudio, FileText, History as HistoryIcon,
   Languages, LoaderCircle, PencilLine, Pin, Replace, RotateCcw, Search, Sparkles, TextCursorInput, Trash2, TriangleAlert,
   Upload, X,
 } from "lucide-react";
@@ -327,6 +327,14 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const exportAudio = async (id: string) => {
     try { if (await api.historyExportAudio(id)) notify.success(t("history.audioExported")); } catch (cause) { fail(cause); }
   };
+  // Listening to a take is often the last step: keep the text, drop the file.
+  const deleteAudio = async (entry: HistoryEntry) => {
+    try {
+      await api.historyDeleteAudio(entry.id);
+      setEntries((list) => list.map((item) => item.id === entry.id ? { ...item, audio_path: null } : item));
+      setSelected((current) => current && current.id === entry.id ? { ...current, audio_path: null } : current);
+    } catch (cause) { fail(cause); }
+  };
   // Export what the page currently shows: with filters active only the
   // matching entries are written, otherwise every stored entry.
   const collectAllEntries = async () => {
@@ -544,6 +552,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
         onReprocess={(entry, nextMode, targetLanguage, tone) => void reprocess(entry, nextMode, targetLanguage, tone)}
         defaultTarget={defaultTarget}
         onExportAudio={(id) => void exportAudio(id)}
+        onDeleteAudio={(entry) => void deleteAudio(entry)}
         onAddDictionary={openDictionary}
         onSaveSnippet={() => { setSnippetCue(""); setSnippetOpen(true); }}
         suggestions={suggestions}
@@ -582,7 +591,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   );
 }
 
-function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, defaultTarget, onExportAudio, onAddDictionary, onSaveSnippet, suggestions, onLearnTerm, replacement, onAddReplacement }: {
+function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, defaultTarget, onExportAudio, onDeleteAudio, onAddDictionary, onSaveSnippet, suggestions, onLearnTerm, replacement, onAddReplacement }: {
   entry: HistoryEntry | null;
   locale: Locale;
   t: TFunc;
@@ -594,6 +603,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   onReprocess: (entry: HistoryEntry, mode: Mode, targetLanguage?: string | null, tone?: string | null) => void;
   defaultTarget?: string;
   onExportAudio: (id: string) => void;
+  onDeleteAudio: (entry: HistoryEntry) => void;
   onAddDictionary: () => void;
   onSaveSnippet: () => void;
   suggestions: string[];
@@ -778,6 +788,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
             <Button type="button" variant="outline" size="sm" onClick={onAddDictionary}><BookPlus className="size-4" aria-hidden="true" />{t("history.addDictionary")}</Button>
             <Button type="button" variant="outline" size="sm" onClick={onSaveSnippet}><BookmarkPlus className="size-4" aria-hidden="true" />{t("history.saveAsSnippet")}</Button>
             {entry.audio_path && <Button type="button" variant="outline" size="sm" onClick={() => onExportAudio(entry.id)}><Download className="size-4" aria-hidden="true" />{t("history.exportAudio")}</Button>}
+            {entry.audio_path && <Button type="button" variant="outline" size="sm" onClick={() => onDeleteAudio(entry)}><Eraser className="size-4" aria-hidden="true" />{t("history.deleteAudio")}</Button>}
             <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => onDelete(entry)}><Trash2 className="size-4" aria-hidden="true" />{t("common.delete")}</Button>
           </div>
         </div>}

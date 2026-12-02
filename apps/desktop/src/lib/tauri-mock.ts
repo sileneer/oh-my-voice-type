@@ -273,6 +273,12 @@ export function installTauriMock() {
       }
       case "history_export_audio": return false;
       case "history_audio_playback": return mockWavBase64();
+      case "history_delete_audio": {
+        const target = activeHistory.find((entry) => entry.id === args.id);
+        if (!target || !target.audio_path) return false;
+        target.audio_path = null;
+        return true;
+      }
       case "transcribe_audio_file": {
         const base = activeHistory[0];
         const created: HistoryEntry = {

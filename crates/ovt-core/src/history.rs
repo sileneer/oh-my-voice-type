@@ -430,6 +430,21 @@ impl HistoryRepo {
         Ok(audio_path)
     }
 
+    /// Forget the retained recording but keep the entry. Returns the path that
+    /// is no longer referenced, so the caller can remove the file; `None` when
+    /// the entry had no audio or does not exist.
+    pub fn clear_audio_path(&self, id: &str) -> Result<Option<String>> {
+        let audio_path = self.get(id)?.and_then(|entry| entry.audio_path);
+        if audio_path.is_none() {
+            return Ok(None);
+        }
+        self.conn.lock().unwrap().execute(
+            "UPDATE history SET audio_path = NULL WHERE id = ?1",
+            params![id],
+        )?;
+        Ok(audio_path)
+    }
+
     pub fn audio_paths(&self) -> Result<Vec<String>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt =
@@ -1103,6 +1118,24 @@ mod tests {
         assert_eq!(audio, vec!["audio/code.wav"]);
         assert!(repo.get("code").unwrap().is_none());
         assert_eq!(repo.count().unwrap(), 1);
+    }
+
+    #[test]
+    fn clearing_the_recording_keeps_the_text() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        let mut voiced = entry("voiced", 1000);
+        voiced.audio_path = Some("audio/voiced.wav".into());
+        repo.insert(&voiced).unwrap();
+
+        assert_eq!(
+            repo.clear_audio_path("voiced").unwrap().as_deref(),
+            Some("audio/voiced.wav")
+        );
+        let kept = repo.get("voiced").unwrap().unwrap();
+        assert!(kept.audio_path.is_none());
+        assert_eq!(kept.final_text, voiced.final_text);
+        // The second call has nothing left to forget.
+        assert_eq!(repo.clear_audio_path("voiced").unwrap(), None);
     }
 
     #[test]

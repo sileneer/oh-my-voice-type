@@ -756,6 +756,25 @@ pub fn history_audio_playback(
     ))
 }
 
+/// Keep the text but drop the retained recording, e.g. once it has been
+/// listened to and is no longer needed.
+#[tauri::command(async)]
+pub fn history_delete_audio(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    let history = state.history.as_ref().ok_or("history disabled")?;
+    let relative = history.clear_audio_path(&id).map_err(|e| e.to_string())?;
+    let Some(relative) = relative else {
+        return Ok(false);
+    };
+    if let Ok(path) = crate::pending::resolve_history_audio(&app_data_dir(), &relative) {
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("delete retained audio: {error}")),
+        }
+    }
+    Ok(true)
+}
+
 #[tauri::command]
 pub fn history_suggest_terms(
     state: State<'_, AppState>,

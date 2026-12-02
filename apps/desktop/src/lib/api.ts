@@ -363,6 +363,7 @@ export const api = {
   transcribeAudioFile: () => invoke<HistoryEntry | null>("transcribe_audio_file"),
   historyExportAudio: (id: string) => invoke<boolean>("history_export_audio", { id }),
   historyAudioPlayback: (id: string) => invoke<string | null>("history_audio_playback", { id }),
+  historyDeleteAudio: (id: string) => invoke<boolean>("history_delete_audio", { id }),
   historySuggestTerms: (id: string) => invoke<string[]>("history_suggest_terms", { id }),
   historySuggestReplacement: (id: string) =>
     invoke<Replacement | null>("history_suggest_replacement", { id }),
