@@ -328,6 +328,7 @@ export const api = {
   historyApps: () => invoke<string[]>("history_apps"),
   historyDelete: (id: string) => invoke<void>("history_delete", { id }),
   historyDeleteAll: () => invoke<void>("history_delete_all"),
+  historyDeleteFiltered: (filter: HistoryQuery) => invoke<number>("history_delete_filtered", { filter }),
   historyPin: (id: string, pinned: boolean) =>
     invoke<void>("history_set_pinned", { id, pinned }),
   historyUpdateText: (id: string, text: string) =>

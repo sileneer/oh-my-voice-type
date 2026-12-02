@@ -260,6 +260,24 @@ pub fn history_delete_all(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Delete every history entry matching the active filters (*Delete matched*).
+#[tauri::command]
+pub fn history_delete_filtered(
+    state: State<'_, AppState>,
+    filter: HistoryFilter,
+) -> Result<u64, String> {
+    let (deleted, paths) = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .delete_filtered(&filter)
+        .map_err(|e| e.to_string())?;
+    for path in paths {
+        remove_history_audio(&path);
+    }
+    Ok(deleted)
+}
+
 #[tauri::command(async)]
 pub fn export_history(app: AppHandle, markdown: String) -> Result<bool, String> {
     save_history_export(

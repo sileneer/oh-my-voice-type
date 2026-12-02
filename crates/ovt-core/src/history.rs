@@ -144,6 +144,63 @@ impl std::fmt::Debug for HistoryRepo {
 
 const COLUMNS: &str = "id, created_at_ms, mode, app_name, raw_text, final_text, asr_ms, cleanup_ms, insert_ok, pinned, target_language, audio_path, delivery_status, warnings_json, source_pending_id";
 
+/// SQL `WHERE` fragment and its bound values for a history query. Paging and
+/// ordering are the caller's job.
+fn filter_clause(filter: &HistoryFilter) -> (String, Vec<rusqlite::types::Value>) {
+    let mut clauses = Vec::new();
+    let mut values: Vec<rusqlite::types::Value> = Vec::new();
+    if let Some(query) = filter
+        .query
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+    {
+        clauses.push("(final_text LIKE ? OR raw_text LIKE ?)");
+        let like = format!("%{query}%");
+        values.push(like.clone().into());
+        values.push(like.into());
+    }
+    if let Some(mode) = filter.mode.as_deref().filter(|mode| !mode.is_empty()) {
+        clauses.push("mode = ?");
+        values.push(mode.to_string().into());
+    }
+    if let Some(delivery) = filter
+        .delivery
+        .as_deref()
+        .filter(|status| !status.is_empty())
+    {
+        clauses.push("delivery_status = ?");
+        values.push(delivery.to_string().into());
+    }
+    if let Some(app) = filter
+        .app_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|app| !app.is_empty())
+    {
+        clauses.push("app_name = ?");
+        values.push(app.to_string().into());
+    }
+    if let Some(pinned) = filter.pinned {
+        clauses.push("pinned = ?");
+        values.push((pinned as i64).into());
+    }
+    if let Some(from_ms) = filter.from_ms {
+        clauses.push("created_at_ms >= ?");
+        values.push((from_ms.min(i64::MAX as u64) as i64).into());
+    }
+    if let Some(to_ms) = filter.to_ms {
+        clauses.push("created_at_ms < ?");
+        values.push((to_ms.min(i64::MAX as u64) as i64).into());
+    }
+    let where_sql = if clauses.is_empty() {
+        String::new()
+    } else {
+        format!(" WHERE {}", clauses.join(" AND "))
+    };
+    (where_sql, values)
+}
+
 impl HistoryRepo {
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
@@ -250,57 +307,7 @@ impl HistoryRepo {
 
     pub fn list_filtered(&self, filter: &HistoryFilter) -> Result<HistoryPage> {
         let conn = self.conn.lock().unwrap();
-        let mut clauses = Vec::new();
-        let mut values: Vec<rusqlite::types::Value> = Vec::new();
-        if let Some(query) = filter
-            .query
-            .as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-        {
-            clauses.push("(final_text LIKE ? OR raw_text LIKE ?)");
-            let like = format!("%{query}%");
-            values.push(like.clone().into());
-            values.push(like.into());
-        }
-        if let Some(mode) = filter.mode.as_deref().filter(|mode| !mode.is_empty()) {
-            clauses.push("mode = ?");
-            values.push(mode.to_string().into());
-        }
-        if let Some(delivery) = filter
-            .delivery
-            .as_deref()
-            .filter(|status| !status.is_empty())
-        {
-            clauses.push("delivery_status = ?");
-            values.push(delivery.to_string().into());
-        }
-        if let Some(app) = filter
-            .app_name
-            .as_deref()
-            .map(str::trim)
-            .filter(|app| !app.is_empty())
-        {
-            clauses.push("app_name = ?");
-            values.push(app.to_string().into());
-        }
-        if let Some(pinned) = filter.pinned {
-            clauses.push("pinned = ?");
-            values.push((pinned as i64).into());
-        }
-        if let Some(from_ms) = filter.from_ms {
-            clauses.push("created_at_ms >= ?");
-            values.push((from_ms.min(i64::MAX as u64) as i64).into());
-        }
-        if let Some(to_ms) = filter.to_ms {
-            clauses.push("created_at_ms < ?");
-            values.push((to_ms.min(i64::MAX as u64) as i64).into());
-        }
-        let where_sql = if clauses.is_empty() {
-            String::new()
-        } else {
-            format!(" WHERE {}", clauses.join(" AND "))
-        };
+        let (where_sql, mut values) = filter_clause(filter);
         let count_values = values.clone();
         let total: u64 = conn.query_row(
             &format!("SELECT COUNT(*) FROM history{where_sql}"),
@@ -409,6 +416,29 @@ impl HistoryRepo {
             .unwrap()
             .execute("DELETE FROM history", [])?;
         Ok(paths)
+    }
+
+    /// Delete every entry matching `filter` (paging and ordering are ignored)
+    /// and return the audio files that belonged to the deleted entries.
+    pub fn delete_filtered(&self, filter: &HistoryFilter) -> Result<(u64, Vec<String>)> {
+        let conn = self.conn.lock().unwrap();
+        let (where_sql, values) = filter_clause(filter);
+        let audio_sql = if where_sql.is_empty() {
+            "SELECT audio_path FROM history WHERE audio_path IS NOT NULL".to_string()
+        } else {
+            format!("SELECT audio_path FROM history{where_sql} AND audio_path IS NOT NULL")
+        };
+        let paths = conn
+            .prepare(&audio_sql)?
+            .query_map(params_from_iter(values.iter()), |row| {
+                row.get::<_, String>(0)
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let deleted = conn.execute(
+            &format!("DELETE FROM history{where_sql}"),
+            params_from_iter(values.iter()),
+        )? as u64;
+        Ok((deleted, paths))
     }
 
     /// Prune entries older than the retention window (pinned entries survive).
@@ -941,6 +971,48 @@ mod tests {
         let untouched = repo.get("other").unwrap().unwrap();
         assert_eq!(untouched.delivery_status, "failed");
         assert!(!untouched.insert_ok);
+    }
+
+    #[test]
+    fn delete_filtered_removes_only_matching_entries() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        repo.insert(&entry("keep", 1000)).unwrap();
+        let mut code = entry("code", 3000);
+        code.app_name = Some("Code".into());
+        code.audio_path = Some("audio/code.wav".into());
+        repo.insert(&code).unwrap();
+
+        let (deleted, audio) = repo
+            .delete_filtered(&HistoryFilter {
+                app_name: Some("Code".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(deleted, 1);
+        assert_eq!(audio, vec!["audio/code.wav"]);
+        assert!(repo.get("code").unwrap().is_none());
+        assert_eq!(repo.count().unwrap(), 1);
+    }
+
+    #[test]
+    fn delete_filtered_searches_both_transcripts() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        repo.insert(&entry("a", 1000)).unwrap();
+        let mut b = entry("b", 2000);
+        b.raw_text = "the standby power is high".into();
+        b.final_text = "The standby power is high.".into();
+        repo.insert(&b).unwrap();
+
+        let (deleted, audio) = repo
+            .delete_filtered(&HistoryFilter {
+                query: Some("standby".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(deleted, 1);
+        assert!(audio.is_empty());
+        assert!(repo.get("b").unwrap().is_none());
+        assert!(repo.get("a").unwrap().is_some());
     }
 
     #[test]

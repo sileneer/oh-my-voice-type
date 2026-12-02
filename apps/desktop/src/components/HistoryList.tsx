@@ -17,7 +17,7 @@ import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Textarea } from "./ui/textarea";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./ui/sheet";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -45,7 +45,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<HistoryEntry | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<HistoryEntry | "all" | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<HistoryEntry | "all" | "filtered" | null>(null);
   const [discardTarget, setDiscardTarget] = useState<PendingRecord | null>(null);
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
   const [dictionaryTerm, setDictionaryTerm] = useState("");
@@ -89,17 +89,16 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     return () => { active = false; };
   }, [selected]);
 
-  const load = useCallback(async (append = false) => {
-    const id = ++requestId.current;
-    append ? setLoadingMore(true) : setLoading(true);
-    setError(null);
+  // The list, the exports and "delete matched" all have to use the same
+  // filter, so it is built in one place.
+  const buildQuery = useCallback((offset: number): HistoryQuery => {
     const now = new Date();
     const from = dateRange === "today"
       ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
       : dateRange === "week" ? now.getTime() - 7 * 24 * 60 * 60 * 1000 : null;
-    const request: HistoryQuery = {
+    return {
       limit: PAGE_SIZE,
-      offset: append ? entriesRef.current : 0,
+      offset,
       query: query.trim() || undefined,
       mode: mode === "all" ? null : mode,
       delivery: delivery === "all" ? null : delivery,
@@ -108,6 +107,13 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       from_ms: from,
       to_ms: dateRange === "all" ? null : now.getTime(),
     };
+  }, [appFilter, dateRange, delivery, mode, pinnedOnly, query]);
+
+  const load = useCallback(async (append = false) => {
+    const id = ++requestId.current;
+    append ? setLoadingMore(true) : setLoading(true);
+    setError(null);
+    const request = buildQuery(append ? entriesRef.current : 0);
     try {
       const page = await api.historyList(request);
       if (id !== requestId.current) return;
@@ -119,7 +125,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     } finally {
       if (id === requestId.current) { setLoading(false); setLoadingMore(false); }
     }
-  }, [appFilter, dateRange, delivery, mode, pinnedOnly, query]);
+  }, [buildQuery]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 250);
@@ -161,7 +167,10 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     if (!deleteTarget) return;
     try {
       if (deleteTarget === "all") await api.historyDeleteAll();
-      else await api.historyDelete(deleteTarget.id);
+      else if (deleteTarget === "filtered") {
+        const deleted = await api.historyDeleteFiltered(buildQuery(0));
+        notify.success(t("history.deletedMatched", { n: deleted }));
+      } else await api.historyDelete(deleteTarget.id);
       setDeleteTarget(null);
       setSelected(null);
       await load();
@@ -296,12 +305,12 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const exportAudio = async (id: string) => {
     try { if (await api.historyExportAudio(id)) notify.success(t("history.audioExported")); } catch (cause) { fail(cause); }
   };
-  // Download every stored entry, not just the loaded page: page through the
-  // same newest-first order the list uses.
+  // Export what the page currently shows: with filters active only the
+  // matching entries are written, otherwise every stored entry.
   const collectAllEntries = async () => {
     const all: HistoryEntry[] = [];
     for (let offset = 0; ; offset += 200) {
-      const page = await api.historyList({ limit: 200, offset, newest_first: true });
+      const page = await api.historyList({ ...buildQuery(offset), limit: 200, newest_first: true });
       all.push(...page.entries);
       if (page.entries.length === 0 || all.length >= page.total) break;
     }
@@ -380,6 +389,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {filtered && <DropdownMenuLabel className="max-w-64 text-xs font-normal text-muted-foreground">{t("history.exportFilteredHint", { n: total })}</DropdownMenuLabel>}
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportAll()}>{t("history.exportMarkdown")}</DropdownMenuItem>
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportCsv()}>{t("history.exportCsv")}</DropdownMenuItem>
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportBackup()}>{t("history.exportBackup")}</DropdownMenuItem>
@@ -388,6 +398,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
           <Button type="button" variant="outline" size="sm" onClick={() => void restoreBackup()} disabled={restoring}>
             {restoring ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Upload className="size-4" aria-hidden="true" />}{t("history.restore")}
           </Button>
+          {filtered && total > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget("filtered")}><Trash2 className="size-4" aria-hidden="true" />{t("history.deleteMatched", { n: total })}</Button>}
           {entries.length > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget("all")}><Trash2 className="size-4" aria-hidden="true" />{t("history.deleteAll")}</Button>}
         </div>}
       />
@@ -518,7 +529,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
 
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>{t("common.delete")}</AlertDialogTitle><AlertDialogDescription>{t("history.deleteConfirm")}</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>{t("common.delete")}</AlertDialogTitle><AlertDialogDescription>{deleteTarget === "all" ? t("history.deleteAllConfirm") : deleteTarget === "filtered" ? t("history.deleteMatchedConfirm", { n: total }) : t("history.deleteConfirm")}</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => void confirmDelete()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{t("common.delete")}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

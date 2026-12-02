@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Insert a waiting result by hand**: sessions that were interrupted or could not be delivered now have *Insert now* on the recovery list, so the recovered text can be typed into the previous app without re-running the take. The row is only removed once the insertion succeeded, and its history entry switches from *needs review* to *inserted*.
 - **A mode per app** (Settings → Personalization → Tone by app): a rule can pin the main dictation action to notes, translation or ask for one application, so a notes app always gets structured notes and a chat window can translate without touching the picker. Only the primary action is redirected: a mode started on purpose (its own hotkey or the Home picker) wins.
 - **Clipboard-only per app**: the same app rules can now choose the delivery method, so a remote desktop can always receive the text on the clipboard while every other app is typed normally. Rules follow the global *clipboard-only* switch unless they set it.
+- **Filters now drive export and delete**: History → Export writes only the entries matching the active filters (search, mode, delivery, app, pinned, date range) and says so in the menu, and a new *Delete matched (N)* action removes exactly those entries after confirming the count.
 
 ## [0.1.5] - 2026-12-02
 

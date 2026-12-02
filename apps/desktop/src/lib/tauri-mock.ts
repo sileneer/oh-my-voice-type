@@ -90,6 +90,31 @@ export function installTauriMock() {
     return { state: "ready", profile_id: active.id, credential_id: active.credential_id, message: null };
   };
   mockWindows("main", "pill");
+  // The list and "delete matched" share one filter, so they must agree on
+  // what matches. `history_list` receives camelCase command parameters while
+  // the filter struct keeps serde's snake_case keys; read both so a key
+  // regression fails here instead of only in the app.
+  const filterEntries = (raw: Record<string, unknown>) => {
+    const query = typeof raw.query === "string" ? raw.query.toLowerCase() : "";
+    const mode = typeof raw.mode === "string" ? raw.mode : null;
+    const delivery = typeof raw.delivery === "string" ? raw.delivery : null;
+    const appName = typeof raw.appName === "string"
+      ? raw.appName
+      : typeof raw.app_name === "string" ? raw.app_name : null;
+    const pinned = raw.pinned === true;
+    const from = typeof raw.fromMs === "number"
+      ? raw.fromMs
+      : typeof raw.from_ms === "number" ? raw.from_ms : 0;
+    const to = typeof raw.toMs === "number"
+      ? raw.toMs
+      : typeof raw.to_ms === "number" ? raw.to_ms : Number.MAX_SAFE_INTEGER;
+    return activeHistory.filter((entry) =>
+      (!query || entry.final_text.toLowerCase().includes(query) || entry.raw_text.toLowerCase().includes(query)) &&
+      (!mode || entry.mode === mode) && (!delivery || entry.delivery_status === delivery) &&
+      (!appName || entry.app_name === appName) &&
+      (!pinned || entry.pinned) && entry.created_at_ms >= from && entry.created_at_ms <= to,
+    );
+  };
   mockIPC((command, payload) => {
     const args = (payload ?? {}) as Record<string, unknown>;
     switch (command) {
@@ -110,21 +135,7 @@ export function installTauriMock() {
       case "history_list": {
         const limit = Number(args.limit ?? 50);
         const offset = Number(args.offset ?? 0);
-        const query = typeof args.query === "string" ? args.query.toLowerCase() : "";
-        const mode = typeof args.mode === "string" ? args.mode : null;
-        const delivery = typeof args.delivery === "string" ? args.delivery : null;
-        const appName = typeof args.appName === "string" ? args.appName : null;
-        const pinned = args.pinned === true;
-        // Read the camelCase keys the real Tauri bridge expects, so a
-        // snake_case regression fails here instead of only in the app.
-        const from = typeof args.fromMs === "number" ? args.fromMs : 0;
-        const to = typeof args.toMs === "number" ? args.toMs : Number.MAX_SAFE_INTEGER;
-        const filtered = activeHistory.filter((entry) =>
-          (!query || entry.final_text.toLowerCase().includes(query) || entry.raw_text.toLowerCase().includes(query)) &&
-          (!mode || entry.mode === mode) && (!delivery || entry.delivery_status === delivery) &&
-          (!appName || entry.app_name === appName) &&
-          (!pinned || entry.pinned) && entry.created_at_ms >= from && entry.created_at_ms <= to,
-        ).sort((a, b) => (args.newestFirst === true ? 0 : Number(b.pinned) - Number(a.pinned)) || b.created_at_ms - a.created_at_ms);
+        const filtered = filterEntries(args).sort((a, b) => (args.newestFirst === true ? 0 : Number(b.pinned) - Number(a.pinned)) || b.created_at_ms - a.created_at_ms);
         return { entries: structuredClone(filtered.slice(offset, offset + limit)), total: filtered.length };
       }
       case "history_apps":
@@ -158,6 +169,13 @@ export function installTauriMock() {
       }
       case "history_delete": activeHistory.splice(activeHistory.findIndex((entry) => entry.id === args.id), 1); return undefined;
       case "history_delete_all": activeHistory.splice(0); return undefined;
+      case "history_delete_filtered": {
+        const match = new Set(filterEntries((args.filter ?? {}) as Record<string, unknown>).map((entry) => entry.id));
+        const kept = activeHistory.filter((entry) => !match.has(entry.id));
+        const deleted = activeHistory.length - kept.length;
+        activeHistory.splice(0, activeHistory.length, ...kept);
+        return deleted;
+      }
       case "history_set_pinned": {
         const entry = activeHistory.find((item) => item.id === args.id);
         if (entry) entry.pinned = Boolean(args.pinned);
