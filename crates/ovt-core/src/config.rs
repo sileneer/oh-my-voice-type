@@ -67,6 +67,8 @@ pub struct HotkeySettings {
     pub undo: String,
     /// Type the most recent result into the focused app; empty means unbound.
     pub insert_last: String,
+    /// Add the selected text to the personal dictionary; empty means unbound.
+    pub learn_selection: String,
 }
 
 impl Default for HotkeySettings {
@@ -82,6 +84,7 @@ impl Default for HotkeySettings {
             notes: String::new(),
             undo: String::new(),
             insert_last: String::new(),
+            learn_selection: String::new(),
         }
     }
 }

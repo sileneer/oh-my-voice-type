@@ -20,6 +20,11 @@ describe("duplicateHotkey", () => {
   it("flags a key bound to two actions", () => {
     expect(duplicateHotkey({ ...base, dictate_alt: "right-alt" })).toBe("right-alt");
     expect(duplicateHotkey({ ...base, undo: "f8" })).toBe("f8");
+    expect(duplicateHotkey({ ...base, learn_selection: "f8" })).toBe("f8");
+  });
+
+  it("accepts a learn-selection key of its own", () => {
+    expect(duplicateHotkey({ ...base, learn_selection: "f11" })).toBeNull();
   });
 
   it("accepts a secondary dictation key of its own", () => {

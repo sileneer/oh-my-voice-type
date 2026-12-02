@@ -31,6 +31,7 @@ export interface HotkeyBindings {
   translate_selection?: string | null;
   undo?: string | null;
   insert_last?: string | null;
+  learn_selection?: string | null;
 }
 
 /**
@@ -49,6 +50,7 @@ export function duplicateHotkey(hotkey: HotkeyBindings): string | null {
     hotkey.translate_selection,
     hotkey.undo,
     hotkey.insert_last,
+    hotkey.learn_selection,
   ].filter((key): key is string => typeof key === "string" && key.trim() !== "");
   return bound.find((key, index) => bound.indexOf(key) !== index) ?? null;
 }

@@ -82,6 +82,13 @@ export default function App() {
     };
     void events.onSessionWarning((message) => notify.warning(localized(message))).then((u) => unlisteners.push(u));
     void events.onSessionError((message) => notify.error(localized(message))).then((u) => unlisteners.push(u));
+    // The learn-selection hotkey runs outside the app; confirm it in the UI so
+    // the user knows the term was actually saved.
+    void events.onDictionaryLearned((term) => {
+      if (!term) return;
+      const t = makeT(resolveLocale(localeRef.current));
+      notify.success(t("settings.dictionaryLearned", { term }));
+    }).then((u) => unlisteners.push(u));
     void events.onSettingsChanged((next) => {
       setSettings(next);
       setMode(next.dictation.default_mode ?? "dictate");

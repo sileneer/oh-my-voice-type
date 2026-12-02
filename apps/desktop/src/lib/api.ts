@@ -174,6 +174,7 @@ export interface Settings {
     notes?: string | null;
     undo?: string | null;
     insert_last?: string | null;
+    learn_selection?: string | null;
   };
   dictation: {
     language: string | null;
@@ -547,6 +548,9 @@ export const events = {
     listen("session:warning", (e) => cb(decodeMessage(e.payload))),
   onSessionError: (cb: (message: string) => void) =>
     listen("session:error", (e) => cb(decodeMessage(e.payload))),
+  /** The learn-selection hotkey added a term to the personal dictionary. */
+  onDictionaryLearned: (cb: (term: string) => void) =>
+    listen("dictionary:learned", (e) => cb(String((e.payload as { term?: unknown } | null)?.term ?? ""))),
   onSettingsChanged: (cb: (s: Settings) => void) =>
     listen("settings:changed", (e) => cb(e.payload as Settings)),
   onPendingChanged: (cb: (payload: { pending_count?: number; latest_id?: string }) => void) =>

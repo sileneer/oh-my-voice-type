@@ -1497,6 +1497,19 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         slot.push(handle);
         bound.push(insert_last_key.to_string());
     }
+    let learn_key = settings.hotkey.learn_selection.trim();
+    if !learn_key.is_empty() && !bound.iter().any(|other| other == learn_key) {
+        let events = spawn_action_worker(app.clone(), HotkeyAction::LearnSelection)?;
+        let handle = listener.start(
+            learn_key,
+            false,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        )?;
+        slot.push(handle);
+        bound.push(learn_key.to_string());
+    }
     // Optional second key for the same Dictate take (for example Right Option
     // next to Fn). Ownership is per mode, so either key can stop the take the
     // other one started.
@@ -1524,6 +1537,7 @@ enum HotkeyAction {
     TranslateSelection,
     UndoLastInsertion,
     InsertLastResult,
+    LearnSelection,
 }
 
 /// Fires a one-shot action when the key gesture completes.
@@ -1574,6 +1588,27 @@ fn spawn_action_worker(
                         }
                         tauri::async_runtime::spawn_blocking(move || {
                             if let Err(error) = insert_last_result(&app) {
+                                let _ = app.emit(
+                                    "session:error",
+                                    serde_json::json!({ "message": error.to_string() }),
+                                );
+                            }
+                        });
+                    }
+                    HotkeyAction::LearnSelection => {
+                        if is_active() {
+                            continue;
+                        }
+                        // Reading the selection and writing the dictionary
+                        // both block; keep them off the hook and async threads.
+                        tauri::async_runtime::spawn_blocking(move || match learn_selection(&app) {
+                            Ok(term) => {
+                                let _ = app.emit(
+                                    "dictionary:learned",
+                                    serde_json::json!({ "term": term }),
+                                );
+                            }
+                            Err(error) => {
                                 let _ = app.emit(
                                     "session:error",
                                     serde_json::json!({ "message": error.to_string() }),
@@ -2290,6 +2325,35 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
         }),
     );
     Ok(())
+}
+
+/// Add the text selected in the focused app to the personal dictionary, so a
+/// name that keeps coming out wrong is corrected everywhere by selecting it
+/// once.
+pub fn learn_selection(app: &AppHandle) -> ovt_core::Result<String> {
+    let state = app.state::<commands::AppState>();
+    // Selecting the hotkey may leave this app in front; hand focus back before
+    // reading the selection, exactly like the translate-selection action.
+    let own = state
+        .inserters
+        .context
+        .capture()
+        .is_ok_and(|target| platform::is_own_target(&target));
+    platform::yield_focus_to_previous_app(app, own);
+    let target = state.inserters.context.capture_selection()?;
+    if target.secure_field {
+        return Err(ovt_core::Error::Insert(
+            "the focused field is secure; nothing was read".into(),
+        ));
+    }
+    let term = target
+        .selection
+        .as_deref()
+        .map(str::trim)
+        .filter(|term| !term.is_empty())
+        .ok_or_else(|| ovt_core::Error::Config("select the word or name to learn first".into()))?;
+    state.dictionary.add(term)?;
+    Ok(term.to_string())
 }
 
 fn update_tray(app: &AppHandle) {
