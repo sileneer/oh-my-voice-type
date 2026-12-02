@@ -732,10 +732,10 @@ async fn run_session_inner(
     let dictionary = state.dictionary.snapshot();
     // A rule can keep a private app off the local history entirely; the text is
     // still inserted and the pending take is still cleaned up.
-    let history = if settings
+    let skip_history = settings
         .dictation
-        .skips_history_for_app(target.app_name.as_deref())
-    {
+        .skips_history_for_app(target.app_name.as_deref());
+    let history = if skip_history {
         None
     } else {
         state.history.clone()
@@ -995,7 +995,13 @@ async fn run_session_inner(
             let _ = state.dictionary.merge(&entries);
         }
     }
-    finalize_audio(app, &meta.pending_id, settings.history.keep_audio)?;
+    // A private app keeps no history entry, and therefore no retained audio
+    // either: the WAV would be a transcript in everything but name.
+    finalize_audio(
+        app,
+        &meta.pending_id,
+        settings.history.keep_audio && !skip_history,
+    )?;
     pending.delete(&meta.pending_id)?;
     notify_pending(app);
     emit_warnings(app, meta, &outcome.warnings);
@@ -1798,10 +1804,10 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
     notify_pending(app);
     // A rule can keep a private app out of the local history; recovery still
     // works, it just produces no stored entry.
-    let history = if settings
+    let skip_history = settings
         .dictation
-        .skips_history_for_app(task.app_name.as_deref())
-    {
+        .skips_history_for_app(task.app_name.as_deref());
+    let history = if skip_history {
         None
     } else {
         state.history.clone()
@@ -1871,7 +1877,7 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
                 ));
             }
             pending.save(&task)?;
-            finalize_audio(app, &task.id, settings.history.keep_audio)?;
+            finalize_audio(app, &task.id, settings.history.keep_audio && !skip_history)?;
             pending.delete(&task.id)?;
             notify_pending(app);
             Ok(task)
