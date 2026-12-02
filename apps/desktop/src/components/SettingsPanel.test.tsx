@@ -127,4 +127,35 @@ describe("SettingsPanel", () => {
     // A successful import reloads the settings so the merged lists show up.
     await waitFor(() => expect(reloaded).toBe(1));
   });
+
+  it("filters the personal dictionary to matching terms", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    const settings = await api.getSettings();
+    render(
+      <SettingsPanel
+        settings={settings}
+        apiStatus={{ asr: ready, llm: ready }}
+        t={makeT("en")}
+        locale="en"
+        onSave={async () => {}}
+        onError={() => {}}
+        onChanged={async () => {}}
+        onApiStatusChanged={async () => {}}
+        section={{ id: "personalization", nonce: 0 }}
+      />,
+    );
+
+    // The dictionary loads asynchronously; wait for the first term.
+    await screen.findByText("Qoder");
+    await user.type(screen.getByRole("textbox", { name: "Filter terms" }), "web");
+
+    expect(screen.getByText("WebView2")).toBeInTheDocument();
+    expect(screen.queryByText("Qoder")).not.toBeInTheDocument();
+    expect(screen.queryByText("standby power")).not.toBeInTheDocument();
+
+    // Clearing the filter brings every term back.
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText("Qoder")).toBeInTheDocument();
+  });
 });

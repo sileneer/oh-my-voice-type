@@ -374,6 +374,7 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
   const [dictation, setDictation] = useState(settings.dictation);
   const [entries, setEntries] = useState<DictionaryEntry[]>([]);
   const [term, setTerm] = useState("");
+  const [termFilter, setTermFilter] = useState("");
   const [renameEntry, setRenameEntry] = useState<DictionaryEntry | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [saving, setSaving] = useState(false);
@@ -422,6 +423,8 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
   };
   const addTone = () => setDictation({ ...dictation, app_tones: [...dictation.app_tones, { app: "", style: "" }] });
   const updateTone = (index: number, patch: Partial<(typeof dictation.app_tones)[number]>) => setDictation({ ...dictation, app_tones: dictation.app_tones.map((tone, i) => i === index ? { ...tone, ...patch } : tone) });
+  const termNeedle = termFilter.trim().toLowerCase();
+  const shownTerms = entries.filter((entry) => entry.term.toLowerCase().includes(termNeedle));
   return (
     <div className="space-y-5">
       <Section title={t("settings.tone")} footer={<SaveBar saving={saving} dirty={dirty && !toneMissingApp} t={t} onClick={() => void save()} />}>
@@ -540,7 +543,15 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
           <Button type="button" variant="outline" size="sm" className="mt-0.5" title={t("settings.dictionaryImportHint")} onClick={() => void importTerms()}><Upload className="size-4" aria-hidden="true" />{t("settings.dictionaryImport")}</Button>
           <Button type="button" variant="outline" size="sm" className="mt-0.5" onClick={() => void exportTerms()} disabled={entries.length === 0}><Download className="size-4" aria-hidden="true" />{t("settings.dictionaryExport")}</Button>
         </div>
-        {entries.length === 0 ? <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p> : <ul className="divide-y divide-border rounded-md border border-border">{entries.map((entry) => <li key={entry.term} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"><span className="truncate">{entry.term}</span><div className="flex gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => { setRenameEntry(entry); setRenameValue(entry.term); }}>{t("common.rename")}</Button><Button type="button" variant="ghost" size="icon" aria-label={`${t("common.delete")} ${entry.term}`} onClick={() => void remove(entry)}><Trash2 className="size-4" /></Button></div></li>)}</ul>}
+        {entries.length === 0 ? <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p> : <>
+          <div className="flex items-center gap-2">
+            <Input value={termFilter} onChange={(event) => setTermFilter(event.target.value)} placeholder={t("settings.dictionaryFilter")} aria-label={t("settings.dictionaryFilter")} className="max-w-72" />
+            {termFilter !== "" && <Button type="button" variant="ghost" size="sm" onClick={() => setTermFilter("")}><X className="size-3.5" aria-hidden="true" />{t("common.clearFilters")}</Button>}
+          </div>
+          {shownTerms.length === 0
+            ? <p className="text-sm text-muted-foreground">{t("settings.dictionaryNoMatch")}</p>
+            : <ul className="divide-y divide-border rounded-md border border-border">{shownTerms.map((entry) => <li key={entry.term} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"><span className="truncate">{entry.term}</span><div className="flex gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => { setRenameEntry(entry); setRenameValue(entry.term); }}>{t("common.rename")}</Button><Button type="button" variant="ghost" size="icon" aria-label={`${t("common.delete")} ${entry.term}`} onClick={() => void remove(entry)}><Trash2 className="size-4" /></Button></div></li>)}</ul>}
+        </>}
       </Section>
       <Dialog open={renameEntry !== null} onOpenChange={(open) => !open && setRenameEntry(null)}><DialogContent><DialogHeader><DialogTitle>{t("common.rename")}</DialogTitle><DialogDescription>{renameEntry?.term}</DialogDescription></DialogHeader><Input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} /><DialogFooter><Button type="button" variant="outline" onClick={() => setRenameEntry(null)}>{t("common.cancel")}</Button><Button type="button" onClick={() => void rename()} disabled={!renameValue.trim()}>{t("common.save")}</Button></DialogFooter></DialogContent></Dialog>
     </div>
