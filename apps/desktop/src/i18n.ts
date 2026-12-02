@@ -1599,12 +1599,21 @@ export function localizePermissionName(locale: Locale, key: string): string {
 
 /** Target languages for Translate mode, written the way the LLM is asked for them. */
 const translationTargetNames = [
-  "English", "简体中文", "繁體中文", "日本語", "한국어", "Deutsch", "Français", "Español",
+  "English", "简体中文", "繁體中文", "粵語", "日本語", "한국어", "Deutsch", "Français", "Español",
   "Português", "Italiano", "Русский", "العربية", "Türkçe", "Tiếng Việt", "ไทย", "Bahasa Indonesia",
   "Afrikaans", "Български", "বাংলা", "Čeština", "Dansk", "Ελληνικά", "Eesti", "فارسی",
   "Suomi", "Filipino", "עברית", "हिन्दी", "Hrvatski", "Magyar", "Íslenska", "ქართული",
   "Lietuvių", "Latviešu", "Македонски", "Bahasa Melayu", "Nederlands", "Norsk", "Polski", "Română",
   "Slovenčina", "Slovenščina", "Српски", "Svenska", "Kiswahili", "தமிழ்", "తెలుగు", "Українська", "اردو",
+  // A second tier of less common targets: the model can write any of them, and
+  // typing a language name is easier than editing the settings file.
+  "Հայերեն", "Azərbaycanca", "Euskara", "Беларуская", "Bosanski", "Català", "Cymraeg", "Esperanto",
+  "Gaeilge", "Galego", "ગુજરાતી", "Hausa", "Kreyòl ayisyen", "Bahasa Jawa", "ಕನ್ನಡ", "Қазақша",
+  "ខ្មែរ", "Кыргызча", "ລາວ", "Latina", "Lëtzebuergesch", "മലയാളം", "Malti", "मराठी",
+  "Монгол", "မြန်မာဘာသာ", "नेपाली", "Nynorsk", "ଓଡ଼ିଆ", "پښتو", "ਪੰਜਾਬੀ", "سنڌي",
+  "සිංහල", "Soomaali", "Basa Sunda", "Тоҷикӣ", "Татарча", "Türkmençe", "ئۇيغۇرچە", "Oʻzbekcha",
+  "ייִדיש", "Yorùbá", "isiZulu", "isiXhosa", "chiShona", "Luganda", "Ikinyarwanda", "Sesotho",
+  "Malagasy", "Māori", "Gagana Samoa", "Na Vosa Vakaviti", "བོད་སྐད", "অসমীয়া", "संस्कृतम्", "Runasimi",
 ];
 
 /** Options for a translation-target select; keeps a saved custom value selectable. */
