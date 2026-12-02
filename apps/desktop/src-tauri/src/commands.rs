@@ -421,7 +421,11 @@ pub async fn translate_selection(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn history_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+pub fn history_delete(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
     let history = state.history.as_ref().ok_or("history disabled")?;
     let entry = history.get(&id).map_err(|e| e.to_string())?;
     let audio = history.delete_with_audio(&id).map_err(|e| e.to_string())?;
@@ -429,11 +433,12 @@ pub fn history_delete(state: State<'_, AppState>, id: String) -> Result<(), Stri
         remove_history_audio(&path);
     }
     remember_deleted(entry.into_iter().collect());
+    crate::tray::update(&app);
     Ok(())
 }
 
 #[tauri::command]
-pub fn history_delete_all(state: State<'_, AppState>) -> Result<(), String> {
+pub fn history_delete_all(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let history = state.history.as_ref().ok_or("history disabled")?;
     let removed = entries_matching(history, &HistoryFilter::default());
     let paths = history.delete_all().map_err(|e| e.to_string())?;
@@ -441,12 +446,14 @@ pub fn history_delete_all(state: State<'_, AppState>) -> Result<(), String> {
         remove_history_audio(&path);
     }
     remember_deleted(removed);
+    crate::tray::update(&app);
     Ok(())
 }
 
 /// Delete every history entry matching the active filters (*Delete matched*).
 #[tauri::command]
 pub fn history_delete_filtered(
+    app: AppHandle,
     state: State<'_, AppState>,
     filter: HistoryFilter,
 ) -> Result<u64, String> {
@@ -459,13 +466,14 @@ pub fn history_delete_filtered(
         remove_history_audio(&path);
     }
     remember_deleted(removed);
+    crate::tray::update(&app);
     Ok(deleted)
 }
 
 /// Put the entries from the most recent deletion back. Recordings are gone
 /// with their files, but every transcript returns.
 #[tauri::command(async)]
-pub fn history_undo_delete(state: State<'_, AppState>) -> Result<u64, String> {
+pub fn history_undo_delete(app: AppHandle, state: State<'_, AppState>) -> Result<u64, String> {
     let entries = std::mem::take(
         &mut *LAST_DELETE
             .lock()
@@ -475,7 +483,9 @@ pub fn history_undo_delete(state: State<'_, AppState>) -> Result<u64, String> {
         return Ok(0);
     }
     let history = state.history.as_ref().ok_or("history disabled")?;
-    history.restore(&entries).map_err(|e| e.to_string())
+    let restored = history.restore(&entries).map_err(|e| e.to_string())?;
+    crate::tray::update(&app);
+    Ok(restored)
 }
 
 #[tauri::command(async)]
@@ -610,7 +620,9 @@ pub fn import_history_backup(
     };
     let path = file.into_path().map_err(|error| error.to_string())?;
     let backup = read_backup(&path)?;
-    apply_history_backup(&app, &state, &backup).map(Some)
+    let summary = apply_history_backup(&app, &state, &backup)?;
+    crate::tray::update(&app);
+    Ok(Some(summary))
 }
 
 fn read_backup(path: &std::path::Path) -> Result<ovt_core::history::HistoryBackup, String> {
@@ -643,7 +655,9 @@ pub fn restore_latest_backup(
         return Ok(None);
     };
     let backup = read_backup(&path)?;
-    apply_history_backup(&app, &state, &backup).map(Some)
+    let summary = apply_history_backup(&app, &state, &backup)?;
+    crate::tray::update(&app);
+    Ok(Some(summary))
 }
 
 /// Delete every local backup written by the schedule or *Back up now*, so a
@@ -685,6 +699,7 @@ pub struct HistoryEditResult {
 
 #[tauri::command]
 pub fn history_update_text(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     text: String,
@@ -726,6 +741,8 @@ pub fn history_update_text(
                 .map_err(|error| error.to_string())?;
         }
     }
+    // The tray's recent-result labels show this text.
+    crate::tray::update(&app);
     Ok(HistoryEditResult { entry, learned })
 }
 
@@ -927,9 +944,12 @@ pub async fn history_reprocess(
     target_language: Option<String>,
     tone: Option<String>,
 ) -> Result<ovt_core::history::HistoryEntry, String> {
-    dictation::reprocess_history(&app, id, mode, target_language, tone)
+    let entry = dictation::reprocess_history(&app, id, mode, target_language, tone)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // The new row is the newest recent result, so the tray labels change too.
+    crate::tray::update(&app);
+    Ok(entry)
 }
 
 /// Type a stored entry into the app the user was in (*Insert again*). The
