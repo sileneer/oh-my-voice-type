@@ -89,14 +89,19 @@ pub fn default_capabilities() -> AsrCapabilities {
 }
 
 /// Common HTTP client construction (rustls + native roots + system proxy, timeouts).
+/// The client is built once and cloned: reqwest clones share one connection
+/// pool, so a take reuses the TLS connection the previous take opened instead
+/// of paying a handshake on every dictation.
 pub fn http_client() -> reqwest::Client {
-    http_client_with_proxy(true)
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| http_client_with_proxy(true)).clone()
 }
 
 /// Direct HTTP client with proxy disabled, used as an automatic fallback when a
 /// configured proxy is unreachable (e.g. a stopped local proxy).
 pub fn direct_http_client() -> reqwest::Client {
-    http_client_with_proxy(false)
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| http_client_with_proxy(false)).clone()
 }
 
 fn http_client_with_proxy(use_proxy: bool) -> reqwest::Client {
@@ -112,14 +117,17 @@ fn http_client_with_proxy(use_proxy: bool) -> reqwest::Client {
 }
 
 /// HTTP client for async-job providers (upload + polling can outlive the
-/// per-call request timeout, which then applies per request).
+/// per-call request timeout, which then applies per request). Cached like the
+/// plain client so upload and poll requests reuse one connection.
 pub fn job_client() -> reqwest::Client {
-    job_client_with_proxy(true)
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| job_client_with_proxy(true)).clone()
 }
 
 /// Direct async-job HTTP client with proxy disabled for unreachable-proxy fallback.
 pub fn direct_job_client() -> reqwest::Client {
-    job_client_with_proxy(false)
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| job_client_with_proxy(false)).clone()
 }
 
 fn job_client_with_proxy(use_proxy: bool) -> reqwest::Client {
