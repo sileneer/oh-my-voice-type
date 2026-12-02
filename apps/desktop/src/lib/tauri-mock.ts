@@ -30,7 +30,7 @@ export const mockSettings: Settings = {
     cjk_spacing: true, drop_trailing_period: false, voice_commands: true, spoken_punctuation: true, punctuation_style: "cjk_full_width",
   },
   context: { include_app_context: true, include_caret_context: false, max_caret_chars: 300 },
-  history: { retention_days: 30, keep_audio: false, pending_retention_days: 7, auto_recover_pending: true },
+  history: { retention_days: 30, keep_audio: false, pending_retention_days: 7, auto_recover_pending: true, auto_backup_days: 7 },
   audio: { mic_device: null, mute_output_while_dictating: false, prewarm: true, max_recording_seconds: 540, auto_stop_silence_seconds: null, feedback_sounds: false, input_gain_db: 0 },
   ui: { locale: "en", theme: "system", onboarding_completed: true, close_to_tray: true, check_for_updates: true, launch_at_login: false, skipped_version: null },
 };

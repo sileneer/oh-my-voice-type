@@ -484,12 +484,12 @@ fn save_history_export(
     Ok(true)
 }
 
-/// The portable backup: every entry and the personal dictionary, ids included,
-/// so *Restore* can merge it back on another machine. Built in the backend so
-/// the format lives next to the importer.
-#[tauri::command(async)]
-pub fn export_history_backup(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
-    use tauri_plugin_dialog::DialogExt;
+/// Every entry plus the personalization that travels with it (dictionary,
+/// snippets, replacement rules). Shared by *Export JSON backup* and the
+/// automatic local backups, so a file written either way restores the same.
+pub(crate) fn build_history_backup(
+    state: &AppState,
+) -> Result<ovt_core::history::HistoryBackup, String> {
     let mut backup = state
         .history
         .as_ref()
@@ -501,6 +501,16 @@ pub fn export_history_backup(app: AppHandle, state: State<'_, AppState>) -> Resu
     let settings = state.config.snapshot()?;
     backup.snippets = settings.dictation.snippets;
     backup.replacements = settings.dictation.replacements;
+    Ok(backup)
+}
+
+/// The portable backup: every entry and the personal dictionary, ids included,
+/// so *Restore* can merge it back on another machine. Built in the backend so
+/// the format lives next to the importer.
+#[tauri::command(async)]
+pub fn export_history_backup(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let backup = build_history_backup(&state)?;
     let Some(file) = app
         .dialog()
         .file()

@@ -202,7 +202,7 @@ export interface Settings {
     include_caret_context: boolean;
     max_caret_chars: number;
   };
-  history: { retention_days: number | null; keep_audio: boolean; pending_retention_days?: number; auto_recover_pending?: boolean };
+  history: { retention_days: number | null; keep_audio: boolean; pending_retention_days?: number; auto_recover_pending?: boolean; auto_backup_days?: number | null };
   audio: {
     mic_device: string | null;
     mute_output_while_dictating: boolean;

@@ -129,6 +129,15 @@ pub struct ImportSummary {
     pub replacements: u64,
 }
 
+/// Whether an automatic local backup is due. No previous backup at all means
+/// due now; otherwise the configured interval must have fully elapsed.
+pub fn backup_due(last_ms: Option<u64>, now_ms: u64, days: u32) -> bool {
+    match last_ms {
+        None => true,
+        Some(last) => now_ms.saturating_sub(last) >= u64::from(days) * 86_400_000,
+    }
+}
+
 /// Words as a reader counts them: runs of letters/digits for space-separated
 /// scripts, and one word per Chinese character or Japanese kana.
 pub fn count_words(text: &str) -> u64 {
@@ -825,6 +834,18 @@ fn row_to_entry(r: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_backup_is_due_after_the_interval() {
+        let now = 1_800_000_000_000u64;
+        assert!(backup_due(None, now, 7));
+        assert!(!backup_due(Some(now - 6 * 86_400_000), now, 7));
+        assert!(backup_due(Some(now - 7 * 86_400_000), now, 7));
+        // A clock that moved backwards waits instead of writing on every tick.
+        assert!(!backup_due(Some(now + 1_000), now, 7));
+        // A daily schedule means "once a day", not more often.
+        assert!(!backup_due(Some(now - 3_600_000), now, 1));
+    }
 
     #[test]
     fn counts_words_across_scripts() {

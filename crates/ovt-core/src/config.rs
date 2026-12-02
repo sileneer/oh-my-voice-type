@@ -760,6 +760,9 @@ pub struct HistorySettings {
     /// Retry interrupted takes in the background until they succeed or the
     /// automatic attempt cap is reached.
     pub auto_recover_pending: bool,
+    /// Write a local backup of history and personalization this often, in
+    /// days; `None` turns automatic backups off.
+    pub auto_backup_days: Option<u32>,
 }
 
 impl Default for HistorySettings {
@@ -769,6 +772,7 @@ impl Default for HistorySettings {
             keep_audio: false,
             pending_retention_days: 7,
             auto_recover_pending: true,
+            auto_backup_days: Some(7),
         }
     }
 }
@@ -1061,6 +1065,13 @@ impl Settings {
             return Err(config_error(
                 "history.pending_retention_days must be between 1 and 30",
             ));
+        }
+        if let Some(days) = self.history.auto_backup_days {
+            if !(1..=30).contains(&days) {
+                return Err(config_error(
+                    "history.auto_backup_days must be off or between 1 and 30",
+                ));
+            }
         }
         if self.hotkey.dictate.trim().is_empty() {
             return Err(config_error("hotkey.dictate must not be empty"));
@@ -1595,6 +1606,14 @@ mod tests {
         let mut settings = Settings::default();
         assert_eq!(settings.audio.max_recording_seconds, 540);
         assert_eq!(settings.history.pending_retention_days, 7);
+        assert_eq!(settings.history.auto_backup_days, Some(7));
+        let legacy_history: HistorySettings =
+            serde_json::from_str(r#"{"retention_days":7,"keep_audio":false}"#).unwrap();
+        assert_eq!(
+            legacy_history.auto_backup_days,
+            Some(7),
+            "older settings files start backing up weekly"
+        );
         assert!(!settings.audio.prewarm);
         assert!(settings.ui.close_to_tray);
         assert!(settings.ui.check_for_updates);
@@ -1634,6 +1653,13 @@ mod tests {
         settings.history.pending_retention_days = 31;
         assert!(settings.validate().is_err());
         settings.history.pending_retention_days = 30;
+        settings.history.auto_backup_days = Some(0);
+        assert!(settings.validate().is_err());
+        settings.history.auto_backup_days = Some(31);
+        assert!(settings.validate().is_err());
+        settings.history.auto_backup_days = None;
+        settings.validate().unwrap();
+        settings.history.auto_backup_days = Some(30);
         settings.dictation.default_tone = "x".repeat(501);
         assert!(settings.validate().is_err());
         settings.dictation.default_tone.clear();
