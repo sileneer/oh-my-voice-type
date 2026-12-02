@@ -35,6 +35,9 @@ export const mockSettings: Settings = {
   ui: { locale: "en", theme: "system", onboarding_completed: true, close_to_tray: true, check_for_updates: true, launch_at_login: false, skipped_version: null },
 };
 
+/** Backup timestamps written in this mock session; seeded so the UI has a date. */
+const mockBackups: number[] = [now - 2 * 86_400_000, now - 9 * 86_400_000];
+
 const sampleTexts = [
   "Ship the release notes before the standup and keep the summary concise.",
   "The standby power consumption is 1.2 watts, so the battery estimate needs to be recalculated.",
@@ -366,6 +369,13 @@ export function installTauriMock() {
       case "export_history_csv": return true;
       case "export_history_backup": return true;
       case "import_history_backup": return { imported: 2, skipped: 1, terms: 3, snippets: 2, replacements: 1 };
+      case "backup_status": return { last_ms: mockBackups.length ? Math.max(...mockBackups) : null, count: mockBackups.length };
+      case "backup_now": {
+        const at = Date.now();
+        mockBackups.push(at);
+        return `C:\\Users\\you\\AppData\\Roaming\\ovt\\backups\\history-${at}.json`;
+      }
+      case "restore_latest_backup": return mockBackups.length ? { imported: 2, skipped: 3, terms: 1, snippets: 0, replacements: 0 } : null;
       case "copy_text": return undefined;
       case "pending_list": return structuredClone(pending);
       case "pending_retry": {

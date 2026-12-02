@@ -526,32 +526,18 @@ pub fn export_history_backup(app: AppHandle, state: State<'_, AppState>) -> Resu
     Ok(true)
 }
 
-/// Merge a backup into the current history and dictionary: ids and terms that
-/// already exist are kept as they are, so an old backup never overwrites newer
-/// text or a better spelling.
-#[tauri::command(async)]
-pub fn import_history_backup(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<Option<ovt_core::history::ImportSummary>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let Some(file) = app
-        .dialog()
-        .file()
-        .add_filter("oh-my-voice-type history backup", &["json"])
-        .blocking_pick_file()
-    else {
-        return Ok(None);
-    };
-    let path = file.into_path().map_err(|error| error.to_string())?;
-    let json =
-        std::fs::read_to_string(path).map_err(|error| format!("read history backup: {error}"))?;
-    let backup = ovt_core::history::parse_backup(&json).map_err(|error| error.to_string())?;
+/// Merge a parsed backup into history, dictionary, snippets and rules. Kept
+/// apart from the file picker so *Restore latest* can reuse it.
+fn apply_history_backup(
+    app: &AppHandle,
+    state: &AppState,
+    backup: &ovt_core::history::HistoryBackup,
+) -> Result<ovt_core::history::ImportSummary, String> {
     let mut summary = state
         .history
         .as_ref()
         .ok_or("history disabled")?
-        .import_backup(&backup)
+        .import_backup(backup)
         .map_err(|error| error.to_string())?;
     summary.terms = state
         .dictionary
@@ -570,7 +556,62 @@ pub fn import_history_backup(
         let saved = state.config.save_general(settings)?;
         let _ = app.emit("settings:changed", saved);
     }
-    Ok(Some(summary))
+    Ok(summary)
+}
+
+/// Merge a backup file picked by the user into the current history and
+/// dictionary: ids and terms that already exist are kept as they are, so an
+/// old backup never overwrites newer text or a better spelling.
+#[tauri::command(async)]
+pub fn import_history_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<ovt_core::history::ImportSummary>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("oh-my-voice-type history backup", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    let backup = read_backup(&path)?;
+    apply_history_backup(&app, &state, &backup).map(Some)
+}
+
+fn read_backup(path: &std::path::Path) -> Result<ovt_core::history::HistoryBackup, String> {
+    let json =
+        std::fs::read_to_string(path).map_err(|error| format!("read history backup: {error}"))?;
+    ovt_core::history::parse_backup(&json).map_err(|error| error.to_string())
+}
+
+/// Settings → Privacy: how many local backups exist and when the newest was
+/// written, so the schedule is not invisible.
+#[tauri::command]
+pub fn backup_status() -> crate::backup::BackupStatus {
+    crate::backup::status()
+}
+
+/// *Back up now*: writes a backup immediately, whatever the schedule says.
+#[tauri::command(async)]
+pub fn backup_now(app: AppHandle) -> Result<Option<String>, String> {
+    crate::backup::write_now(&app).map(|path| path.map(|path| path.display().to_string()))
+}
+
+/// *Restore latest*: merge the newest automatic backup back in. Merging never
+/// deletes anything, so pressing it twice changes nothing the second time.
+#[tauri::command(async)]
+pub fn restore_latest_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<ovt_core::history::ImportSummary>, String> {
+    let Some(path) = crate::backup::latest_path() else {
+        return Ok(None);
+    };
+    let backup = read_backup(&path)?;
+    apply_history_backup(&app, &state, &backup).map(Some)
 }
 
 #[tauri::command]

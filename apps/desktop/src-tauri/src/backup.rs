@@ -6,6 +6,7 @@
 //! newest files. Nothing leaves the machine.
 
 use crate::commands::{self, AppState};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -48,7 +49,7 @@ fn run_once(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     let Some(days) = settings.history.auto_backup_days else {
         return Ok(None);
     };
-    let dir = commands::app_data_dir().join("backups");
+    let dir = dir();
     let now = ovt_core::dictation::unix_now_ms();
     if !ovt_core::history::backup_due(last_backup_ms(&dir), now, days) {
         return Ok(None);
@@ -59,14 +60,65 @@ fn run_once(app: &AppHandle) -> Result<Option<PathBuf>, String> {
         // restore nothing; wait until there is something to keep.
         return Ok(None);
     }
-    std::fs::create_dir_all(&dir).map_err(|error| format!("create backup folder: {error}"))?;
+    persist(&dir, &backup, now).map(Some)
+}
+
+/// *Back up now* from Settings: independent of the schedule and of whether
+/// automatic backups are on, so a backup can be taken before a risky change.
+pub(crate) fn write_now(app: &AppHandle) -> Result<Option<PathBuf>, String> {
+    let state = app.state::<AppState>();
+    let backup = commands::build_history_backup(&state)?;
+    if backup.entries.is_empty()
+        && backup.dictionary.is_empty()
+        && backup.snippets.is_empty()
+        && backup.replacements.is_empty()
+    {
+        return Ok(None);
+    }
+    persist(&dir(), &backup, ovt_core::dictation::unix_now_ms()).map(Some)
+}
+
+/// What Settings shows beside the schedule: how many files there are and when
+/// the newest one was written.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct BackupStatus {
+    pub last_ms: Option<u64>,
+    pub count: usize,
+}
+
+pub(crate) fn status() -> BackupStatus {
+    let backups = our_backups(&dir());
+    BackupStatus {
+        last_ms: backups.iter().map(|(at, _)| *at).max(),
+        count: backups.len(),
+    }
+}
+
+/// The file *Restore latest* reads, if any.
+pub(crate) fn latest_path() -> Option<PathBuf> {
+    our_backups(&dir())
+        .into_iter()
+        .max_by_key(|(at, _)| *at)
+        .map(|(_, path)| path)
+}
+
+fn dir() -> PathBuf {
+    commands::app_data_dir().join("backups")
+}
+
+fn persist(
+    dir: &Path,
+    backup: &ovt_core::history::HistoryBackup,
+    now: u64,
+) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|error| format!("create backup folder: {error}"))?;
     let mut at = now;
     while dir.join(format!("{PREFIX}{at}.json")).exists() {
         // Two runs in the same millisecond must not overwrite a good backup.
         at += 1;
     }
     let path = dir.join(format!("{PREFIX}{at}.json"));
-    let json = serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())?;
+    let json = serde_json::to_string_pretty(backup).map_err(|error| error.to_string())?;
     // Write beside the target and rename, so a crash mid-write cannot leave a
     // truncated file that looks restorable.
     let temp = path.with_extension("json.tmp");
@@ -75,8 +127,8 @@ fn run_once(app: &AppHandle) -> Result<Option<PathBuf>, String> {
         let _ = std::fs::remove_file(&temp);
         format!("finish backup: {error}")
     })?;
-    prune(&dir);
-    Ok(Some(path))
+    prune(dir);
+    Ok(path)
 }
 
 /// Timestamp of the newest backup we wrote, taken from its file name

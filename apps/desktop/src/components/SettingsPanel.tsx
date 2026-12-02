@@ -12,6 +12,7 @@ import { notify } from "../lib/notify";
 import { localeOptions, localizeHotkey, translationTargets, dictationLanguages, type Locale, type TFunc } from "../i18n";
 import { normalizeThemePreference, themeOptions, useTheme } from "../lib/theme";
 import { duplicateHotkey, hotkeyOptions } from "../lib/hotkeys";
+import { formatWhen } from "../lib/format";
 import { TONE_PRESETS } from "../lib/tone-presets";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -152,7 +153,7 @@ export default function SettingsPanel({ settings, apiStatus, t, locale, onSave, 
             <div data-section="providers"><ProviderProfiles settings={settings} apiStatus={apiStatus} t={t} onChanged={configurationChanged} onError={onError} /></div>
           </TabsContent>
           <TabsContent forceMount className={KEEP_ALIVE} value="personalization"><div data-section="personalization"><PersonalizationSettings settings={settings} t={t} onSave={save} onError={onError} /></div></TabsContent>
-          <TabsContent forceMount className={KEEP_ALIVE} value="privacy"><div data-section="privacy"><PrivacySettings settings={settings} t={t} onSave={save} onError={onError} /></div></TabsContent>
+          <TabsContent forceMount className={KEEP_ALIVE} value="privacy"><div data-section="privacy"><PrivacySettings settings={settings} locale={locale} t={t} onSave={save} onError={onError} /></div></TabsContent>
           <TabsContent forceMount className={KEEP_ALIVE} value="about"><div data-section="about"><AboutSettings settings={settings} locale={locale} t={t} onSave={onSave} onError={onError} /></div></TabsContent>
         </div>
       </Tabs>
@@ -630,17 +631,20 @@ function PreviewSettings({ t, onError }: Pick<Props, "t" | "onError">) {
   );
 }
 
-function PrivacySettings({ settings, t, onSave, onError }: Pick<Props, "settings" | "t" | "onSave" | "onError">) {
+function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "settings" | "locale" | "t" | "onSave" | "onError">) {
   const [history, setHistory] = useState(settings.history);
   const [context, setContext] = useState(settings.context);
   const [pendingCount, setPendingCount] = useState(0);
+  const [backup, setBackup] = useState<{ last_ms: number | null; count: number } | null>(null);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
   const [confirmRecordings, setConfirmRecordings] = useState(false);
   const [saving, setSaving] = useState(false);
   useEffect(() => { setHistory(settings.history); setContext(settings.context); }, [settings.history, settings.context]);
   const dirty = changed({ history, context }, { history: settings.history, context: settings.context });
   const loadPending = useCallback(async () => { try { setPendingCount((await api.pendingList()).length); } catch { setPendingCount(0); } }, []);
+  const loadBackup = useCallback(async () => { try { setBackup(await api.backupStatus()); } catch { setBackup(null); } }, []);
   useEffect(() => { void loadPending(); }, [loadPending]);
+  useEffect(() => { void loadBackup(); }, [loadBackup]);
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
@@ -658,6 +662,20 @@ function PrivacySettings({ settings, t, onSave, onError }: Pick<Props, "settings
       notify.success(t("settings.recordingsDeleted", { n: removed }));
     } catch (cause) { onError(String(cause)); }
   };
+  const backUpNow = async () => {
+    try {
+      const path = await api.backupNow();
+      await loadBackup();
+      if (path) notify.success(t("settings.backupSaved")); else notify.info(t("settings.backupNothing"));
+    } catch (cause) { onError(String(cause)); }
+  };
+  const restoreLatest = async () => {
+    try {
+      const summary = await api.restoreLatestBackup();
+      await loadBackup();
+      if (summary) notify.success(t("settings.backupRestored", { n: summary.imported })); else notify.info(t("settings.backupNoFile"));
+    } catch (cause) { onError(String(cause)); }
+  };
   const retention = history.retention_days === null ? "forever" : history.retention_days === 0 ? "never" : String(history.retention_days);
   return (
     <Section title={t("settings.privacy")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
@@ -666,6 +684,13 @@ function PrivacySettings({ settings, t, onSave, onError }: Pick<Props, "settings
       <ToggleRow label={t("settings.keepAudio")} description={t("settings.keepAudioHint")} checked={history.keep_audio} onChange={(checked) => setHistory({ ...history, keep_audio: checked })} />
       <ToggleRow label={t("settings.autoRecover")} description={t("settings.autoRecoverHint")} checked={history.auto_recover_pending ?? true} onChange={(checked) => setHistory({ ...history, auto_recover_pending: checked })} />
       <Field label={t("settings.autoBackup")} hint={t("settings.autoBackupHint")}><Select value={history.auto_backup_days == null ? "off" : String(history.auto_backup_days)} onValueChange={(value) => setHistory({ ...history, auto_backup_days: value === "off" ? null : Number(value) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="off">{t("settings.autoBackupOff")}</SelectItem><SelectItem value="1">{t("settings.autoBackupDaily")}</SelectItem><SelectItem value="7">{t("settings.autoBackupWeekly")}</SelectItem><SelectItem value="30">{t("settings.autoBackupMonthly")}</SelectItem></SelectContent></Select></Field>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-sm text-muted-foreground">{backup?.last_ms ? t("settings.lastBackup", { when: formatWhen(backup.last_ms, locale) }) : t("settings.noBackupYet")}</span>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => void backUpNow()}><Download className="size-4" aria-hidden="true" />{t("settings.backupNow")}</Button>
+          <Button type="button" variant="outline" size="sm" disabled={!backup?.count} onClick={() => void restoreLatest()}><Upload className="size-4" aria-hidden="true" />{t("settings.backupRestore")}</Button>
+        </div>
+      </div>
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-muted-foreground">{t("settings.deleteRecordingsHint")}</span>
         <Button type="button" variant="outline" size="sm" onClick={() => setConfirmRecordings(true)}><Trash2 className="size-4" aria-hidden="true" />{t("settings.deleteRecordings")}</Button>

@@ -54,6 +54,13 @@ export interface HistoryImportSummary {
   replacements: number;
 }
 
+/** Local automatic backups, shown next to the schedule in Settings. */
+export interface BackupStatus {
+  /** When the newest backup was written, or null for none yet. */
+  last_ms: number | null;
+  count: number;
+}
+
 export interface HistoryStats {
   sessions: number;
   words: number;
@@ -386,6 +393,9 @@ export const api = {
   exportHistoryCsv: (csv: string) => invoke<boolean>("export_history_csv", { csv }),
   exportHistoryBackup: () => invoke<boolean>("export_history_backup"),
   importHistoryBackup: () => invoke<HistoryImportSummary | null>("import_history_backup"),
+  backupStatus: () => invoke<BackupStatus>("backup_status"),
+  backupNow: () => invoke<string | null>("backup_now"),
+  restoreLatestBackup: () => invoke<HistoryImportSummary | null>("restore_latest_backup"),
   pendingList: () => invoke<PendingRecord[]>("pending_list"),
   pendingRetry: (id: string) => invoke<PendingRecord>("pending_retry", { id }),
   pendingCopy: (id: string) => invoke<void>("pending_copy", { id }),
