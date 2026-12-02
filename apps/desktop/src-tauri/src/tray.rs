@@ -13,6 +13,7 @@ const TRAY_ID: &str = "ovt-tray";
 struct TrayItems {
     show: MenuItem<Wry>,
     pause: CheckMenuItem<Wry>,
+    pause_hour: MenuItem<Wry>,
     dictate: MenuItem<Wry>,
     translate: MenuItem<Wry>,
     edit: MenuItem<Wry>,
@@ -35,6 +36,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let items = TrayItems {
         show: item("show")?,
         pause: CheckMenuItem::with_id(app, "pause", "pause", true, false, None::<&str>)?,
+        pause_hour: item("pause_hour")?,
         dictate: item("dictate")?,
         translate: item("translate")?,
         edit: item("edit")?,
@@ -53,6 +55,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.show)
         .separator()
         .item(&items.pause)
+        .item(&items.pause_hour)
         .separator()
         .item(&items.dictate)
         .item(&items.translate)
@@ -160,6 +163,11 @@ pub fn update(app: &AppHandle) {
         },
     ));
     let _ = items.pause.set_enabled(true);
+    set(
+        &items.pause_hour,
+        label("Pause for 1 hour", "暂停 1 小时"),
+        !active && !paused,
+    );
     // Starting anything while paused would only show the same refusal, so the
     // menu says "paused" instead of offering dead entries.
     set(&items.dictate, label("Dictate", "听写"), !active && !paused);
@@ -236,6 +244,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "pause" => {
             crate::commands::set_paused(app, !crate::commands::is_paused(app));
         }
+        "pause_hour" => crate::commands::pause_for(app, std::time::Duration::from_secs(3600)),
         "dictate" => spawn_start(app, SessionMode::Dictate),
         "translate" => spawn_start(app, SessionMode::Translate),
         "edit" => spawn_start(app, SessionMode::EditSelection),

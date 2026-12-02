@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Pause for an hour from the tray**: next to *Pause dictation* there is now *Pause for 1 hour*, which switches voice input back on by itself when the meeting or call is over — no silent forgetting to resume. Resuming by hand (tray or Home) cancels the timer, and the menu keeps both entries in step.
 - **Delete one recording without losing the text** (History → details): after listening to a take, drop its retained WAV while the transcript and every other detail stay; the file is removed from disk right away. Settings → Privacy → *Delete all recordings* does the same for every entry at once and reports how many files went.
 - **Play the recording back** (History → details, when *Keep audio* is on): a player in the details sheet replays the take behind an entry, so a doubtful transcript can be checked against what was actually said without exporting the WAV. The file is loaded only while the sheet is open and released when it closes.
 - **Custom instructions for AI** (Settings → Modes and hotkeys): one free-text box added to every AI request — dictation cleanup, notes, translation, Ask and selection edits — for standing preferences such as British spelling, no em dashes, or keeping technical terms in English. It sits below each mode's own rules, so it can change spelling and style but never turns a dictation into an answer; the length is capped so a stray paste cannot bloat every request.

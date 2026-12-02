@@ -9,7 +9,7 @@ use ovt_core::providers::{CleanupRequest, TranscribeRequest};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct AppState {
@@ -23,6 +23,16 @@ pub struct AppState {
     /// persisted: a restart is a clean slate, and a pause that outlives a
     /// restart is a common reason people think dictation is broken.
     pub paused: AtomicBool,
+}
+
+/// Deadline of a timed pause from the tray. `None` for an indefinite pause or
+/// once the user resumed by hand.
+static PAUSE_DEADLINE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+fn pause_deadline() -> std::sync::MutexGuard<'static, Option<Instant>> {
+    PAUSE_DEADLINE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -164,12 +174,37 @@ pub fn set_dictation_paused(app: AppHandle, paused: bool) -> bool {
 }
 
 pub fn set_paused(app: &AppHandle, paused: bool) -> bool {
+    // An explicit pause or resume replaces any timed pause: the user decided.
+    *pause_deadline() = None;
     if let Some(state) = app.try_state::<AppState>() {
         state.paused.store(paused, Ordering::Relaxed);
     }
     crate::tray::update(app);
     let _ = app.emit("dictation:paused", serde_json::json!({ "paused": paused }));
     paused
+}
+
+/// Pause for a while and switch dictation back on by itself: a meeting ends,
+/// and forgetting to resume is silent.
+pub fn pause_for(app: &AppHandle, duration: Duration) {
+    set_paused(app, true);
+    *pause_deadline() = Some(Instant::now() + duration);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(duration).await;
+        let expired = {
+            let mut guard = pause_deadline();
+            let expired = guard.is_some_and(|deadline| deadline <= Instant::now());
+            if expired {
+                *guard = None;
+            }
+            expired
+        };
+        // A manual resume or a newer timed pause owns the switch now.
+        if expired && is_paused(&app) {
+            set_paused(&app, false);
+        }
+    });
 }
 
 pub fn is_paused(app: &AppHandle) -> bool {
