@@ -169,6 +169,9 @@ pub struct DictationSettings {
     pub translate_target: String,
     pub default_mode: SessionMode,
     pub default_tone: String,
+    /// Standing preferences added to every AI request ("British spelling",
+    /// "no em dashes", "keep technical terms in English").
+    pub custom_instruction: String,
     /// Voice snippets: saying the cue inserts the saved text.
     pub snippets: Vec<Snippet>,
     /// Deterministic find-and-replace rules applied to every dictated result,
@@ -223,6 +226,9 @@ pub struct Snippet {
 pub const MAX_REPLACEMENTS: usize = 200;
 pub const MAX_REPLACEMENT_FROM_CHARS: usize = 200;
 pub const MAX_REPLACEMENT_TO_CHARS: usize = 4000;
+
+/// Longest free-form instruction added to every AI request.
+pub const MAX_CUSTOM_INSTRUCTION_CHARS: usize = 400;
 
 /// A deterministic correction applied to the final text, e.g. a name the
 /// recogniser always misspells.
@@ -305,6 +311,7 @@ impl Default for DictationSettings {
             translate_target: "English".to_string(),
             default_mode: SessionMode::Dictate,
             default_tone: String::new(),
+            custom_instruction: String::new(),
             snippets: Vec::new(),
             replacements: Vec::new(),
             cjk_spacing: false,
@@ -934,6 +941,11 @@ impl Settings {
         if self.dictation.translate_target.trim().is_empty() {
             return Err(config_error("dictation.translate_target must not be empty"));
         }
+        if self.dictation.custom_instruction.chars().count() > MAX_CUSTOM_INSTRUCTION_CHARS {
+            return Err(config_error(format!(
+                "dictation.custom_instruction must be at most {MAX_CUSTOM_INSTRUCTION_CHARS} characters"
+            )));
+        }
         validate_style("dictation.default_tone", &self.dictation.default_tone)?;
         let mut app_matches = HashSet::new();
         for tone in &self.dictation.app_tones {
@@ -1534,6 +1546,16 @@ mod tests {
         assert!(settings.validate().is_err());
         settings.dictation.translate_target = "English".into();
         settings.hotkey.dictate = "".into();
+        assert!(settings.validate().is_err());
+    }
+
+    #[test]
+    fn custom_instruction_is_optional_but_bounded() {
+        let mut settings = Settings::default();
+        settings.validate().unwrap();
+        settings.dictation.custom_instruction = "Use British spelling.".into();
+        settings.validate().unwrap();
+        settings.dictation.custom_instruction = "长".repeat(MAX_CUSTOM_INSTRUCTION_CHARS + 1);
         assert!(settings.validate().is_err());
     }
 

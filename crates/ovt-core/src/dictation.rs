@@ -573,6 +573,7 @@ impl DictationEngine {
                 .settings
                 .dictation
                 .tone_for_app(input.app_name.as_deref()),
+            custom_instruction: Some(self.settings.dictation.custom_instruction.clone()),
             dictionary: self.dictionary.prompt_terms(),
             target_language: input.target_language.clone(),
             preserve_wording: self.settings.dictation.preserve_wording,

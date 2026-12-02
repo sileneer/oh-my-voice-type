@@ -923,6 +923,29 @@ async fn cleanup_request_uses_cleanup_settings() {
     assert_eq!(request.temperature, 0.7);
 }
 
+#[tokio::test]
+async fn custom_instruction_reaches_the_cleanup_prompt() {
+    let asr = mock_asr("hello");
+    let llm = mock_llm("Hello.");
+    let mut settings = Settings::default();
+    settings.dictation.custom_instruction = "Use British spelling and no em dashes.".into();
+    let engine = DictationEngine::new(
+        Some(asr),
+        Some(llm.clone() as Arc<dyn LlmProvider>),
+        settings,
+        Dictionary::default(),
+        None,
+    );
+    engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    let request = llm.cleanup.lock().unwrap().clone().unwrap();
+    assert!(request
+        .system
+        .contains("Use British spelling and no em dashes."));
+}
+
 #[test]
 fn prepare_audio_trims_and_resamples() {
     let rate = 48_000u32;

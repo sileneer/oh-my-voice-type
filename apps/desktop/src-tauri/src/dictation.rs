@@ -2056,6 +2056,7 @@ async fn rewrite_in_tone(
         app_name: entry.app_name.clone(),
         selection: Some(source.clone()),
         dictionary: state.dictionary.snapshot().prompt_terms(),
+        custom_instruction: Some(settings.dictation.custom_instruction.clone()),
         ..Default::default()
     };
     let (system, mut user) = ovt_core::prompt::build_edit_prompt(entry.app_name.as_deref(), &ctx);
@@ -2153,6 +2154,7 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
         target_language: Some(language.clone()),
         dictionary: dictionary.prompt_terms(),
         app_style: settings.dictation.tone_for_app(target.app_name.as_deref()),
+        custom_instruction: Some(settings.dictation.custom_instruction.clone()),
         ..Default::default()
     };
     let (system, mut user) = ovt_core::prompt::build_translate_prompt(&language, &ctx);

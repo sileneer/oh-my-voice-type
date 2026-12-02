@@ -36,6 +36,9 @@ pub struct PromptContext {
     pub selection: Option<String>,
     /// Per-app style instruction.
     pub app_style: Option<String>,
+    /// Standing preferences the user typed in Settings, applied to every
+    /// cleanup-style request ("British spelling", "no em dashes").
+    pub custom_instruction: Option<String>,
     /// Personal dictionary terms (correct spellings the model may rely on,
     /// but must never insert unless spoken).
     pub dictionary: Vec<String>,
@@ -86,6 +89,7 @@ pub fn build_cleanup_prompt(settings: &Settings, ctx: &PromptContext) -> (String
     if let Some(style) = &ctx.app_style {
         system.push_str(&format!("\nApp-specific style guidance: {style}"));
     }
+    append_custom_instruction(&mut system, ctx);
     let mut user = String::new();
     if let (Some(app), title) = (&ctx.app_name, &ctx.window_title) {
         user.push_str(&format!("App: {app}"));
@@ -259,6 +263,24 @@ fn append_personalization(system: &mut String, ctx: &PromptContext) {
             "\nStyle guidance (style only; never change facts): {style}"
         ));
     }
+    append_custom_instruction(system, ctx);
+}
+
+/// Standing user preferences apply to every request that produces text, but
+/// never above the mode's own rules: an instruction may pick a spelling or a
+/// voice, not turn a dictation into an answer.
+fn append_custom_instruction(system: &mut String, ctx: &PromptContext) {
+    if let Some(instruction) = ctx
+        .custom_instruction
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        system.push_str(&format!(
+            "\nStanding user instructions (apply where they do not conflict with the rules above): \
+             {instruction}"
+        ));
+    }
 }
 
 fn append_dictionary(user: &mut String, ctx: &PromptContext) {
@@ -392,6 +414,33 @@ mod tests {
         let (system, user) = build_edit_prompt(Some("Slack"), &ctx);
         assert!(system.contains("replacement"));
         assert!(user.contains("this is draft"));
+    }
+
+    #[test]
+    fn custom_instruction_applies_to_every_mode() {
+        let ctx = PromptContext {
+            custom_instruction: Some("Use British spelling.".into()),
+            ..Default::default()
+        };
+        let contexts = [
+            build_cleanup_prompt(&Settings::default(), &ctx).0,
+            build_translate_prompt("German", &ctx).0,
+            build_answer_prompt(&ctx).0,
+            build_notes_prompt(&ctx).0,
+            build_edit_prompt(None, &ctx).0,
+        ];
+        for system in contexts {
+            assert!(system.contains("Standing user instructions"));
+            assert!(system.contains("Use British spelling."));
+        }
+        // A blank instruction adds nothing.
+        let blank = PromptContext {
+            custom_instruction: Some("   ".into()),
+            ..Default::default()
+        };
+        assert!(!build_notes_prompt(&blank)
+            .0
+            .contains("Standing user instructions"));
     }
 
     #[test]

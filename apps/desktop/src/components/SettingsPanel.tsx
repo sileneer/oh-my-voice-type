@@ -323,6 +323,15 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
       <ToggleRow label={t("settings.behavior.cleanup")} description={t("settings.behavior.cleanupOn")} checked={dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, cleanup_enabled: checked })} />
       <ToggleRow label={t("settings.behavior.preserve")} checked={dictation.preserve_wording} disabled={!dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, preserve_wording: checked })} />
       <ToggleRow label={t("settings.behavior.noLists")} checked={dictation.no_list_formatting} disabled={!dictation.cleanup_enabled} onChange={(checked) => setDictation({ ...dictation, no_list_formatting: checked })} />
+      <Field label={t("settings.customInstruction")} hint={t("settings.customInstructionHint")}>
+        <Textarea
+          rows={2}
+          maxLength={400}
+          value={dictation.custom_instruction ?? ""}
+          placeholder={t("settings.customInstructionPlaceholder")}
+          onChange={(event) => setDictation({ ...dictation, custom_instruction: event.target.value })}
+        />
+      </Field>
       <ToggleRow label={t("settings.copyOnly")} description={t("settings.copyOnlyHint")} checked={dictation.copy_only ?? false} onChange={(checked) => setDictation({ ...dictation, copy_only: checked })} />
       <Group title={t("settings.group.output")}>
         <ToggleRow label={t("settings.cjkSpacing")} description={t("settings.cjkSpacingHint")} checked={dictation.cjk_spacing ?? false} onChange={(checked) => setDictation({ ...dictation, cjk_spacing: checked })} />

@@ -183,6 +183,7 @@ export interface Settings {
     translate_target: string;
     default_mode?: Mode;
     default_tone?: string | null;
+    custom_instruction?: string;
     snippets?: Snippet[];
     replacements?: Replacement[];
     cjk_spacing?: boolean;
