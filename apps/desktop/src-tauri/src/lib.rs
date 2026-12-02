@@ -110,6 +110,7 @@ pub fn run() {
             commands::storage_status,
             commands::history_reprocess,
             commands::transcribe_audio_file,
+            commands::history_retranscribe,
             commands::preview_cleanup,
             commands::history_reinsert,
             commands::history_export_audio,

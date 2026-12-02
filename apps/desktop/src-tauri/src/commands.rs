@@ -807,6 +807,18 @@ pub async fn transcribe_audio_file(
         return Ok(None);
     };
     let path = file.into_path().map_err(|error| error.to_string())?;
+    let entry = transcribe_audio_path(&app, &path, None, None).await?;
+    Ok(Some(entry))
+}
+
+/// Shared by *Transcribe audio…* and *Transcribe again*: decode the file, run
+/// it through recognition and cleanup, and store the result as *needs review*.
+async fn transcribe_audio_path(
+    app: &AppHandle,
+    path: &std::path::Path,
+    audio_path: Option<String>,
+    app_name: Option<String>,
+) -> Result<ovt_core::history::HistoryEntry, String> {
     let state = app.state::<AppState>();
     let settings = state.config.snapshot().map_err(|error| error.to_string())?;
     let providers = dictation::build_session_providers(
@@ -815,6 +827,7 @@ pub async fn transcribe_audio_file(
         false,
     )?;
     // Decoding and resampling are CPU-bound; keep them off the async worker.
+    let path = path.to_path_buf();
     let (wav, _peak) = tauri::async_runtime::spawn_blocking(move || {
         let (samples, rate) = crate::audio::decode_audio_file(&path)?;
         let (wav, peak) = crate::audio::to_wav(samples, rate);
@@ -835,12 +848,12 @@ pub async fn transcribe_audio_file(
         wav,
         sample_rate: ovt_core::wav::TARGET_SAMPLE_RATE,
         mode: ovt_core::prompt::Mode::Dictate,
-        app_name: None,
+        app_name,
         window_title: None,
         caret_text: None,
         selection: None,
         target_language: None,
-        audio_path: None,
+        audio_path,
         source_pending_id: None,
         apply_app_rules: false,
         allow_scratch_command: false,
@@ -861,8 +874,52 @@ pub async fn transcribe_audio_file(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "the transcript was not saved".to_string())?;
     dictation::remember_result(&entry.final_text);
-    crate::tray::update(&app);
-    Ok(Some(entry))
+    crate::tray::update(app);
+    Ok(entry)
+}
+
+/// Re-run recognition on an entry's kept recording. Switching to a better
+/// model or another provider no longer means re-reading old dictations by
+/// hand: the new transcript becomes its own *needs review* entry and the
+/// original stays where it was.
+#[tauri::command(async)]
+pub async fn history_retranscribe(
+    app: AppHandle,
+    id: String,
+) -> Result<Option<ovt_core::history::HistoryEntry>, String> {
+    let (relative, app_name) = {
+        let state = app.state::<AppState>();
+        let entry = state
+            .history
+            .as_ref()
+            .ok_or("history disabled")?
+            .get(&id)
+            .map_err(|error| error.to_string())?
+            .ok_or("history entry not found")?;
+        (entry.audio_path, entry.app_name)
+    };
+    let Some(relative) = relative else {
+        return Err("this entry has no saved recording".into());
+    };
+    let source = crate::pending::resolve_history_audio(&app_data_dir(), &relative)
+        .map_err(|error| error.to_string())?;
+    if !source.exists() {
+        return Err("the saved recording is no longer on disk".into());
+    }
+    // Copy first: deleting either entry's recording later must not break the
+    // other one, and the new entry owns its own file.
+    let target_relative = format!("audio/retranscribe-{}.wav", uuid::Uuid::new_v4());
+    let target = app_data_dir().join(&target_relative);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::copy(&source, &target).map_err(|error| format!("copy the recording: {error}"))?;
+    let result = transcribe_audio_path(&app, &target, Some(target_relative), app_name).await;
+    if result.is_err() {
+        // The new entry was never stored, so its copy would be an orphan file.
+        let _ = std::fs::remove_file(&target);
+    }
+    result.map(Some)
 }
 
 /// Run the saved personalization pipeline (AI cleanup, formatting, snippets,

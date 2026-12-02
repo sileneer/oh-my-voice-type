@@ -235,6 +235,17 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       notify.success(t("history.reprocessed"));
     } catch (cause) { fail(cause); }
   };
+  // Recognition is re-run on the entry's own WAV, so a better model can be
+  // applied to an old take without speaking it again.
+  const retranscribe = async (entry: HistoryEntry) => {
+    try {
+      const created = await api.historyRetranscribe(entry.id);
+      if (!created) { notify.info(t("history.retranscribeUnavailable")); return; }
+      setSelected(created);
+      await load();
+      notify.success(t("history.retranscribed"));
+    } catch (cause) { fail(cause); }
+  };
   // A saved voice memo or meeting clip goes through the same ASR + cleanup
   // pipeline and lands in history; nothing is typed into another app.
   const transcribeFile = async () => {
@@ -572,6 +583,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
         onReinsert={(entry) => void reinsert(entry)}
         onUpdateText={updateText}
         onReprocess={(entry, nextMode, targetLanguage, tone) => void reprocess(entry, nextMode, targetLanguage, tone)}
+        onRetranscribe={(entry) => void retranscribe(entry)}
         defaultTarget={defaultTarget}
         onExportAudio={(id) => void exportAudio(id)}
         onDeleteAudio={(entry) => void deleteAudio(entry)}
@@ -613,7 +625,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   );
 }
 
-function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, defaultTarget, onExportAudio, onDeleteAudio, onAddDictionary, onSaveSnippet, suggestions, onLearnTerm, replacement, onAddReplacement }: {
+function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, onRetranscribe, defaultTarget, onExportAudio, onDeleteAudio, onAddDictionary, onSaveSnippet, suggestions, onLearnTerm, replacement, onAddReplacement }: {
   entry: HistoryEntry | null;
   locale: Locale;
   t: TFunc;
@@ -623,6 +635,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   onReinsert: (entry: HistoryEntry) => void;
   onUpdateText: (entry: HistoryEntry, text: string) => Promise<boolean>;
   onReprocess: (entry: HistoryEntry, mode: Mode, targetLanguage?: string | null, tone?: string | null) => void;
+  onRetranscribe: (entry: HistoryEntry) => void;
   defaultTarget?: string;
   onExportAudio: (id: string) => void;
   onDeleteAudio: (entry: HistoryEntry) => void;
@@ -805,6 +818,11 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
                 <DropdownMenuItem disabled={reprocessing} onSelect={() => setToneOpen(true)}>
                   <Sparkles aria-hidden="true" />{t("history.reprocessTone")}
                 </DropdownMenuItem>
+                {entry.audio_path && (
+                  <DropdownMenuItem disabled={reprocessing} onSelect={() => onRetranscribe(entry)}>
+                    <FileAudio aria-hidden="true" />{t("history.retranscribe")}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
             <Button type="button" variant="outline" size="sm" onClick={onAddDictionary}><BookPlus className="size-4" aria-hidden="true" />{t("history.addDictionary")}</Button>
