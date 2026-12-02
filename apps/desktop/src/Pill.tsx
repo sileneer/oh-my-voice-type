@@ -20,6 +20,7 @@ export default function Pill() {
   const [theme, setTheme] = useState("system");
   const [elapsed, setElapsed] = useState(0);
   const [limit, setLimit] = useState(540);
+  const [warning, setWarning] = useState<string | null>(null);
   const sessionId = useRef<string | null>(null);
   useTheme(theme);
 
@@ -44,15 +45,20 @@ export default function Pill() {
         else if (sessionId.current && event.session_id !== sessionId.current) return;
       }
       const mode = event.mode ?? "dictate";
+      if (event.state === "starting") setWarning(null);
       if (event.state === "starting" || event.state === "recording" || event.state === "processing" || event.state === "cancelling") {
         setPhase({ kind: event.state, mode, level: 0, part: event.part, parts: event.parts });
       } else if (event.state === "error") {
         setPhase({ kind: "error", mode, message: event.message ?? "Unknown error" });
       } else if (event.state === "idle") {
         sessionId.current = null;
+        setWarning(null);
         setPhase((current) => current.kind === "done" || current.kind === "error" ? current : { kind: "idle" });
       }
     }).then((u) => unlisteners.push(u));
+    // The main window may be hidden during a hotkey take, so a recording
+    // problem (no microphone activity, time limit) has to surface here too.
+    void events.onSessionWarning((message) => setWarning(message)).then((u) => unlisteners.push(u));
     void events.onSessionLevel((level) => setPhase((current) => current.kind === "recording" ? { ...current, level } : current)).then((u) => unlisteners.push(u));
     void events.onSessionOutcome((outcome) => {
       const mode: Mode = outcome.mode === "translate" || outcome.mode === "edit_selection" || outcome.mode === "ask" || outcome.mode === "notes" ? outcome.mode : "dictate";
@@ -73,6 +79,14 @@ export default function Pill() {
   }, [phase.kind]);
 
   useEffect(() => {
+    if (!warning) return;
+    // A lasting condition repeats its warning; keep it visible for a while
+    // after the last one instead of flickering away immediately.
+    const timer = window.setTimeout(() => setWarning(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [warning]);
+
+  useEffect(() => {
     if (phase.kind !== "done" && phase.kind !== "error") return;
     // Hide through the backend: on Windows the pill is shown with a raw Win32
     // call, so `getCurrentWindow().hide()` silently does nothing. A result is
@@ -85,7 +99,10 @@ export default function Pill() {
   const mode = phase.kind === "idle" ? "dictate" : phase.mode;
   const ModeIcon = modeIcons[mode];
   const active = phase.kind === "starting" || phase.kind === "recording" || phase.kind === "processing" || phase.kind === "cancelling";
-  const label = (() => {
+  // A recording warning (no microphone activity, time limit) outranks the
+  // normal label while the take is running.
+  const warningText = active && warning ? localizeMessage(warning, locale, t) : null;
+  const label = warningText ?? (() => {
     switch (phase.kind) {
       case "idle": return t("pill.idle");
       case "starting": return t("pill.starting");
@@ -112,7 +129,7 @@ export default function Pill() {
           <StatusIcon className={cn("size-4", active && phase.kind !== "recording" && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className={cn("truncate text-xs font-medium", phase.kind === "error" ? "text-destructive" : "text-foreground")}>{label}</p>
+          <p className={cn("truncate text-xs font-medium", phase.kind === "error" ? "text-destructive" : warningText ? "text-warning" : "text-foreground")}>{label}</p>
           {active && <p className={cn("mt-0.5 font-mono text-[11px] tabular-nums", nearlyDone ? "text-warning" : "text-muted-foreground")}>{formatTime(elapsed)} · {t(`home.mode.${mode}`)}{nearlyDone ? ` · ${t("pill.timeLeft", { time: formatTime(remaining ?? 0) })}` : ""}</p>}
         </div>
         {phase.kind === "recording" && <Waveform level={phase.level} />}

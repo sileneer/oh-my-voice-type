@@ -17,6 +17,7 @@ vi.mock("./lib/api", () => ({
     onSessionState: async (callback: (payload: never) => void) => { listeners.state = callback; return () => undefined; },
     onSessionLevel: async (callback: (payload: never) => void) => { listeners.level = callback; return () => undefined; },
     onSessionOutcome: async (callback: (payload: never) => void) => { listeners.outcome = callback; return () => undefined; },
+    onSessionWarning: async (callback: (payload: never) => void) => { listeners.warning = callback; return () => undefined; },
   },
 }));
 
@@ -61,5 +62,19 @@ describe("Pill", () => {
     emitState("processing", { part: 2, parts: 3 });
 
     expect(screen.getByText(/Transcribing part 2 of 3/)).toBeInTheDocument();
+  });
+
+  it("surfaces a recording warning without the main window", async () => {
+    vi.useFakeTimers();
+    render(<Pill />);
+    await act(async () => {});
+
+    emitState("recording");
+    act(() => { listeners.warning?.("No microphone activity for 3 seconds — check the input device." as never); });
+
+    expect(screen.getByText(/No microphone activity/)).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(8_100); });
+    expect(screen.queryByText(/No microphone activity/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Listening/)).toBeInTheDocument();
   });
 });
