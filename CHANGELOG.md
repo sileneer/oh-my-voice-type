@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **One automatic retry for AI cleanup**: the rule speech recognition already had now covers the LLM stage — a dropped connection, timeout, rate limit or provider 5xx is retried once after a short pause, so dictation, notes and translation do not fall back to raw text (or fail outright) on a momentary hiccup. A bad key or malformed response still fails at once.
 - **Undo a history deletion**: the toast after deleting one entry, the filtered batch or the whole history now offers *Undo*, which puts the transcripts back with their timestamp, mode, app, pin and delivery status. Recordings are not restored — their files went with the entries — and after a restart a deletion stays final.
 - **Pause for an hour from the tray**: next to *Pause dictation* there is now *Pause for 1 hour*, which switches voice input back on by itself when the meeting or call is over — no silent forgetting to resume. Resuming by hand (tray or Home) cancels the timer, and the menu keeps both entries in step.
 - **Delete one recording without losing the text** (History → details): after listening to a take, drop its retained WAV while the transcript and every other detail stay; the file is removed from disk right away. Settings → Privacy → *Delete all recordings* does the same for every entry at once and reports how many files went.

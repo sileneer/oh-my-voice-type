@@ -2062,15 +2062,21 @@ async fn rewrite_in_tone(
     let (system, mut user) = ovt_core::prompt::build_edit_prompt(entry.app_name.as_deref(), &ctx);
     user.push_str(&ovt_core::prompt::tone_instruction(tone));
     let started = Instant::now();
-    let rewritten = llm
-        .complete(ovt_core::providers::CleanupRequest {
-            system,
-            user,
-            max_tokens: settings.cleanup.max_tokens,
-            temperature: settings.cleanup.temperature,
-        })
-        .await
-        .map(|text| ovt_core::dictation::strip_reasoning(&text))?;
+    let request = ovt_core::providers::CleanupRequest {
+        system,
+        user,
+        max_tokens: settings.cleanup.max_tokens,
+        temperature: settings.cleanup.temperature,
+    };
+    let mut result = llm.complete(request.clone()).await;
+    if result
+        .as_ref()
+        .is_err_and(ovt_core::dictation::is_transient)
+    {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        result = llm.complete(request).await;
+    }
+    let rewritten = result.map(|text| ovt_core::dictation::strip_reasoning(&text))?;
     let cleanup_ms = started.elapsed().as_millis() as u64;
     let final_text = ovt_core::postprocess::format_output(&settings.dictation, rewritten.trim());
     if final_text.trim().is_empty() || final_text.trim() == ovt_core::prompt::EMPTY_SENTINEL {
@@ -2160,15 +2166,21 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
     let (system, mut user) = ovt_core::prompt::build_translate_prompt(&language, &ctx);
     user.push_str(&selection);
     let started = Instant::now();
-    let translated = llm
-        .complete(ovt_core::providers::CleanupRequest {
-            system,
-            user,
-            max_tokens: settings.cleanup.max_tokens,
-            temperature: settings.cleanup.temperature,
-        })
-        .await
-        .map(|text| ovt_core::dictation::strip_reasoning(&text))?;
+    let request = ovt_core::providers::CleanupRequest {
+        system,
+        user,
+        max_tokens: settings.cleanup.max_tokens,
+        temperature: settings.cleanup.temperature,
+    };
+    let mut result = llm.complete(request.clone()).await;
+    if result
+        .as_ref()
+        .is_err_and(ovt_core::dictation::is_transient)
+    {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        result = llm.complete(request).await;
+    }
+    let translated = result.map(|text| ovt_core::dictation::strip_reasoning(&text))?;
     let cleanup_ms = started.elapsed().as_millis() as u64;
     let formatting = settings
         .dictation

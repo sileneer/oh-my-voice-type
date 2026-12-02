@@ -1166,3 +1166,72 @@ async fn permanent_asr_failure_is_not_retried() {
         .is_err());
     assert_eq!(asr.calls.load(Ordering::SeqCst), 1);
 }
+
+/// Fails the first `remaining_failures` cleanup calls with a fixed error, then
+/// answers.
+struct FlakyLlm {
+    remaining_failures: AtomicUsize,
+    error: fn() -> ovt_core::Error,
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl LlmProvider for FlakyLlm {
+    async fn complete(&self, _req: CleanupRequest) -> ovt_core::Result<String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.remaining_failures.load(Ordering::SeqCst) > 0 {
+            self.remaining_failures.fetch_sub(1, Ordering::SeqCst);
+            return Err((self.error)());
+        }
+        Ok("Hello.".into())
+    }
+}
+
+#[tokio::test]
+async fn transient_cleanup_failure_is_retried_once() {
+    let llm = Arc::new(FlakyLlm {
+        remaining_failures: AtomicUsize::new(1),
+        error: || ovt_core::Error::Timeout("cleanup timed out".into()),
+        calls: AtomicUsize::new(0),
+    });
+    let engine = DictationEngine::new(
+        Some(mock_asr("hello")),
+        Some(llm.clone() as Arc<dyn LlmProvider>),
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
+    let outcome = engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(llm.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(outcome.final_text, "Hello.");
+    assert!(outcome.warnings.is_empty());
+}
+
+#[tokio::test]
+async fn permanent_cleanup_failure_falls_back_without_retrying() {
+    let llm = Arc::new(FlakyLlm {
+        remaining_failures: AtomicUsize::new(1),
+        error: || ovt_core::Error::Provider {
+            status: 401,
+            message: "bad key".into(),
+        },
+        calls: AtomicUsize::new(0),
+    });
+    let engine = DictationEngine::new(
+        Some(mock_asr("hello")),
+        Some(llm.clone() as Arc<dyn LlmProvider>),
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
+    let outcome = engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(llm.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(outcome.final_text, "hello");
+    assert!(!outcome.warnings.is_empty());
+}

@@ -370,14 +370,26 @@ impl DictationEngine {
         let mut cleanup_ms = None;
         let mut final_text = match llm {
             Some(llm) => {
-                let result = llm
-                    .complete(CleanupRequest {
-                        system,
-                        user,
-                        max_tokens: self.settings.cleanup.max_tokens,
-                        temperature: self.settings.cleanup.temperature,
-                    })
-                    .await;
+                let request = CleanupRequest {
+                    system,
+                    user,
+                    max_tokens: self.settings.cleanup.max_tokens,
+                    temperature: self.settings.cleanup.temperature,
+                };
+                let mut result = llm.complete(request.clone()).await;
+                // Same reasoning as the ASR retry: a momentary hiccup should
+                // not cost the take its cleanup (or, for notes/translation,
+                // the whole result).
+                let transient = result
+                    .as_ref()
+                    .err()
+                    .filter(|error| is_transient(error))
+                    .map(ToString::to_string);
+                if let Some(error) = transient {
+                    debug!(error = %error, "cleanup failed transiently; retrying once");
+                    tokio::time::sleep(Duration::from_millis(600)).await;
+                    result = llm.complete(request).await;
+                }
                 cleanup_ms = Some(cleanup_start.elapsed().as_millis() as u64);
                 let result = result.map(|text| strip_reasoning(&text));
                 match result {
@@ -605,7 +617,7 @@ pub fn strip_reasoning(text: &str) -> String {
 /// Failures worth one immediate retry: a dropped connection, a timeout, rate
 /// limiting or a provider-side 5xx. Authentication, configuration and invalid
 /// response errors are permanent and surface at once.
-fn is_transient(error: &Error) -> bool {
+pub fn is_transient(error: &Error) -> bool {
     match error {
         Error::Network(_) | Error::Timeout(_) => true,
         Error::Provider { status, .. } => *status == 429 || (500..=599).contains(status),
