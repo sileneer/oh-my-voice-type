@@ -31,6 +31,34 @@ export function startOfLocalDay(now: Date = new Date()): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 }
 
+export interface HighlightPart {
+  text: string;
+  match: boolean;
+}
+
+/**
+ * Split `text` into plain and matching parts for a history search. The match is
+ * literal (regex characters are safe) and case-insensitive while the returned
+ * text keeps its original casing.
+ */
+export function highlightParts(text: string, query: string): HighlightPart[] {
+  const needle = query.trim();
+  if (!needle || !text) return [{ text, match: false }];
+  const haystack = text.toLowerCase();
+  const lower = needle.toLowerCase();
+  const parts: HighlightPart[] = [];
+  let from = 0;
+  for (;;) {
+    const index = haystack.indexOf(lower, from);
+    if (index < 0) break;
+    if (index > from) parts.push({ text: text.slice(from, index), match: false });
+    parts.push({ text: text.slice(index, index + needle.length), match: true });
+    from = index + needle.length;
+  }
+  if (from < text.length) parts.push({ text: text.slice(from), match: false });
+  return parts;
+}
+
 /** Markdown backup of history entries, kept in the order they were passed. */
 export function buildHistoryMarkdown(
   entries: Array<{ created_at_ms: number; mode: string; app_name?: string | null; final_text: string; raw_text: string; target_language?: string | null }>,

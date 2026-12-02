@@ -58,6 +58,17 @@ describe("HistoryList", () => {
     expect(screen.getByText("Check the deployment status.")).toBeInTheDocument();
   });
 
+  it("highlights the search term in the list", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.type(screen.getByRole("textbox", { name: "Search history…" }), "standby");
+
+    expect(await screen.findAllByText("standby", { selector: "mark" })).not.toHaveLength(0);
+  });
+
   it("deletes only the entries matching the filters", async () => {
     installTauriMock();
     const user = userEvent.setup();

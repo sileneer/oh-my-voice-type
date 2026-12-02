@@ -9,7 +9,7 @@ import {
 } from "../lib/api";
 import { notify } from "../lib/notify";
 import { localizeHotkey, translationTargets, type Locale, type MessageKey, type TFunc } from "../i18n";
-import { type DiffPart, diffWords, formatWhen, buildHistoryCsv, buildHistoryMarkdown } from "../lib/format";
+import { type DiffPart, diffWords, formatWhen, buildHistoryCsv, buildHistoryMarkdown, highlightParts } from "../lib/format";
 import { localizeMessage } from "../lib/messages";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
@@ -488,7 +488,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
             {entries.map((entry) => (
               <li key={entry.id} className={cn("rounded-lg border bg-card p-4 transition-colors hover:border-input", entry.pinned ? "border-primary/30" : "border-border")}>
                 <Button type="button" variant="ghost" onClick={() => setSelected(entry)} className="block h-auto w-full whitespace-normal rounded-none p-0 text-left font-normal hover:bg-transparent">
-                  <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-secondary-foreground">{entry.final_text || entry.raw_text}</p>
+                  <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-secondary-foreground"><HighlightedText text={entry.final_text || entry.raw_text} query={query} /></p>
                 </Button>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Badge variant="secondary">{modeLabel(entry.mode, t)}</Badge>
@@ -730,6 +730,17 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Search hits stay visible inside long transcripts. */
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  return (
+    <>
+      {highlightParts(text, query).map((part, index) => part.match
+        ? <mark key={index} className="rounded-sm bg-warning/30 px-0.5 text-inherit">{part.text}</mark>
+        : <span key={index}>{part.text}</span>)}
+    </>
   );
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHistoryCsv, buildHistoryMarkdown, diffWords, formatWhen, minutesSaved, startOfLocalDay } from "./format";
+import { buildHistoryCsv, buildHistoryMarkdown, diffWords, formatWhen, highlightParts, minutesSaved, startOfLocalDay } from "./format";
 
 const now = new Date(2026, 10, 26, 15, 0);
 
@@ -84,6 +84,21 @@ describe("diffWords", () => {
     const diff = diffWords("same text", "same text");
     expect(diff.before.every((part) => !part.changed)).toBe(true);
     expect(diff.after.every((part) => !part.changed)).toBe(true);
+  });
+});
+
+describe("highlightParts", () => {
+  it("marks every literal match and keeps the original casing", () => {
+    const text = "Ship the release notes, Release soon.";
+    const parts = highlightParts(text, "release");
+    expect(parts.filter((part) => part.match).map((part) => part.text)).toEqual(["release", "Release"]);
+    expect(parts.map((part) => part.text).join("")).toBe(text);
+  });
+
+  it("treats regex characters literally and ignores a blank query", () => {
+    expect(highlightParts("cost (usd) 5", "(usd)").filter((part) => part.match).map((part) => part.text)).toEqual(["(usd)"]);
+    expect(highlightParts("hello", "  ")).toEqual([{ text: "hello", match: false }]);
+    expect(highlightParts("", "hello")).toEqual([{ text: "", match: false }]);
   });
 });
 
