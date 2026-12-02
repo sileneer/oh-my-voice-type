@@ -9,9 +9,10 @@ import {
 } from "../lib/api";
 import { Textarea } from "./ui/textarea";
 import { notify } from "../lib/notify";
-import { localeOptions, localizeHotkey, translationTargets, dictationLanguages, type Locale, type MessageKey, type TFunc } from "../i18n";
+import { localeOptions, localizeHotkey, translationTargets, dictationLanguages, type Locale, type TFunc } from "../i18n";
 import { normalizeThemePreference, themeOptions, useTheme } from "../lib/theme";
 import { duplicateHotkey, hotkeyOptions } from "../lib/hotkeys";
+import { TONE_PRESETS } from "../lib/tone-presets";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Switch } from "./ui/switch";
@@ -43,15 +44,6 @@ interface Props {
 
 const NONE = "__none__";
 const KEEP_ALIVE = "mt-0 data-[state=inactive]:hidden";
-
-/** One-click tones for the free-form default-tone field. The stored value is
- * the instruction itself, so editing the text keeps working as before. */
-const TONE_PRESETS: ReadonlyArray<{ key: MessageKey; value: string }> = [
-  { key: "settings.tonePreset.professional", value: "Professional, polished, and concise." },
-  { key: "settings.tonePreset.friendly", value: "Warm, friendly, and conversational." },
-  { key: "settings.tonePreset.direct", value: "Direct and to the point, with no small talk." },
-  { key: "settings.tonePreset.detailed", value: "Thorough and specific, with concrete details." },
-];
 
 export default function SettingsPanel({ settings, apiStatus, t, locale, onSave, onError, onChanged, onApiStatusChanged, section }: Props) {
   const [tab, setTab] = useState(section?.id ?? "general");

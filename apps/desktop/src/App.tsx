@@ -161,6 +161,13 @@ export default function App() {
     try { await saveSettings({ ...settings, dictation: { ...settings.dictation, language } }); }
     catch (cause) { notify.error(String(cause)); }
   }, [saveSettings, settings]);
+  // Same behaviour as the language picker: the choice becomes the default, so
+  // the next take uses it without opening Settings.
+  const changeTone = useCallback(async (tone: string) => {
+    if (!settings) return;
+    try { await saveSettings({ ...settings, dictation: { ...settings.dictation, default_tone: tone } }); }
+    catch (cause) { notify.error(String(cause)); }
+  }, [saveSettings, settings]);
 
   if (loadError) {
     const t = makeT(resolveLocale("auto"));
@@ -203,7 +210,7 @@ export default function App() {
           onNavigate={navigate}
           onOpenProviders={() => openSettings("providers")}
         >
-          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} paused={paused} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onResumeDictation={() => void resumeDictation()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onRefreshPermissions={refreshPermissions} />}
+          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} paused={paused} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onResumeDictation={() => void resumeDictation()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onToneChange={(tone) => void changeTone(tone)} onRefreshPermissions={refreshPermissions} />}
           {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} defaultTarget={settings.dictation.translate_target} />}
           {tab === "settings" && <SettingsPanel settings={settings} apiStatus={apiStatus} t={t} locale={locale} onSave={saveSettings} onError={(message) => notify.error(message)} onChanged={refreshSettings} onApiStatusChanged={refreshStatus} section={settingsSection} />}
         </AppShell>

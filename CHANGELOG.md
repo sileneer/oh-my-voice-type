@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Tone on Home**: the take panel now has a tone picker next to the dictation language — Default, Professional, Friendly, Direct, Detailed, or a custom tone saved in Settings — so the next dictation can be formal or casual without opening Settings. It is the same default-tone setting, and the choice persists like the language picker.
 - **Import a personal dictionary** (Settings → Personalization → Personal dictionary): pick a `.csv` or `.txt` list — one term per line, optionally `term, 4` to set how often it ranks first — and merge it in. Existing spellings win, duplicates are skipped, and the toast reports how many terms were added, so importing the same file twice is harmless.
 - **Microphone boost** (Settings → General → Microphone and audio, off by default): amplify a quiet microphone by +6, +12 or +18 dB before transcription. The gain is applied at capture time (clipped at full scale), so the level meter, silence detection and the recording all agree, and a loud room is not distorted.
 - **Recording chimes** (Settings → General → Microphone and audio, off by default): a short system sound when recording starts and another when it stops, so a take is audible even when the floating pill is out of sight or the screen is busy. The start chime plays before the optional output mute, and the stop chime after it is lifted.

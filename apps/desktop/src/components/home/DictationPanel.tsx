@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { AudioLevel } from "./AudioLevel";
+import { TONE_PRESETS } from "@/lib/tone-presets";
 
 const modes: Array<{ id: Mode; label: MessageKey; start: MessageKey; icon: typeof Mic }> = [
   { id: "dictate", label: "home.mode.dictate", start: "home.start.dictate", icon: Mic },
@@ -33,6 +34,7 @@ export function DictationPanel({
   onOpenHotkeys,
   onTranslateSelection,
   onLanguageChange,
+  onToneChange,
 }: {
   settings: Settings;
   apiStatus: ApiStatus;
@@ -50,6 +52,7 @@ export function DictationPanel({
   onOpenHotkeys: () => void;
   onTranslateSelection: () => void;
   onLanguageChange: (language: string | null) => void;
+  onToneChange: (tone: string) => void;
 }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -107,6 +110,10 @@ export function DictationPanel({
   const current = modes.find((item) => item.id === mode) ?? modes[0];
   const savedLanguage = settings.dictation.language;
   const extraLanguage = savedLanguage && !dictationLanguages.some((language) => language.code === savedLanguage) ? savedLanguage : null;
+  // The tone field stores the instruction itself, so a hand-written tone stays
+  // selectable next to the presets.
+  const toneValue = settings.dictation.default_tone ?? "";
+  const customTone = toneValue && !TONE_PRESETS.some((preset) => preset.value === toneValue) ? toneValue : null;
 
   return (
     <section className="rounded-lg border border-border bg-card p-5 md:p-6">
@@ -142,16 +149,31 @@ export function DictationPanel({
         ))}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">{t("settings.language.dictation")}</span>
-        <Select value={savedLanguage ?? "auto"} onValueChange={(value) => onLanguageChange(value === "auto" ? null : value)} disabled={active || busy}>
-          <SelectTrigger className="h-8 w-48 text-xs" aria-label={t("settings.language.dictation")}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="auto">{t("settings.language.auto")}</SelectItem>
-            {extraLanguage && <SelectItem value={extraLanguage}>{extraLanguage}</SelectItem>}
-            {dictationLanguages.map((language) => <SelectItem key={language.code} value={language.code}>{language.native}</SelectItem>)}
-          </SelectContent>
-        </Select>
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">{t("settings.language.dictation")}</span>
+          <Select value={savedLanguage ?? "auto"} onValueChange={(value) => onLanguageChange(value === "auto" ? null : value)} disabled={active || busy}>
+            <SelectTrigger className="h-8 w-48 text-xs" aria-label={t("settings.language.dictation")}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">{t("settings.language.auto")}</SelectItem>
+              {extraLanguage && <SelectItem value={extraLanguage}>{extraLanguage}</SelectItem>}
+              {dictationLanguages.map((language) => <SelectItem key={language.code} value={language.code}>{language.native}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        {mode !== "ask" && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">{t("home.tone")}</span>
+            <Select value={toneValue || "__default__"} onValueChange={(value) => onToneChange(value === "__default__" ? "" : value)} disabled={active || busy}>
+              <SelectTrigger className="h-8 w-44 text-xs" aria-label={t("home.tone")}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">{t("settings.toneDefault")}</SelectItem>
+                {customTone && <SelectItem value={customTone}>{customTone}</SelectItem>}
+                {TONE_PRESETS.map(({ key, value }) => <SelectItem key={key} value={value}>{t(key)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
 
       {mode === "translate" && (

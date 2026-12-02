@@ -28,6 +28,7 @@ function props(overrides: Partial<Parameters<typeof DictationPanel>[0]> = {}) {
     onOpenHotkeys: vi.fn(),
     onTranslateSelection: vi.fn(),
     onLanguageChange: vi.fn(),
+    onToneChange: vi.fn(),
     ...overrides,
   };
 }
@@ -63,6 +64,12 @@ describe("DictationPanel", () => {
   it("keeps the saved translation target selectable", () => {
     render(<DictationPanel {...props({ mode: "translate", targetLanguage: "English" })} />);
     expect(screen.getByRole("combobox", { name: "Translate to" })).toHaveTextContent("English");
+  });
+
+  it("keeps the saved tone selectable next to the language", () => {
+    render(<DictationPanel {...props()} />);
+    // The mock stores a hand-written tone, not a preset; it must stay visible.
+    expect(screen.getByRole("combobox", { name: "Tone" })).toHaveTextContent("Clear and natural");
   });
 
   it("quiets the start button while dictation is paused", () => {
