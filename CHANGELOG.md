@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **The settings window remembers its size and place**: resize or move it once and the next launch opens the same way, on the same monitor, and a maximized window stays maximized. The recording pill and the recent-results palette still place themselves automatically, so they never reappear in a stale spot.
 - **Pick an app for a rule instead of typing it** (Settings → Personalization → *Tone by app*): the app field now suggests the apps you have dictated in, so a tone, language, delivery or mode rule can be attached to a real foreground app name instead of a guess. Names already used by other rules are offered too, and anything else can still be typed.
 - **Filter the personal dictionary** (Settings → Personalization → *Personal dictionary*): a search box above the list narrows it to the terms that contain what you type, so a vocabulary of hundreds stays workable. A *Clear filters* button brings every term back, and adding, renaming, deleting, importing and exporting behave as before.
 - **Summarize a filtered batch of history** (History → *Summarize (N)*): the active filters choose the entries and the active LLM writes one compact summary — a one-sentence overview plus topic bullets, with names, numbers and dates kept — shown in a dialog that can be copied or typed into the app you came from. Nothing is recorded, the prompt keeps the newest notes when a batch is huge, and a missing LLM is reported in the dialog instead of failing silently.

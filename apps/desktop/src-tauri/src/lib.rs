@@ -15,6 +15,7 @@ mod tray;
 mod updater;
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri_plugin_window_state::StateFlags;
 
 /// Log to a file next to the data so a bug report can include what happened,
 /// and fall back to stderr when the folder is unavailable (or the app has no
@@ -107,6 +108,17 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
         ))
+        // Remember where the user put the settings window. The pill and the
+        // recent-results palette are positioned by the app on every show, so
+        // restoring a saved position would fight that placement.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                // Visibility stays with the app: an autostart launch hides the
+                // window, and restoring a saved "visible" would flash it first.
+                .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+                .with_denylist(&["pill", "recents"])
+                .build(),
+        )
         .plugin(updater.build())
         .setup(|app| {
             use tauri_plugin_dialog::DialogExt;
