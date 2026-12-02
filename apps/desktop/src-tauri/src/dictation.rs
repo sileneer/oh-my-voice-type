@@ -1591,6 +1591,19 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         slot.push(handle);
         bound.push(recents_key.to_string());
     }
+    let pause_key = settings.hotkey.pause.trim();
+    if !pause_key.is_empty() && !bound.iter().any(|other| other == pause_key) {
+        let events = spawn_action_worker(app.clone(), HotkeyAction::TogglePause)?;
+        let handle = listener.start(
+            pause_key,
+            false,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        )?;
+        slot.push(handle);
+        bound.push(pause_key.to_string());
+    }
     // Optional second key for the same Dictate take (for example Right Option
     // next to Fn). Ownership is per mode, so either key can stop the take the
     // other one started.
@@ -1620,6 +1633,7 @@ enum HotkeyAction {
     InsertLastResult,
     LearnSelection,
     ShowRecents,
+    TogglePause,
 }
 
 /// Fires a one-shot action when the key gesture completes.
@@ -1700,6 +1714,11 @@ fn spawn_action_worker(
                     }
                     HotkeyAction::ShowRecents => {
                         commands::show_recents(&app);
+                    }
+                    HotkeyAction::TogglePause => {
+                        // Same switch as the tray item and the Home banner, so
+                        // the menu check mark and every window stay in step.
+                        commands::set_paused(&app, !commands::is_paused(&app));
                     }
                 }
             }

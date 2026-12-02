@@ -72,6 +72,9 @@ pub struct HotkeySettings {
     /// Open the recent-results palette (insert an earlier take without the
     /// main window); empty means unbound.
     pub recents: String,
+    /// Pause or resume voice input without opening the tray; empty means
+    /// unbound.
+    pub pause: String,
 }
 
 impl Default for HotkeySettings {
@@ -89,6 +92,7 @@ impl Default for HotkeySettings {
             insert_last: String::new(),
             learn_selection: String::new(),
             recents: String::new(),
+            pause: String::new(),
         }
     }
 }

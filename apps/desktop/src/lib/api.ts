@@ -197,6 +197,8 @@ export interface Settings {
     learn_selection?: string | null;
     /** Open the recent-results palette; empty means unbound. */
     recents?: string | null;
+    /** Pause or resume voice input; empty means unbound. */
+    pause?: string | null;
   };
   dictation: {
     language: string | null;

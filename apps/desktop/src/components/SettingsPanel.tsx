@@ -313,6 +313,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
         <HotkeyField label={t("settings.insertLastHotkey")} value={hotkey.insert_last || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.insert_last ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, insert_last: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.learnSelectionHotkey")} value={hotkey.learn_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.learn_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, learn_selection: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.recentsHotkey")} value={hotkey.recents || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.recents ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, recents: value === NONE ? "" : value })} optional />
+        <HotkeyField label={t("settings.pauseHotkey")} value={hotkey.pause || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.pause ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, pause: value === NONE ? "" : value })} optional />
       </div>
       <ToggleRow label={t("hotkey.smart")} description={t("hotkey.hint.smart")} checked={hotkey.smart_gestures} onChange={(checked) => setHotkey({ ...hotkey, smart_gestures: checked })} />
       <div className="grid gap-4 sm:grid-cols-2">
