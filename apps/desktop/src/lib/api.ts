@@ -201,7 +201,7 @@ export interface Settings {
     include_caret_context: boolean;
     max_caret_chars: number;
   };
-  history: { retention_days: number | null; keep_audio: boolean; pending_retention_days?: number };
+  history: { retention_days: number | null; keep_audio: boolean; pending_retention_days?: number; auto_recover_pending?: boolean };
   audio: {
     mic_device: string | null;
     mute_output_while_dictating: boolean;
@@ -555,6 +555,16 @@ export const events = {
     listen("settings:changed", (e) => cb(e.payload as Settings)),
   onPendingChanged: (cb: (payload: { pending_count?: number; latest_id?: string }) => void) =>
     listen("pending:changed", (e) => cb(e.payload as { pending_count?: number; latest_id?: string })),
+  /** A background retry recovered an interrupted take; nothing was typed. */
+  onPendingRecovered: (cb: (payload: { final_text: string; mode: string; app_name: string | null }) => void) =>
+    listen("pending:recovered", (e) => {
+      const payload = e.payload as { final_text?: unknown; mode?: unknown; app_name?: unknown } | null;
+      cb({
+        final_text: typeof payload?.final_text === "string" ? payload.final_text : "",
+        mode: typeof payload?.mode === "string" ? payload.mode : "dictate",
+        app_name: typeof payload?.app_name === "string" ? payload.app_name : null,
+      });
+    }),
   onDictationPaused: (cb: (paused: boolean) => void) =>
     listen("dictation:paused", (e) => cb(Boolean((e.payload as { paused?: unknown } | null)?.paused))),
   onAppNavigate: (cb: (payload: { tab: string; section?: string }) => void) =>

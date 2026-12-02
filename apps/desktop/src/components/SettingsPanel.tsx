@@ -655,6 +655,7 @@ function PrivacySettings({ settings, t, onSave, onError }: Pick<Props, "settings
       <p className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm leading-relaxed text-warning">{t("settings.pendingDisclosure")}</p>
       <Field label={t("settings.retention")}><Select value={retention} onValueChange={(value) => setHistory({ ...history, retention_days: value === "forever" ? null : Number(value) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="forever">{t("settings.forever")}</SelectItem><SelectItem value="30">{t("settings.days", { n: 30 })}</SelectItem><SelectItem value="7">{t("settings.days", { n: 7 })}</SelectItem><SelectItem value="never">{t("settings.never")}</SelectItem></SelectContent></Select></Field>
       <ToggleRow label={t("settings.keepAudio")} description={t("settings.keepAudioHint")} checked={history.keep_audio} onChange={(checked) => setHistory({ ...history, keep_audio: checked })} />
+      <ToggleRow label={t("settings.autoRecover")} description={t("settings.autoRecoverHint")} checked={history.auto_recover_pending ?? true} onChange={(checked) => setHistory({ ...history, auto_recover_pending: checked })} />
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-muted-foreground">{t("settings.deleteRecordingsHint")}</span>
         <Button type="button" variant="outline" size="sm" onClick={() => setConfirmRecordings(true)}><Trash2 className="size-4" aria-hidden="true" />{t("settings.deleteRecordings")}</Button>

@@ -7,6 +7,14 @@ use std::time::Duration;
 
 pub const DEFAULT_PENDING_RETENTION_DAYS: u32 = 7;
 
+/// Automatic recovery gives up after this many attempts and leaves the task to
+/// the user, so an outage or a bad key never retries forever.
+pub const MAX_AUTO_RETRIES: u32 = 3;
+
+/// Delay before each automatic attempt: quick for a blip, then backing off so
+/// a longer outage is not hammered with uploads.
+pub const AUTO_RETRY_DELAYS_MS: [u64; MAX_AUTO_RETRIES as usize] = [30_000, 120_000, 600_000];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PendingStatus {
@@ -189,6 +197,27 @@ impl PendingTask {
     }
 }
 
+/// Oldest task that is due for another automatic attempt, if any. Only failed
+/// and interrupted tasks qualify: one that was already transcribed waits for
+/// the user, and one that never finished starting is left alone too.
+pub fn auto_retry_candidate(tasks: &[PendingTask], now_ms: u64) -> Option<&PendingTask> {
+    tasks
+        .iter()
+        .filter(|task| {
+            matches!(
+                task.status,
+                PendingStatus::Failed | PendingStatus::Interrupted
+            )
+        })
+        .filter(|task| task.attempts < MAX_AUTO_RETRIES)
+        .filter(|task| {
+            let delay =
+                AUTO_RETRY_DELAYS_MS[(task.attempts as usize).min(AUTO_RETRY_DELAYS_MS.len() - 1)];
+            now_ms.saturating_sub(task.updated_at_ms) >= delay
+        })
+        .min_by_key(|task| task.created_at_ms)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +278,45 @@ mod tests {
         assert!(task.expired(201 + week_ms, 7));
         assert!(task.expired(u64::MAX, 0));
         assert!(task.expired(u64::MAX, 31));
+    }
+
+    fn failed_task(id: &str, attempts: u32, updated_at_ms: u64) -> PendingTask {
+        let mut task = PendingTask::new(id.into(), "s".into(), SessionMode::Dictate);
+        task.status = PendingStatus::Failed;
+        task.attempts = attempts;
+        task.updated_at_ms = updated_at_ms;
+        task.created_at_ms = updated_at_ms;
+        task
+    }
+
+    #[test]
+    fn automatic_retry_waits_for_its_backoff_and_stops_after_the_cap() {
+        let tasks = vec![failed_task("a", 0, 1_000)];
+        assert!(auto_retry_candidate(&tasks, 30_999).is_none(), "too soon");
+        assert_eq!(
+            auto_retry_candidate(&tasks, 31_000).map(|task| task.id.as_str()),
+            Some("a")
+        );
+        // A second attempt waits longer than the first.
+        let tasks = vec![failed_task("a", 1, 1_000)];
+        assert!(auto_retry_candidate(&tasks, 60_000).is_none());
+        assert!(auto_retry_candidate(&tasks, 121_000).is_some());
+        // The cap leaves the task to the user.
+        let tasks = vec![failed_task("a", MAX_AUTO_RETRIES, 1_000)];
+        assert!(auto_retry_candidate(&tasks, u64::MAX).is_none());
+    }
+
+    #[test]
+    fn automatic_retry_skips_reviewable_tasks_and_picks_the_oldest_due_one() {
+        let mut review = failed_task("review", 0, 1_000);
+        review.status = PendingStatus::NeedsReview;
+        let mut interrupted = failed_task("older", 0, 1_000);
+        interrupted.status = PendingStatus::Interrupted;
+        interrupted.created_at_ms = 500;
+        let tasks = vec![review, failed_task("newer", 0, 1_000), interrupted];
+        assert_eq!(
+            auto_retry_candidate(&tasks, u64::MAX).map(|task| task.id.as_str()),
+            Some("older")
+        );
     }
 }

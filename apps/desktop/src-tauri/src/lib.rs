@@ -8,6 +8,7 @@ mod keys;
 mod pending;
 mod personalization;
 mod platform;
+mod recovery;
 mod tray;
 mod updater;
 
@@ -56,6 +57,7 @@ pub fn run() {
                 }
             }
             updater::init(&handle);
+            recovery::init(&handle);
             tray::init(&handle).map_err(|error| format!("tray initialization failed: {error}"))?;
             if let Err(e) = dictation::install_hotkey(&handle) {
                 eprintln!("hotkey unavailable: {e}");

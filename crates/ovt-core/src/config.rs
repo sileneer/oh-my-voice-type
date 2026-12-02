@@ -750,6 +750,9 @@ pub struct HistorySettings {
     pub keep_audio: bool,
     /// Retention for failed/interrupted pending tasks, in days.
     pub pending_retention_days: u32,
+    /// Retry interrupted takes in the background until they succeed or the
+    /// automatic attempt cap is reached.
+    pub auto_recover_pending: bool,
 }
 
 impl Default for HistorySettings {
@@ -758,6 +761,7 @@ impl Default for HistorySettings {
             retention_days: Some(30),
             keep_audio: false,
             pending_retention_days: 7,
+            auto_recover_pending: true,
         }
     }
 }

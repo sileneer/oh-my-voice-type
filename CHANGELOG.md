@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Interrupted takes recover on their own** (Settings → Privacy, on by default): a take that failed because the network or the provider was briefly down is retried in the background — up to three times with a growing pause — and the text is saved as *needs review* with a toast that opens History. Nothing is typed into another app, a take that already lost its recording is left for the user to discard, and switching the option off keeps recovery manual.
 - **Learn a name from any app** (Settings → Modes and hotkeys, unbound by default): select a word or name in any window, press the key, and it is added to the personal dictionary — the spelling is then used as a speech hint and prompt context everywhere. A toast confirms the term; a password field or an empty selection is not read, and a running take keeps the key quiet.
 - **Part progress for long takes**: when a recording is transcribed in several parts, the floating pill now reads *Transcribing part 2 of 3…* instead of an open-ended spinner, so a long take looks alive rather than stuck. Takes that fit in one upload keep the plain *Processing…* label.
 - **Skip an update version** (Settings → About → update panel): *Skip this version* stops the offer — including the tray and toolbar hints — until a newer release is published. The panel says which version is being skipped, and *Offer it again* brings the offer back after a check; the choice is saved with the other preferences.

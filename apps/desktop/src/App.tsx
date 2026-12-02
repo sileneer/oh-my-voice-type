@@ -107,6 +107,15 @@ export default function App() {
     void events.onSessionLevel((value) => setLevel(value)).then((u) => unlisteners.push(u));
     void events.onSessionOutcome(() => { activeSessionId.current = null; setLevel(0); void refreshPending(); }).then((u) => unlisteners.push(u));
     void events.onPendingChanged(() => void refreshPending()).then((u) => unlisteners.push(u));
+    // A take that failed earlier was retried in the background. It is stored as
+    // needs review rather than typed anywhere, so point at History.
+    void events.onPendingRecovered(() => {
+      const t = makeT(resolveLocale(localeRef.current));
+      notify.success(t("history.recoveredToast"), {
+        duration: 12000,
+        action: { label: t("history.recoveredToastAction"), onClick: () => navigate("history") },
+      });
+    }).then((u) => unlisteners.push(u));
     void events.onDictationPaused((value) => setPaused(value)).then((u) => unlisteners.push(u));
     void events.onAppNavigate(({ tab: next, section }) => {
       if (next === "home" || next === "history" || next === "settings") navigate(next);
