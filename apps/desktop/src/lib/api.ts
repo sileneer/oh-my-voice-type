@@ -360,6 +360,7 @@ export const api = {
   toggle: () => invoke<void>("dictation_toggle"),
   dictationPaused: () => invoke<boolean>("dictation_paused"),
   dictationPauseUntil: () => invoke<number | null>("dictation_pause_until"),
+  dictationPauseFor: (minutes: number) => invoke<boolean>("dictation_pause_for", { minutes }),
   setDictationPaused: (paused: boolean) => invoke<boolean>("set_dictation_paused", { paused }),
   cancel: () => invoke<void>("dictation_cancel"),
   /** Finish the take and send it for transcription (the pill's primary button). */

@@ -13,6 +13,36 @@ const ready = {
   message: null,
 };
 
+function homeProps(overrides: Partial<Parameters<typeof HomePage>[0]> = {}) {
+  return {
+    settings: structuredClone(mockSettings),
+    apiStatus: { asr: ready, llm: ready },
+    permissions: {},
+    session: "idle" as const,
+    mode: "dictate" as const,
+    targetLanguage: "English",
+    level: 0,
+    pendingCount: 0,
+    paused: false,
+    locale: "en" as const,
+    t: makeT("en"),
+    onOpenSettings: () => {},
+    onOpenHistory: () => {},
+    onOpenReview: () => {},
+    onModeChange: () => {},
+    onTargetChange: () => {},
+    onStart: () => {},
+    onCancel: () => {},
+    onResumeDictation: () => {},
+    onOpenHotkeys: () => {},
+    onTranslateSelection: () => {},
+    onLanguageChange: () => {},
+    onToneChange: () => {},
+    onRefreshPermissions: async () => {},
+    ...overrides,
+  };
+}
+
 describe("HomePage", () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -26,37 +56,22 @@ describe("HomePage", () => {
     );
     const user = userEvent.setup();
     const onOpenReview = vi.fn();
-    render(
-      <HomePage
-        settings={structuredClone(mockSettings)}
-        apiStatus={{ asr: ready, llm: ready }}
-        permissions={{}}
-        session="idle"
-        mode="dictate"
-        targetLanguage="English"
-        level={0}
-        pendingCount={0}
-        paused={false}
-        locale="en"
-        t={makeT("en")}
-        onOpenSettings={() => {}}
-        onOpenHistory={() => {}}
-        onOpenReview={onOpenReview}
-        onModeChange={() => {}}
-        onTargetChange={() => {}}
-        onStart={() => {}}
-        onCancel={() => {}}
-        onResumeDictation={() => {}}
-        onOpenHotkeys={() => {}}
-        onTranslateSelection={() => {}}
-        onLanguageChange={() => {}}
-        onToneChange={() => {}}
-        onRefreshPermissions={async () => {}}
-      />,
-    );
+    render(<HomePage {...homeProps({ onOpenReview })} />);
 
     expect(await screen.findByText("2 takes need review.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Review these" }));
     expect(onOpenReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses voice input for a chosen time", async () => {
+    installTauriMock();
+    const pause = vi.spyOn(api, "dictationPauseFor").mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(<HomePage {...homeProps()} />);
+
+    await user.click(screen.getByRole("button", { name: /Pause for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "30 minutes" }));
+
+    expect(pause).toHaveBeenCalledWith(30);
   });
 });

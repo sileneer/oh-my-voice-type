@@ -251,6 +251,14 @@ fn apply_paused(app: &AppHandle, paused: bool, until: Option<Duration>) -> bool 
     paused
 }
 
+/// Pause from the main window for a set time, like the tray's *Pause for…*.
+#[tauri::command]
+pub fn dictation_pause_for(app: AppHandle, minutes: u32) -> bool {
+    let minutes = minutes.clamp(1, 24 * 60);
+    pause_for(&app, Duration::from_secs(u64::from(minutes) * 60));
+    true
+}
+
 /// Unix time when a timed pause ends, or `None` for an indefinite pause.
 #[tauri::command]
 pub fn dictation_pause_until() -> Option<u64> {

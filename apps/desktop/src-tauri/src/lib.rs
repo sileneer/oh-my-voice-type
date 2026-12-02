@@ -165,6 +165,7 @@ pub fn run() {
             commands::dictation_toggle,
             commands::dictation_paused,
             commands::dictation_pause_until,
+            commands::dictation_pause_for,
             commands::set_dictation_paused,
             commands::session_start,
             commands::session_cancel,

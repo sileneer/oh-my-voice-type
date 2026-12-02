@@ -467,6 +467,7 @@ export function installTauriMock() {
         return undefined;
       }
       case "dictionary_list": return [{ term: "Qoder", hits: 7 }, { term: "WebView2", hits: 2 }, { term: "standby power", hits: 1 }];
+      case "dictation_pause_for": return true;
       case "dictionary_import": {
         const entries = [{ term: "Qoder" }, { term: "WebView2" }, { term: "standby power" }, { term: "Kubernetes" }];
         return { entries, added: 1 };

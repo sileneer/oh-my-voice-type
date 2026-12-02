@@ -5,6 +5,7 @@ import { notify } from "@/lib/notify";
 import { localizeHotkey, type Locale, type TFunc } from "@/i18n";
 import { formatWhen } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/app/PageHeader";
 import { PermissionList } from "@/components/app/PermissionList";
 import { DictationPanel } from "./DictationPanel";
@@ -117,6 +118,11 @@ export function HomePage({
   const insertRecent = async (id: string) => {
     try { await api.historyReinsert(id); notify.success(t("history.insertedAgain")); } catch (cause) { notify.error(String(cause)); }
   };
+  // The same timed pause as the tray menu, so a meeting can be paused from Home
+  // without hunting for the menu bar.
+  const pauseFor = async (minutes: number) => {
+    try { await api.dictationPauseFor(minutes); } catch (cause) { notify.error(String(cause)); }
+  };
 
   return (
     <>
@@ -141,6 +147,20 @@ export function HomePage({
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{pauseUntil ? t("home.pausedUntil", { time: new Date(pauseUntil).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : t("home.pausedHint")}</p>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={onResumeDictation}>{t("home.resumeDictation")}</Button>
+        </div>
+      )}
+      {!paused && (
+        <div className="mb-3 flex justify-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" size="sm"><Pause className="size-4" aria-hidden="true" />{t("home.pauseFor")}</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {[30, 60, 120].map((minutes) => (
+                <DropdownMenuItem key={minutes} onSelect={() => void pauseFor(minutes)}>{t("home.pauseMinutes", { n: minutes })}</DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       )}
       <DictationPanel
