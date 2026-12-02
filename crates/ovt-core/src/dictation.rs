@@ -664,8 +664,8 @@ pub fn unix_now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-pub fn prepare_audio(samples: &[f32], in_rate: u32) -> (Vec<u8>, f32) {
-    let (trimmed, _) = crate::wav::trim_silence(samples.to_vec(), in_rate, -45.0);
+pub fn prepare_audio(samples: Vec<f32>, in_rate: u32) -> (Vec<u8>, f32) {
+    let (trimmed, _) = crate::wav::trim_silence(samples, in_rate, -45.0);
     let resampled = if in_rate != crate::wav::TARGET_SAMPLE_RATE {
         crate::wav::resample(&trimmed, in_rate, crate::wav::TARGET_SAMPLE_RATE)
     } else {

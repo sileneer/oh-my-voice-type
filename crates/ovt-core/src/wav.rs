@@ -124,6 +124,163 @@ pub fn decode_pcm16_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32)> {
     Err(invalid("missing data chunk"))
 }
 
+/// Decode a 16-bit PCM WAV file straight into 16 kHz mono samples. The file is
+/// read in fixed blocks and resampled incrementally, so a meeting-length
+/// recording never needs its native-rate float buffer in memory at once. Used
+/// by a live session whose capture streamed to the pending file.
+pub fn decode_pcm16_wav_file_to_16k(path: &std::path::Path) -> Result<Vec<f32>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let invalid = |what: &str| Error::Audio(format!("unreadable WAV audio: {what}"));
+    let mut file = std::fs::File::open(path)
+        .map_err(|error| Error::Audio(format!("open recording: {error}")))?;
+    let file_len = file
+        .metadata()
+        .map_err(|error| Error::Audio(format!("stat recording: {error}")))?
+        .len();
+    let mut head = [0u8; 12];
+    file.read_exact(&mut head)
+        .map_err(|_| invalid("truncated header"))?;
+    if &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
+        return Err(invalid("not a RIFF/WAVE file"));
+    }
+    let mut format: Option<(u16, u32)> = None;
+    let mut cursor = 12u64;
+    loop {
+        if cursor + 8 > file_len {
+            return Err(invalid("missing data chunk"));
+        }
+        file.seek(SeekFrom::Start(cursor))
+            .map_err(|error| Error::Audio(format!("seek recording: {error}")))?;
+        let mut chunk = [0u8; 8];
+        file.read_exact(&mut chunk)
+            .map_err(|_| invalid("truncated chunk header"))?;
+        let size = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]) as u64;
+        if &chunk[0..4] == b"fmt " {
+            if size < 16 {
+                return Err(invalid("short fmt chunk"));
+            }
+            let mut fmt = [0u8; 16];
+            file.read_exact(&mut fmt)
+                .map_err(|_| invalid("truncated fmt chunk"))?;
+            let audio_format = u16::from_le_bytes([fmt[0], fmt[1]]);
+            let channels = u16::from_le_bytes([fmt[2], fmt[3]]);
+            let rate = u32::from_le_bytes([fmt[4], fmt[5], fmt[6], fmt[7]]);
+            let bits = u16::from_le_bytes([fmt[14], fmt[15]]);
+            if audio_format != 1 || bits != 16 || channels == 0 || rate == 0 {
+                return Err(invalid("only 16-bit PCM is supported"));
+            }
+            format = Some((channels, rate));
+        } else if &chunk[0..4] == b"data" {
+            let (channels, rate) = format.ok_or_else(|| invalid("data before fmt"))?;
+            let data_offset = cursor + 8;
+            let available = file_len.saturating_sub(data_offset);
+            // A header cut off before its last patch says zero; read what is there.
+            let len = if size == 0 || size > available {
+                available
+            } else {
+                size
+            };
+            file.seek(SeekFrom::Start(data_offset))
+                .map_err(|error| Error::Audio(format!("seek audio data: {error}")))?;
+            return read_pcm16_as_16k(&mut file, channels, rate, len as usize);
+        }
+        cursor = cursor
+            .saturating_add(8)
+            .saturating_add(size)
+            .saturating_add(size % 2);
+    }
+}
+
+/// Convert a PCM16 stream to 16 kHz mono, one fixed block at a time.
+fn read_pcm16_as_16k<R: std::io::Read>(
+    reader: &mut R,
+    channels: u16,
+    rate: u32,
+    data_len: usize,
+) -> Result<Vec<f32>> {
+    let channels = usize::from(channels);
+    let frame_bytes = 2 * channels;
+    if frame_bytes == 0 {
+        return Err(Error::Audio("unreadable WAV audio: no channels".into()));
+    }
+    let frames = data_len / frame_bytes;
+    let mut resampler = LinearDownsampler::new(rate, TARGET_SAMPLE_RATE);
+    let mut out = Vec::with_capacity(
+        ((frames as f64) * f64::from(TARGET_SAMPLE_RATE) / f64::from(rate)) as usize + 1,
+    );
+    let mut bytes = vec![0u8; 32 * 1024 * frame_bytes];
+    let mut mono: Vec<f32> = Vec::new();
+    let mut remaining = data_len;
+    while remaining >= frame_bytes {
+        let want = bytes.len().min(remaining) / frame_bytes * frame_bytes;
+        if want == 0 {
+            break;
+        }
+        reader
+            .read_exact(&mut bytes[..want])
+            .map_err(|error| Error::Audio(format!("read recording: {error}")))?;
+        remaining -= want;
+        mono.clear();
+        for frame in 0..want / frame_bytes {
+            let start = frame * frame_bytes;
+            let mut sum = 0.0f32;
+            for channel in 0..channels {
+                let at = start + channel * 2;
+                sum +=
+                    f32::from(i16::from_le_bytes([bytes[at], bytes[at + 1]])) / f32::from(i16::MAX);
+            }
+            mono.push(sum / channels as f32);
+        }
+        resampler.push(&mono, &mut out);
+    }
+    Ok(out)
+}
+
+/// Stateful linear resampler: input arrives in blocks, but the output stays
+/// continuous across block boundaries (it carries the last sample and the
+/// fractional position), so a long recording is not cut with clicks.
+struct LinearDownsampler {
+    /// Input samples per output sample.
+    step: f64,
+    /// Position of the next output sample within the current block.
+    pos: f64,
+    last: f32,
+}
+
+impl LinearDownsampler {
+    fn new(in_rate: u32, out_rate: u32) -> Self {
+        Self {
+            step: f64::from(in_rate) / f64::from(out_rate.max(1)),
+            pos: 0.0,
+            last: 0.0,
+        }
+    }
+
+    fn push(&mut self, input: &[f32], out: &mut Vec<f32>) {
+        if input.is_empty() {
+            return;
+        }
+        let len = input.len();
+        while self.pos < len as f64 {
+            let index = self.pos.floor() as isize;
+            let fraction = (self.pos - index as f64) as f32;
+            let at = |position: isize| -> f32 {
+                if position < 0 {
+                    self.last
+                } else {
+                    input[(position as usize).min(len - 1)]
+                }
+            };
+            let left = at(index);
+            let right = at(index + 1);
+            out.push(left + (right - left) * fraction);
+            self.pos += self.step;
+        }
+        self.pos -= len as f64;
+        self.last = input[len - 1];
+    }
+}
+
 /// Split a 16-bit mono WAV into parts no larger than `max_bytes`, header
 /// included. Each cut lands on the quietest 200 ms window before the limit, so
 /// a word is rarely cut in half when a provider rejects long uploads.
@@ -187,7 +344,8 @@ pub fn peak_dbfs(samples: &[f32]) -> f32 {
 }
 
 /// Trim leading/trailing near-silence. Keeps a 150ms air cushion around speech.
-pub fn trim_silence(samples: Vec<f32>, rate: u32, floor_db: f32) -> (Vec<f32>, bool) {
+/// Works in place: a long take must not be copied just to drop its edges.
+pub fn trim_silence(mut samples: Vec<f32>, rate: u32, floor_db: f32) -> (Vec<f32>, bool) {
     if samples.len() < (rate / 10) as usize {
         return (samples, false);
     }
@@ -208,9 +366,10 @@ pub fn trim_silence(samples: Vec<f32>, rate: u32, floor_db: f32) -> (Vec<f32>, b
     let pad = (rate / 6) as usize; // 166ms
     let start = (first * win).saturating_sub(pad);
     let end = ((last + 1) * win + pad).min(samples.len());
-    let trimmed: Vec<f32> = samples[start..end].to_vec();
-    let has_speech = peak_dbfs(&trimmed) > floor_db;
-    (trimmed, has_speech)
+    samples.drain(..start);
+    samples.truncate(end - start);
+    let has_speech = peak_dbfs(&samples) > floor_db;
+    (samples, has_speech)
 }
 
 /// Incremental mono PCM16 writer used by the durable pending recorder. The
@@ -349,6 +508,52 @@ mod tests {
         for (got, want) in samples.iter().zip(input) {
             assert!((got - want).abs() < 1e-3, "{got} vs {want}");
         }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn streaming_decode_matches_the_whole_buffer_resampler() {
+        let path =
+            std::env::temp_dir().join(format!("ovt-stream-16k-{}.wav", uuid::Uuid::new_v4()));
+        let rate = 48_000u32;
+        let total = rate as usize; // one second
+        {
+            let mut writer = StreamingWavWriter::create(&path, rate).unwrap();
+            // Write in callback-sized blocks so block-boundary continuity is
+            // actually exercised.
+            let mut written = 0;
+            while written < total {
+                let end = (written + 480).min(total);
+                let block: Vec<f32> = (written..end)
+                    .map(|i| ((i as f32) * 0.05).sin() * 0.4)
+                    .collect();
+                writer.write_samples(&block).unwrap();
+                written = end;
+            }
+            writer.finish().unwrap();
+        }
+        let streamed = decode_pcm16_wav_file_to_16k(&path).unwrap();
+        let (native, native_rate) = decode_pcm16_wav(&std::fs::read(&path).unwrap()).unwrap();
+        let expected = resample(&native, native_rate, TARGET_SAMPLE_RATE);
+        assert_eq!(streamed.len(), 16_000);
+        assert_eq!(streamed.len(), expected.len());
+        for (got, want) in streamed.iter().zip(expected.iter()) {
+            assert!((got - want).abs() < 1e-3, "{got} vs {want}");
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn streaming_decode_reads_a_wav_whose_header_was_never_patched() {
+        let path = std::env::temp_dir().join(format!("ovt-unpatched-{}.wav", uuid::Uuid::new_v4()));
+        let mut bytes = header(16_000, 0).to_vec();
+        for value in [1000i16, -1000, 2000] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        let samples = decode_pcm16_wav_file_to_16k(&path).unwrap();
+        assert_eq!(samples.len(), 3);
+        assert!((samples[0] - 1000.0 / f32::from(i16::MAX)).abs() < 1e-4);
         let _ = std::fs::remove_file(path);
     }
 

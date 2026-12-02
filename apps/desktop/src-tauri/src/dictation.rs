@@ -662,7 +662,7 @@ async fn run_session_inner(
         .join(format!("{}.wav", meta.pending_id));
     let capture: CaptureInfo = state.inserters.audio.start_pending(
         settings.audio.mic_device.as_deref(),
-        audio_path,
+        audio_path.clone(),
         // Decibels to a linear factor; flat input is exactly 1.0.
         10f32.powf(settings.audio.input_gain_db / 20.0),
     )?;
@@ -728,11 +728,14 @@ async fn run_session_inner(
                     stop = true;
                 }
                 let elapsed = recording_started.elapsed().as_secs();
-                if elapsed >= 480 && !duration_warned {
+                // Warn a minute before the configured limit; a limit this short
+                // has no room for a warning.
+                let limit = u64::from(settings.audio.max_recording_seconds);
+                if limit >= 180 && elapsed + 60 >= limit && !duration_warned {
                     duration_warned = true;
                     emit_warning(app, meta, "Recording is nearing the configured time limit.");
                 }
-                if elapsed >= u64::from(settings.audio.max_recording_seconds) {
+                if elapsed >= limit {
                     stop = true;
                 }
             }
@@ -784,7 +787,28 @@ async fn run_session_inner(
     set_phase(meta, Phase::Processing);
     emit_state(app, "processing", meta, None);
 
-    let (wav, peak) = audio::to_wav(&samples, rate);
+    // The pending take streamed to disk instead of staying in memory, so a
+    // meeting-length recording no longer scales with its length in RAM. Decode
+    // it straight to 16 kHz; the memory path remains for the microphone test
+    // and for a take whose file could not be written.
+    let (wav, peak) = if samples.is_empty() && state.inserters.audio.pending_frames() > 0 {
+        match ovt_core::wav::decode_pcm16_wav_file_to_16k(&audio_path) {
+            Ok(samples) => audio::to_wav(samples, ovt_core::wav::TARGET_SAMPLE_RATE),
+            Err(error) => {
+                // The recording was just written by this process, so a read
+                // failure is a real fault: keep it on the task instead of
+                // leaving a queued row that can never finish.
+                task.error = Some(error.to_string());
+                task.status = PendingStatus::Failed;
+                task.updated_at_ms = ovt_core::dictation::unix_now_ms();
+                pending.save(&task)?;
+                notify_pending(app);
+                return Err(error);
+            }
+        }
+    } else {
+        audio::to_wav(samples, rate)
+    };
     if let Err(error) = ovt_core::dictation::ensure_has_audio(peak) {
         // A silent take (accidental tap, muted mic) has nothing to recover;
         // keeping it would only add an un-retryable item to the recovery list.
@@ -1916,16 +1940,16 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
         crate::pending::resolve_audio_path(&commands::app_data_dir(), &task.audio_path)?;
     // A transcript that was already produced only needs the rewrite step.
     let wav = if task.raw_text.is_empty() {
-        let bytes = std::fs::read(&audio_path).map_err(|error| {
-            ovt_core::Error::Audio(format!(
-                "the recording for this session is missing ({error}); discard it"
-            ))
-        })?;
         // The pending file is untrimmed PCM at the microphone's native rate
-        // (often 48 kHz). Providers are told the payload is 16 kHz, so run it
-        // through the same trim/resample as a live session.
-        let (samples, rate) = ovt_core::wav::decode_pcm16_wav(&bytes)?;
-        let (wav, peak) = audio::to_wav(&samples, rate);
+        // (often 48 kHz). Decode it straight to 16 kHz so a meeting-length
+        // retry does not need its native-rate float buffer either.
+        let samples =
+            ovt_core::wav::decode_pcm16_wav_file_to_16k(&audio_path).map_err(|error| {
+                ovt_core::Error::Audio(format!(
+                    "the recording for this session is missing ({error}); discard it"
+                ))
+            })?;
+        let (wav, peak) = audio::to_wav(samples, ovt_core::wav::TARGET_SAMPLE_RATE);
         ovt_core::dictation::ensure_has_audio(peak)?;
         wav
     } else {

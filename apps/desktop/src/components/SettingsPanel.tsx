@@ -308,7 +308,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("settings.maxRecording")} hint={t("settings.maxRecordingHint")}>
           <div className="relative max-w-48">
-            <Input type="number" min={60} max={900} step={30} className="pr-12" value={audio.max_recording_seconds ?? 540} onChange={(event) => setAudio({ ...audio, max_recording_seconds: Number(event.target.value) })} />
+            <Input type="number" min={60} max={3600} step={30} className="pr-12" value={audio.max_recording_seconds ?? 540} onChange={(event) => setAudio({ ...audio, max_recording_seconds: Number(event.target.value) })} />
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{t("settings.secondsSuffix")}</span>
           </div>
         </Field>

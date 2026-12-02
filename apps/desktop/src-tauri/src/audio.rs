@@ -236,11 +236,14 @@ fn audio_thread(
                                     mono.push(value);
                                 }
                                 level.0.store(peak.to_bits(), Ordering::Relaxed);
-                                if let Ok(mut buffer) = buffer.lock() {
-                                    buffer.extend_from_slice(&mono);
-                                }
+                                // A durable take streams to its WAV file and is
+                                // decoded from there at stop, so a long meeting
+                                // does not grow the heap with every sample. The
+                                // microphone test has no file and keeps memory.
                                 if let Some(tx) = &audio_tx {
                                     let _ = tx.send(mono);
+                                } else if let Ok(mut buffer) = buffer.lock() {
+                                    buffer.extend_from_slice(&mono);
                                 }
                             },
                             |error| eprintln!("audio stream error: {error}"),
@@ -337,7 +340,7 @@ fn set_pending_error(slot: &Mutex<Option<String>>, error: ovt_core::Error) {
     *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(error.to_string());
 }
 
-pub fn to_wav(samples: &[f32], rate: u32) -> (Vec<u8>, f32) {
+pub fn to_wav(samples: Vec<f32>, rate: u32) -> (Vec<u8>, f32) {
     ovt_core::dictation::prepare_audio(samples, rate)
 }
 

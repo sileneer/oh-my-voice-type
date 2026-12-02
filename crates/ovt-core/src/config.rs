@@ -1030,9 +1030,9 @@ impl Settings {
                 "context.max_caret_chars must be between 0 and 4000",
             ));
         }
-        if !(60..=900).contains(&self.audio.max_recording_seconds) {
+        if !(60..=3600).contains(&self.audio.max_recording_seconds) {
             return Err(config_error(
-                "audio.max_recording_seconds must be between 60 and 900",
+                "audio.max_recording_seconds must be between 60 and 3600",
             ));
         }
         if let Some(seconds) = self.audio.auto_stop_silence_seconds {
@@ -1596,7 +1596,9 @@ mod tests {
         settings.context.max_caret_chars = 4000;
         settings.audio.max_recording_seconds = 59;
         assert!(settings.validate().is_err());
-        settings.audio.max_recording_seconds = 900;
+        settings.audio.max_recording_seconds = 3601;
+        assert!(settings.validate().is_err());
+        settings.audio.max_recording_seconds = 3600;
         settings.audio.auto_stop_silence_seconds = Some(1);
         assert!(settings.validate().is_err());
         settings.audio.auto_stop_silence_seconds = Some(11);

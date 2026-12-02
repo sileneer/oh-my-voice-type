@@ -662,7 +662,7 @@ fn recovered_native_rate_audio_is_normalised_to_16k() {
     let stored = wav::encode_wav_mono(&samples, 48_000);
     let (decoded, rate) = wav::decode_pcm16_wav(&stored).unwrap();
     assert_eq!(rate, 48_000);
-    let (payload, peak) = ovt_core::dictation::prepare_audio(&decoded, rate);
+    let (payload, peak) = ovt_core::dictation::prepare_audio(decoded, rate);
     let payload_rate = u32::from_le_bytes(payload[24..28].try_into().unwrap());
     assert_eq!(payload_rate, TARGET_SAMPLE_RATE);
     assert!(peak > -20.0);
@@ -953,7 +953,7 @@ fn prepare_audio_trims_and_resamples() {
     let mut samples = vec![0.0f32; rate as usize / 4];
     samples.extend((0..rate / 2).map(|i| ((i as f32) * 0.01).sin() * 0.25));
     samples.extend(vec![0.0f32; rate as usize / 4]);
-    let (wav_bytes, peak) = prepare_audio(&samples, rate);
+    let (wav_bytes, peak) = prepare_audio(samples, rate);
     assert_eq!(&wav_bytes[0..4], b"RIFF");
     assert!(peak > -20.0);
     let data_len = u32::from_le_bytes(wav_bytes[40..44].try_into().unwrap()) as usize;

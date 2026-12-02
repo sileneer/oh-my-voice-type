@@ -660,7 +660,7 @@ pub async fn transcribe_audio_file(
     // Decoding and resampling are CPU-bound; keep them off the async worker.
     let (wav, _peak) = tauri::async_runtime::spawn_blocking(move || {
         let (samples, rate) = crate::audio::decode_audio_file(&path)?;
-        let (wav, peak) = crate::audio::to_wav(&samples, rate);
+        let (wav, peak) = crate::audio::to_wav(samples, rate);
         ovt_core::dictation::ensure_has_audio(peak)?;
         Ok::<_, ovt_core::Error>((wav, peak))
     })
