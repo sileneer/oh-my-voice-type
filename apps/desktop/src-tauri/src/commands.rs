@@ -56,6 +56,7 @@ fn entries_matching(
     history
         .list_filtered(&HistoryFilter {
             limit: MAX_UNDO_ENTRIES,
+            offset: 0,
             ..filter.clone()
         })
         .map(|page| page.entries)
