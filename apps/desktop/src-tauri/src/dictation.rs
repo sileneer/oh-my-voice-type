@@ -606,10 +606,12 @@ async fn run_session_inner(
     let audio_path = commands::app_data_dir()
         .join("pending-audio")
         .join(format!("{}.wav", meta.pending_id));
-    let capture: CaptureInfo = state
-        .inserters
-        .audio
-        .start_pending(settings.audio.mic_device.as_deref(), audio_path)?;
+    let capture: CaptureInfo = state.inserters.audio.start_pending(
+        settings.audio.mic_device.as_deref(),
+        audio_path,
+        // Decibels to a linear factor; flat input is exactly 1.0.
+        10f32.powf(settings.audio.input_gain_db / 20.0),
+    )?;
     let now = ovt_core::dictation::unix_now_ms();
     if let Some(mut task) = pending.get(&meta.pending_id)? {
         task.sample_rate = capture.sample_rate;

@@ -766,6 +766,10 @@ pub struct AudioSettings {
     /// Play a short system sound when recording starts and stops, for the
     /// times the floating pill is out of sight.
     pub feedback_sounds: bool,
+    /// Software boost applied to the microphone signal before transcription,
+    /// in decibels (0–24). Quiet microphones become usable; loud rooms get
+    /// noisier, so the default is flat.
+    pub input_gain_db: f32,
 }
 
 impl Default for AudioSettings {
@@ -777,6 +781,7 @@ impl Default for AudioSettings {
             max_recording_seconds: 540,
             auto_stop_silence_seconds: None,
             feedback_sounds: false,
+            input_gain_db: 0.0,
         }
     }
 }
@@ -1010,6 +1015,9 @@ impl Settings {
                     "audio.auto_stop_silence_seconds must be off or between 2 and 10",
                 ));
             }
+        }
+        if !(0.0..=24.0).contains(&self.audio.input_gain_db) {
+            return Err(config_error("audio.input_gain_db must be between 0 and 24"));
         }
         if !(1..=30).contains(&self.history.pending_retention_days) {
             return Err(config_error(
@@ -1559,6 +1567,11 @@ mod tests {
         assert!(settings.validate().is_err());
         settings.audio.auto_stop_silence_seconds = Some(3);
         settings.validate().unwrap();
+        settings.audio.input_gain_db = 25.0;
+        assert!(settings.validate().is_err());
+        settings.audio.input_gain_db = 12.0;
+        settings.validate().unwrap();
+        settings.audio.input_gain_db = 0.0;
         settings.audio.auto_stop_silence_seconds = None;
         settings.validate().unwrap();
         settings.history.pending_retention_days = 0;

@@ -241,6 +241,15 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
           <p className="text-xs leading-relaxed text-muted-foreground">{t("settings.micTestHint")}</p>
         </div>
         <ToggleRow label={t("settings.prewarm")} description={t("settings.prewarmHint")} checked={audio.prewarm ?? false} onChange={(checked) => setAudio({ ...audio, prewarm: checked })} />
+        <Field label={t("settings.micBoost")} hint={t("settings.micBoostHint")}>
+          <Select value={String(audio.input_gain_db ?? 0)} onValueChange={(value) => setAudio({ ...audio, input_gain_db: Number(value) })}>
+            <SelectTrigger className="max-w-48"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">{t("settings.micBoostOff")}</SelectItem>
+              {[6, 12, 18].map((db) => <SelectItem key={db} value={String(db)}>{t("settings.micBoostDb", { n: db })}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </Field>
         <ToggleRow label={t("settings.muteOutput")} description={t("settings.muteOutputHint")} checked={audio.mute_output_while_dictating} onChange={(checked) => setAudio({ ...audio, mute_output_while_dictating: checked })} />
         <ToggleRow label={t("settings.feedbackSounds")} description={t("settings.feedbackSoundsHint")} checked={audio.feedback_sounds ?? false} onChange={(checked) => setAudio({ ...audio, feedback_sounds: checked })} />
       </Group>

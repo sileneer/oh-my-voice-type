@@ -19,6 +19,8 @@ enum AudioCmd {
     Start {
         device: Option<String>,
         pending_path: Option<PathBuf>,
+        /// Linear gain applied to every sample before it is stored or metered.
+        gain: f32,
         reply: Sender<Result<CaptureInfo>>,
     },
     Stop {
@@ -63,19 +65,26 @@ impl AudioHandle {
         }
     }
 
-    pub fn start_pending(&self, device: Option<&str>, path: PathBuf) -> Result<CaptureInfo> {
-        self.start_internal(device, Some(path))
+    pub fn start_pending(
+        &self,
+        device: Option<&str>,
+        path: PathBuf,
+        gain: f32,
+    ) -> Result<CaptureInfo> {
+        self.start_internal(device, Some(path), gain)
     }
 
     /// Level-only capture without a WAV file, used by the microphone test.
+    /// Always flat: the test reports the signal the microphone actually hears.
     pub fn start_level(&self, device: Option<&str>) -> Result<CaptureInfo> {
-        self.start_internal(device, None)
+        self.start_internal(device, None, 1.0)
     }
 
     fn start_internal(
         &self,
         device: Option<&str>,
         pending_path: Option<PathBuf>,
+        gain: f32,
     ) -> Result<CaptureInfo> {
         let (reply, rx) = channel();
         self.pending_frames.store(0, Ordering::SeqCst);
@@ -87,6 +96,7 @@ impl AudioHandle {
             .send(AudioCmd::Start {
                 device: device.map(str::to_string),
                 pending_path,
+                gain,
                 reply,
             })
             .map_err(|_| ovt_core::Error::Audio("audio thread unavailable".into()))?;
@@ -159,6 +169,7 @@ fn audio_thread(
                 AudioCmd::Start {
                     device,
                     pending_path,
+                    gain,
                     reply,
                 } => {
                     let result = (|| -> Result<CaptureInfo> {
@@ -220,7 +231,7 @@ fn audio_thread(
                                     for channel in 0..channels {
                                         sum += data[frame * channels + channel];
                                     }
-                                    let value = sum / channels as f32;
+                                    let value = amplify(sum / channels as f32, gain);
                                     peak = peak.max(value.abs());
                                     mono.push(value);
                                 }
@@ -328,4 +339,25 @@ fn set_pending_error(slot: &Mutex<Option<String>>, error: ovt_core::Error) {
 
 pub fn to_wav(samples: &[f32], rate: u32) -> (Vec<u8>, f32) {
     ovt_core::dictation::prepare_audio(samples, rate)
+}
+
+/// Apply the configured microphone boost, clipping at full scale so a loud
+/// input cannot wrap around into noise.
+fn amplify(value: f32, gain: f32) -> f32 {
+    (value * gain).clamp(-1.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::amplify;
+
+    #[test]
+    fn boost_is_linear_and_clips_at_full_scale() {
+        assert!((amplify(0.25, 2.0) - 0.5).abs() < f32::EPSILON);
+        assert!((amplify(-0.25, 2.0) + 0.5).abs() < f32::EPSILON);
+        assert_eq!(amplify(0.9, 4.0), 1.0);
+        assert_eq!(amplify(-0.9, 4.0), -1.0);
+        // Flat gain leaves the signal alone.
+        assert!((amplify(0.3, 1.0) - 0.3).abs() < f32::EPSILON);
+    }
 }
