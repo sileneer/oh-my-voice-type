@@ -613,6 +613,14 @@ export function installTauriMock() {
       }
       case "export_config": return true;
       case "import_config": return structuredClone(state);
+      case "export_personalization": return true;
+      case "import_personalization": {
+        state.dictation.snippets = [...(state.dictation.snippets ?? []), { trigger: "my address", text: "1 Main St" }];
+        state.dictation.replacements = [...(state.dictation.replacements ?? []), { from: "teh", to: "the" }];
+        state.dictation.app_tones = [...state.dictation.app_tones, { app: "Notion", style: "brief" }];
+        void emit("settings:changed", structuredClone(state));
+        return { snippets: 1, replacements: 1, app_rules: 1 };
+      }
       case "open_settings_folder": return undefined;
       case "open_logs_folder": return undefined;
       case "open_external_url": return undefined;

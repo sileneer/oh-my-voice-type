@@ -1645,6 +1645,88 @@ pub fn import_config(
     Ok(Some(imported))
 }
 
+/// *Export personalization*: snippets, replacement rules and app rules as one
+/// portable file. Provider keys, history and window preferences stay out, so
+/// the file is safe to hand to another machine.
+#[tauri::command(async)]
+pub fn export_personalization(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let settings = state.config.snapshot()?;
+    let file = ovt_core::config::PersonalizationFile::new(
+        settings.dictation.snippets,
+        settings.dictation.replacements,
+        settings.dictation.app_tones,
+    );
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("oh-my-voice-type personalization", &["json"])
+        .set_file_name("oh-my-voice-type-personalization.json")
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = path.into_path().map_err(|error| error.to_string())?;
+    let json = serde_json::to_string_pretty(&file).map_err(|error| error.to_string())?;
+    std::fs::write(path, json).map_err(|error| format!("write personalization file: {error}"))?;
+    Ok(true)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PersonalizationImport {
+    pub snippets: u64,
+    pub replacements: u64,
+    pub app_rules: u64,
+}
+
+/// *Import personalization*: merges a pack into the current settings. A cue,
+/// replacement source or app that already exists keeps the local version, so
+/// importing the same file twice changes nothing the second time.
+#[tauri::command(async)]
+pub fn import_personalization(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<PersonalizationImport>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("oh-my-voice-type personalization", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    let metadata = std::fs::metadata(&path)
+        .map_err(|error| format!("cannot open personalization file: {error}"))?;
+    if metadata.len() > 1024 * 1024 {
+        return Err("personalization file is larger than 1 MiB".into());
+    }
+    let json = std::fs::read_to_string(&path)
+        .map_err(|error| format!("read personalization file: {error}"))?;
+    let parsed = ovt_core::config::PersonalizationFile::parse(&json).map_err(|e| e.to_string())?;
+    let mut settings = state.config.snapshot()?;
+    let summary = PersonalizationImport {
+        snippets: ovt_core::config::merge_snippets(
+            &mut settings.dictation.snippets,
+            &parsed.snippets,
+        ),
+        replacements: ovt_core::config::merge_replacements(
+            &mut settings.dictation.replacements,
+            &parsed.replacements,
+        ),
+        app_rules: ovt_core::config::merge_app_rules(
+            &mut settings.dictation.app_tones,
+            &parsed.app_rules,
+        ),
+    };
+    if summary.snippets + summary.replacements + summary.app_rules > 0 {
+        let saved = state.config.save_general(settings)?;
+        let _ = app.emit("settings:changed", saved);
+    }
+    Ok(Some(summary))
+}
+
 #[tauri::command]
 pub async fn test_profile(
     state: State<'_, AppState>,

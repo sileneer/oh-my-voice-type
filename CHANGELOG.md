@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Carry your personalization to another machine** (Settings → Personalization → *Export pack* / *Import pack*): voice snippets, text replacement rules and app rules travel as one small JSON file, without history, recordings or provider keys. Importing merges instead of replacing — a cue, replacement source or app that already exists locally keeps the local version — and the toast reports how much came in.
 - **Send a chat message right after dictating** (Settings → Personalization → app rules → *Press Enter*): an app rule can now press Enter once the text lands, so a chat window sends without a second keypress. It is off by default and per app on purpose, waits briefly for an asynchronous paste, and a blocked keystroke only logs a warning — the transcript is already in the field either way.
 - **Pin a whole search result at once** (History): when filters are active, *Pin matched (N)* marks every matching entry as pinned in one step, and the same button becomes *Unpin matched (N)* under *Pinned only*. Pinned entries are what the retention cleanup keeps, so a search is now enough to protect a batch of keepers.
 - **AI cleanup during first-run setup**: the provider step now offers an optional AI-cleanup section with the same presets and key field as Settings → Providers, so the first dictation is not raw filler words just because the option was never found. It can be skipped, and custom endpoints still live in the full providers panel.

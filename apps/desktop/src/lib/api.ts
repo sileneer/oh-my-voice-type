@@ -445,6 +445,9 @@ export const api = {
     invoke<Settings>("set_active_profile", { role, id }),
   exportConfig: () => invoke<boolean>("export_config"),
   importConfig: () => invoke<Settings | null>("import_config"),
+  exportPersonalization: () => invoke<boolean>("export_personalization"),
+  importPersonalization: () =>
+    invoke<{ snippets: number; replacements: number; app_rules: number } | null>("import_personalization"),
   testProfile: (role: ProfileRole, id: string, mode: "check" | "request") =>
     invoke<ProfileTestResult>("test_profile", { role, id, mode }),
   listModels: (args: ListModelsRequest) =>

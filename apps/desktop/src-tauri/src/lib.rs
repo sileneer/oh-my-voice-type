@@ -214,6 +214,8 @@ pub fn run() {
             commands::set_active_profile,
             commands::export_config,
             commands::import_config,
+            commands::export_personalization,
+            commands::import_personalization,
             commands::test_profile,
             commands::list_models,
             commands::updater_status,

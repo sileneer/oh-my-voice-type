@@ -152,7 +152,7 @@ export default function SettingsPanel({ settings, apiStatus, t, locale, onSave, 
           <TabsContent forceMount className={`${KEEP_ALIVE} space-y-5`} value="providers">
             <div data-section="providers"><ProviderProfiles settings={settings} apiStatus={apiStatus} t={t} onChanged={configurationChanged} onError={onError} /></div>
           </TabsContent>
-          <TabsContent forceMount className={KEEP_ALIVE} value="personalization"><div data-section="personalization"><PersonalizationSettings settings={settings} t={t} onSave={save} onError={onError} /></div></TabsContent>
+          <TabsContent forceMount className={KEEP_ALIVE} value="personalization"><div data-section="personalization"><PersonalizationSettings settings={settings} t={t} onSave={save} onError={onError} onChanged={configurationChanged} /></div></TabsContent>
           <TabsContent forceMount className={KEEP_ALIVE} value="privacy"><div data-section="privacy"><PrivacySettings settings={settings} locale={locale} t={t} onSave={save} onError={onError} /></div></TabsContent>
           <TabsContent forceMount className={KEEP_ALIVE} value="about"><div data-section="about"><AboutSettings settings={settings} locale={locale} t={t} onSave={onSave} onError={onError} /></div></TabsContent>
         </div>
@@ -368,7 +368,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
   );
 }
 
-function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "settings" | "t" | "onSave" | "onError">) {
+function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pick<Props, "settings" | "t" | "onSave" | "onError" | "onChanged">) {
   const [dictation, setDictation] = useState(settings.dictation);
   const [entries, setEntries] = useState<DictionaryEntry[]>([]);
   const [term, setTerm] = useState("");
@@ -527,6 +527,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
           ))}
         </div>
       </Section>
+      <PersonalizationPack settings={settings} t={t} onError={onError} onChanged={onChanged} />
       <SnippetSettings settings={settings} t={t} onSave={onSave} onError={onError} />
       <ReplacementSettings settings={settings} t={t} onSave={onSave} onError={onError} />
       <PreviewSettings t={t} onError={onError} />
@@ -612,6 +613,49 @@ function ReplacementSettings({ settings, t, onSave, onError }: Pick<Props, "sett
           <Button type="button" variant="ghost" size="icon" className="mt-6" aria-label={t("common.delete")} onClick={() => setRules(rules.filter((_, i) => i !== index))}><X className="size-4" /></Button>
         </div>
       ))}
+    </Section>
+  );
+}
+
+/**
+ * A pack of the three personalization lists, so a careful setup (phrases,
+ * replacement rules, app rules) can move to another machine or be shared. The
+ * full settings export also exists, but it carries providers and preferences;
+ * this file is only the personalization.
+ */
+function PersonalizationPack({ settings, t, onError, onChanged }: Pick<Props, "settings" | "t" | "onError" | "onChanged">) {
+  const [busy, setBusy] = useState<"export" | "import" | null>(null);
+  const empty = (settings.dictation.snippets ?? []).length === 0
+    && (settings.dictation.replacements ?? []).length === 0
+    && settings.dictation.app_tones.length === 0;
+  const exportPack = async () => {
+    setBusy("export");
+    try {
+      if (await api.exportPersonalization()) notify.success(t("settings.personalizationExported"));
+    } catch (cause) { onError(String(cause)); } finally { setBusy(null); }
+  };
+  const importPack = async () => {
+    setBusy("import");
+    try {
+      const summary = await api.importPersonalization();
+      if (summary) {
+        notify.success(t("settings.personalizationImported", {
+          snippets: summary.snippets, replacements: summary.replacements, rules: summary.app_rules,
+        }));
+        await onChanged();
+      }
+    } catch (cause) { onError(String(cause)); } finally { setBusy(null); }
+  };
+  return (
+    <Section title={t("settings.personalizationPack")} description={t("settings.personalizationPackHint")}>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => void exportPack()} disabled={busy !== null || empty}>
+          {busy === "export" ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}{t("settings.personalizationExport")}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void importPack()} disabled={busy !== null}>
+          {busy === "import" ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Upload className="size-4" aria-hidden="true" />}{t("settings.personalizationImport")}
+        </Button>
+      </div>
     </Section>
   );
 }

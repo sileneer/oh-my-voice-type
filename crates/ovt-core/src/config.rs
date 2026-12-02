@@ -312,6 +312,82 @@ pub fn merge_replacements(existing: &mut Vec<Replacement>, incoming: &[Replaceme
     added
 }
 
+/// Shape of the file written by *Export personalization* and read by
+/// *Import personalization*: voice snippets, replacement rules and app rules,
+/// so a setup can move to another machine without the history or provider keys
+/// a full settings export carries.
+pub const PERSONALIZATION_FILE_APP: &str = "oh-my-voice-type";
+pub const PERSONALIZATION_FILE_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonalizationFile {
+    /// Always [`PERSONALIZATION_FILE_APP`]; a wrong file is rejected instead of
+    /// importing nothing silently.
+    pub app: String,
+    pub version: u32,
+    #[serde(default)]
+    pub snippets: Vec<Snippet>,
+    #[serde(default)]
+    pub replacements: Vec<Replacement>,
+    #[serde(default)]
+    pub app_rules: Vec<AppTone>,
+}
+
+impl PersonalizationFile {
+    pub fn new(
+        snippets: Vec<Snippet>,
+        replacements: Vec<Replacement>,
+        app_rules: Vec<AppTone>,
+    ) -> Self {
+        Self {
+            app: PERSONALIZATION_FILE_APP.to_string(),
+            version: PERSONALIZATION_FILE_VERSION,
+            snippets,
+            replacements,
+            app_rules,
+        }
+    }
+
+    pub fn parse(json: &str) -> crate::Result<Self> {
+        let file: PersonalizationFile = serde_json::from_str(json).map_err(|error| {
+            crate::Error::Config(format!(
+                "not an oh-my-voice-type personalization file: {error}"
+            ))
+        })?;
+        if file.app != PERSONALIZATION_FILE_APP || file.version != PERSONALIZATION_FILE_VERSION {
+            return Err(crate::Error::Config(format!(
+                "unsupported personalization file: app \"{}\" version {}",
+                file.app, file.version
+            )));
+        }
+        Ok(file)
+    }
+}
+
+/// Merge app rules from a personalization file: an app that already has a rule
+/// keeps the local one, a blank or unusable rule is skipped, and the
+/// case-insensitive uniqueness that settings validation enforces is respected.
+pub fn merge_app_rules(existing: &mut Vec<AppTone>, incoming: &[AppTone]) -> u64 {
+    let mut added = 0;
+    for rule in incoming {
+        let app = rule.app.trim();
+        if app.is_empty() || validate_style("application tone style", &rule.style).is_err() {
+            continue;
+        }
+        if existing
+            .iter()
+            .any(|current| current.app.trim().eq_ignore_ascii_case(app))
+        {
+            continue;
+        }
+        let mut rule = rule.clone();
+        rule.app = app.to_string();
+        existing.push(rule);
+        added += 1;
+    }
+    added
+}
+
 impl Default for DictationSettings {
     fn default() -> Self {
         Self {
@@ -2161,6 +2237,64 @@ mod tests {
         assert_eq!(added, 1);
         assert_eq!(replacements[0].to, "Kubernetes");
         assert_eq!(replacements[1].from, "my company");
+    }
+
+    #[test]
+    fn personalization_file_merges_without_overwriting_local_choices() {
+        let mut settings = Settings::default();
+        settings.dictation.app_tones = vec![AppTone {
+            app: "slack".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            copy_only: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
+            language: None,
+            punctuation_style: None,
+            translate_target: None,
+            mode: None,
+            skip_history: None,
+            disabled: None,
+            press_enter: Some(true),
+        }];
+        let file = PersonalizationFile::parse(
+            r#"{
+                "app": "oh-my-voice-type",
+                "version": 1,
+                "snippets": [
+                    {"trigger": "my email", "text": "me@example.com"},
+                    {"trigger": "  ", "text": "ignored"}
+                ],
+                "replacements": [{"from": "teh", "to": "the"}],
+                "app_rules": [
+                    {"app": "", "style": "ignored"},
+                    {"app": "Slack", "style": "terse"},
+                    {"app": " Notion ", "style": "brief"}
+                ]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            merge_snippets(&mut settings.dictation.snippets, &file.snippets),
+            1
+        );
+        assert_eq!(
+            merge_replacements(&mut settings.dictation.replacements, &file.replacements),
+            1
+        );
+        assert_eq!(
+            merge_app_rules(&mut settings.dictation.app_tones, &file.app_rules),
+            1
+        );
+        // The local Slack rule keeps sending Enter; only Notion was added.
+        assert_eq!(settings.dictation.app_tones.len(), 2);
+        assert_eq!(settings.dictation.app_tones[0].press_enter, Some(true));
+        assert_eq!(settings.dictation.app_tones[1].app, "Notion");
+        settings.validate().unwrap();
+
+        // A file from another app or a newer version is refused, not merged.
+        assert!(PersonalizationFile::parse(r#"{"app":"other","version":1}"#).is_err());
+        assert!(PersonalizationFile::parse(r#"{"app":"oh-my-voice-type","version":9}"#).is_err());
     }
 
     #[test]

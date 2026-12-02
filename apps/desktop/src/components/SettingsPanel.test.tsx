@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { api, type Settings } from "../lib/api";
@@ -101,5 +101,30 @@ describe("SettingsPanel", () => {
 
     expect(saved[saved.length - 1]?.dictation.app_tones[0]?.press_enter).toBe(true);
     expect(saved[saved.length - 1]?.dictation.app_tones[1]?.press_enter).toBeUndefined();
+  });
+
+  it("imports a personalization pack and reloads the settings", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    const settings = await api.getSettings();
+    let reloaded = 0;
+    render(
+      <SettingsPanel
+        settings={settings}
+        apiStatus={{ asr: ready, llm: ready }}
+        t={makeT("en")}
+        locale="en"
+        onSave={async () => {}}
+        onError={() => {}}
+        onChanged={async () => { reloaded += 1; }}
+        onApiStatusChanged={async () => {}}
+        section={{ id: "personalization", nonce: 0 }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Import pack" }));
+
+    // A successful import reloads the settings so the merged lists show up.
+    await waitFor(() => expect(reloaded).toBe(1));
   });
 });
