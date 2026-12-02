@@ -160,6 +160,19 @@ fn auto_check_enabled(app: &AppHandle) -> bool {
         .is_none_or(|settings| settings.ui.check_for_updates)
 }
 
+fn skipped_version(app: &AppHandle) -> Option<String> {
+    app.try_state::<crate::commands::AppState>()
+        .and_then(|state| state.config.snapshot().ok())
+        .and_then(|settings| settings.ui.skipped_version)
+        .map(|version| version.trim().to_string())
+        .filter(|version| !version.is_empty())
+}
+
+/// A release the user skipped stays hidden until something newer appears.
+fn is_skipped(version: &str, skipped: Option<&str>) -> bool {
+    skipped.is_some_and(|skipped| skipped == version.trim())
+}
+
 fn build_updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
     let mut builder = app.updater_builder().timeout(Duration::from_secs(60));
     if let Some(endpoint) = std::env::var(ENDPOINT_ENV)
@@ -221,6 +234,18 @@ pub async fn check(app: &AppHandle, kind: CheckKind) -> UpdaterSnapshot {
     match result {
         Ok(Some(update)) => {
             let info = update_info(&update);
+            // A skipped release is reported as up to date instead of offered
+            // again; a later version shows up normally.
+            if is_skipped(&info.version, skipped_version(app).as_deref()) {
+                *pending().lock().unwrap_or_else(|error| error.into_inner()) = None;
+                return publish(app, |snapshot| {
+                    snapshot.status = UpdaterStatus::UpToDate;
+                    snapshot.update = None;
+                    snapshot.progress = None;
+                    snapshot.message = None;
+                    snapshot.checked_at_ms = Some(now_ms());
+                });
+            }
             let is_new = current.update.as_ref().map(|known| &known.version) != Some(&info.version);
             *pending().lock().unwrap_or_else(|error| error.into_inner()) = Some(Arc::new(update));
             let snapshot = publish(app, |snapshot| {
@@ -270,6 +295,30 @@ fn friendly_error(message: &str) -> String {
         );
     }
     message.to_string()
+}
+
+/// Remember the offered release as skipped: it is not announced again, and
+/// update checks report "up to date" until a newer version exists.
+pub fn skip(app: &AppHandle) -> Result<UpdaterSnapshot, String> {
+    let snapshot = status();
+    let info = snapshot
+        .update
+        .clone()
+        .ok_or("there is no update to skip")?;
+    let state = app
+        .try_state::<crate::commands::AppState>()
+        .ok_or("settings are not ready yet")?;
+    let mut settings = state.config.snapshot()?;
+    settings.ui.skipped_version = Some(info.version);
+    state.config.save_general(settings)?;
+    *pending().lock().unwrap_or_else(|error| error.into_inner()) = None;
+    Ok(publish(app, |snapshot| {
+        snapshot.status = UpdaterStatus::UpToDate;
+        snapshot.update = None;
+        snapshot.progress = None;
+        snapshot.message = None;
+        snapshot.checked_at_ms = Some(now_ms());
+    }))
 }
 
 pub async fn install(app: &AppHandle) -> Result<(), String> {
@@ -383,5 +432,14 @@ mod tests {
     fn friendly_error_explains_missing_release() {
         let message = friendly_error("Could not fetch a valid release JSON from the remote");
         assert!(message.starts_with("No published release"));
+    }
+
+    #[test]
+    fn a_skipped_release_only_matches_its_own_version() {
+        assert!(is_skipped("0.1.5", Some("0.1.5")));
+        assert!(is_skipped(" 0.1.5 ", Some("0.1.5")));
+        assert!(!is_skipped("0.1.6", Some("0.1.5")));
+        assert!(!is_skipped("0.1.5", None));
+        assert!(!is_skipped("0.1.5", Some("   ")));
     }
 }

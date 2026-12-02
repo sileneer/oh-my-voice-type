@@ -210,7 +210,7 @@ export interface Settings {
     feedback_sounds?: boolean;
     input_gain_db?: number;
   };
-  ui: { locale: string; theme: string; onboarding_completed?: boolean | null; close_to_tray?: boolean; check_for_updates?: boolean; launch_at_login?: boolean };
+  ui: { locale: string; theme: string; onboarding_completed?: boolean | null; close_to_tray?: boolean; check_for_updates?: boolean; launch_at_login?: boolean; skipped_version?: string | null };
 }
 
 export interface HistoryEntry {
@@ -394,6 +394,7 @@ export const api = {
   dictionaryExport: () => invoke<boolean>("dictionary_export"),
   updaterStatus: () => invoke<UpdaterSnapshot>("updater_status"),
   updaterCheck: () => invoke<UpdaterSnapshot>("updater_check"),
+  updaterSkip: () => invoke<UpdaterSnapshot>("updater_skip"),
   updaterInstall: () => invoke<void>("updater_install"),
   updaterRestart: () => invoke<void>("updater_restart"),
   copyText: (text: string) => invoke<void>("copy_text", { text }),

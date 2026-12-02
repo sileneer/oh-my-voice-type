@@ -8,6 +8,7 @@ import { makeT } from "../i18n";
 const mocks = vi.hoisted(() => ({
   updaterStatus: vi.fn(),
   updaterCheck: vi.fn(),
+  updaterSkip: vi.fn(),
   updaterInstall: vi.fn(),
   updaterRestart: vi.fn(),
   onUpdaterChanged: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("../lib/api", () => ({
   api: {
     updaterStatus: mocks.updaterStatus,
     updaterCheck: mocks.updaterCheck,
+    updaterSkip: mocks.updaterSkip,
     updaterInstall: mocks.updaterInstall,
     updaterRestart: mocks.updaterRestart,
   },
@@ -57,6 +59,32 @@ describe("UpdatePanel", () => {
     expect(screen.getByText("Faster dictation")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Download and install" }));
     expect(mocks.updaterInstall).toHaveBeenCalledOnce();
+  });
+
+  it("skips the offered version until something newer appears", async () => {
+    mocks.updaterStatus.mockResolvedValue(available);
+    mocks.updaterSkip.mockResolvedValue(snapshot({ status: "up-to-date", checked_at_ms: Date.now() }));
+    renderPanel();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Skip this version" }));
+    expect(mocks.updaterSkip).toHaveBeenCalledOnce();
+    expect(await screen.findByText("You are up to date.")).toBeInTheDocument();
+  });
+
+  it("offers a skipped version again when asked", async () => {
+    mocks.updaterStatus.mockResolvedValue(snapshot({ status: "up-to-date" }));
+    mocks.updaterCheck.mockResolvedValue(available);
+    const skipped = structuredClone(mockSettings);
+    skipped.ui.skipped_version = "0.2.0";
+    const onSave = vi.fn(async (_settings: Settings) => {});
+    render(<UpdatePanel settings={skipped} locale="en" t={t} onSave={onSave} onError={vi.fn()} />);
+
+    expect(await screen.findByText(/You are skipping version 0\.2\.0/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Offer it again" }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(onSave.mock.calls[0]?.[0].ui.skipped_version).toBeNull();
+    expect(await screen.findByText("Version 0.2.0 is available.")).toBeInTheDocument();
   });
 
   it("offers a restart once the update is installed", async () => {

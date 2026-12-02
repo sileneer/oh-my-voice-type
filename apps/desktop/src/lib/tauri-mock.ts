@@ -31,7 +31,7 @@ export const mockSettings: Settings = {
   context: { include_app_context: true, include_caret_context: false, max_caret_chars: 300 },
   history: { retention_days: 30, keep_audio: false, pending_retention_days: 7 },
   audio: { mic_device: null, mute_output_while_dictating: false, prewarm: true, max_recording_seconds: 540, auto_stop_silence_seconds: null, feedback_sounds: false, input_gain_db: 0 },
-  ui: { locale: "en", theme: "system", onboarding_completed: true, close_to_tray: true, check_for_updates: true, launch_at_login: false },
+  ui: { locale: "en", theme: "system", onboarding_completed: true, close_to_tray: true, check_for_updates: true, launch_at_login: false, skipped_version: null },
 };
 
 const sampleTexts = [
@@ -413,6 +413,7 @@ export function installTauriMock() {
         ? { status: "available", current_version: "0.1.0", update: { version: "0.2.0", notes: "## What's Changed\n- Faster dictation start\n- Signed in-app updates", pub_date: new Date().toISOString() }, progress: null, message: null, checked_at_ms: Date.now() }
         : { status: "up-to-date", current_version: "0.1.0", update: null, progress: null, message: null, checked_at_ms: Date.now() };
       case "updater_install": return undefined;
+      case "updater_skip": return { status: "up-to-date", current_version: "0.1.0", update: null, progress: null, message: null, checked_at_ms: Date.now() };
       case "updater_restart": return undefined;
       case "session_start": {
         if (dictationPaused) throw new Error("dictation is paused — resume it from the tray menu or the Home banner");

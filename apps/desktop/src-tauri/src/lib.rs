@@ -134,6 +134,7 @@ pub fn run() {
             commands::list_models,
             commands::updater_status,
             commands::updater_check,
+            commands::updater_skip,
             commands::updater_install,
             commands::updater_restart,
             commands::open_settings_folder,

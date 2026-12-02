@@ -37,6 +37,13 @@ export function UpdatePanel({ settings, locale, t, onSave, onError }: Props) {
   const check = () => run(async () => setSnapshot(await api.updaterCheck()));
   const install = () => run(() => api.updaterInstall());
   const restart = () => run(() => api.updaterRestart());
+  // Skipping stores the version; checks then report "up to date" until a newer
+  // release appears. Clearing it brings the offer back.
+  const skipVersion = () => run(async () => setSnapshot(await api.updaterSkip()));
+  const stopSkipping = () => run(async () => {
+    await onSave({ ...settings, ui: { ...settings.ui, skipped_version: null } });
+    setSnapshot(await api.updaterCheck());
+  });
   const toggleAuto = (checked: boolean) => run(async () => {
     setAutoCheck(checked);
     try {
@@ -49,6 +56,7 @@ export function UpdatePanel({ settings, locale, t, onSave, onError }: Props) {
 
   const status = snapshot?.status ?? "idle";
   const update = snapshot?.update ?? null;
+  const skipped = settings.ui.skipped_version ?? null;
   const working = busy || status === "checking" || status === "downloading" || status === "installing";
   const canInstall = update !== null && (status === "available" || status === "error");
   const showProgress = status === "downloading" || status === "installing";
@@ -77,6 +85,11 @@ export function UpdatePanel({ settings, locale, t, onSave, onError }: Props) {
                 <Download className="size-4" aria-hidden="true" />{t("settings.updateInstall")}
               </Button>
             )}
+            {canInstall && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => void skipVersion()} disabled={working}>
+                {t("settings.updateSkip")}
+              </Button>
+            )}
             {status === "ready" && (
               <Button type="button" size="sm" onClick={() => void restart()} disabled={busy}>
                 <RotateCw className="size-4" aria-hidden="true" />{t("settings.updateRestart")}
@@ -90,6 +103,14 @@ export function UpdatePanel({ settings, locale, t, onSave, onError }: Props) {
           </div>
         )}
         {canInstall && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t("settings.updateInstallHint")}</p>}
+        {skipped && (
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            {t("settings.updateSkipped", { version: skipped })}{" "}
+            <Button type="button" variant="link" size="sm" className="h-auto p-0 align-baseline" onClick={() => void stopSkipping()} disabled={busy}>
+              {t("settings.updateUnskip")}
+            </Button>
+          </p>
+        )}
         {showNotes && update && (
           <div className="mt-4 border-t border-border pt-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

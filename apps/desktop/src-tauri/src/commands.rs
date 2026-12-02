@@ -759,6 +759,12 @@ pub async fn updater_check(app: AppHandle) -> Result<crate::updater::UpdaterSnap
     Ok(crate::updater::check(&app, crate::updater::CheckKind::Manual).await)
 }
 
+/// Stop offering the release currently on screen until something newer ships.
+#[tauri::command(async)]
+pub async fn updater_skip(app: AppHandle) -> Result<crate::updater::UpdaterSnapshot, String> {
+    crate::updater::skip(&app)
+}
+
 #[tauri::command]
 pub async fn updater_install(app: AppHandle) -> Result<(), String> {
     crate::updater::install(&app).await
