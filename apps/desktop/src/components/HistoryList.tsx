@@ -472,6 +472,26 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       setExporting(false);
     }
   };
+  // The takes the filters match as one clipboard blob: pasting a week of
+  // dictations into a document should not require an exported file.
+  const copyMatched = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const all = await collectAllEntries();
+      const text = all
+        .map((entry) => entry.final_text || entry.raw_text)
+        .filter((value) => value.trim() !== "")
+        .join("\n\n");
+      if (!text) return;
+      await api.copyText(text);
+      notify.success(t("history.copiedEntries", { n: all.length }));
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setExporting(false);
+    }
+  };
   const exportBackup = async () => {
     if (exporting) return;
     setExporting(true);
@@ -525,6 +545,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
               {filtered && <DropdownMenuLabel className="max-w-64 text-xs font-normal text-muted-foreground">{t("history.exportFilteredHint", { n: total })}</DropdownMenuLabel>}
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportAll()}>{t("history.exportMarkdown")}</DropdownMenuItem>
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportCsv()}>{t("history.exportCsv")}</DropdownMenuItem>
+              <DropdownMenuItem disabled={total === 0} onSelect={() => void copyMatched()}>{t("history.copyEntries", { n: total })}</DropdownMenuItem>
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportBackup()}>{t("history.exportBackup")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

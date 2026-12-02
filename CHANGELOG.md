@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Copy the matching takes as one block** (History → Export → *Copy as text (N)*): the entries the active filters match go to the clipboard as plain text separated by blank lines, ready to paste into a document or a chat without exporting a file. It follows the search and filters exactly like the Markdown and CSV exports.
 - **Manage a large personal dictionary** (Settings → Personalization → *Personal dictionary*): each term now shows how often it was used (`7×`), so a stale entry stands out, and a *Most used / A–Z* button switches the ordering — usage order by default, alphabetical when you are looking for a known spelling. Filtering, renaming and deleting work the same in both orders.
 - **Search the whole history from the recent-results palette**: typing in the palette (the *Recent results* hotkey) now queries every stored take after a short pause instead of only filtering the twenty newest, so an older phrase can be found and typed without opening the main window. It shows *Searching all history…* while the query runs and names the query when nothing matches; Enter, copy, pin and delete work on the results as before.
 - **See how long a take was** (History → details): the metadata grid now shows the word count, using the same rule as the Home statistics — one word per Chinese/Japanese character, one per Latin word run — so a long take is easy to tell apart from a one-liner.

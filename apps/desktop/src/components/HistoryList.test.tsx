@@ -172,6 +172,25 @@ describe("HistoryList", () => {
     expect(await screen.findByText("No records match these filters.")).toBeInTheDocument();
   });
 
+  it("copies the matching entries as one text block", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    const copy = vi.spyOn(api, "copyText").mockResolvedValue(undefined);
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.type(screen.getByRole("textbox", { name: "Search history…" }), "standby");
+    expect(await screen.findByText("14 dictations stored locally")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy as text (14)" }));
+
+    await waitFor(() => expect(copy).toHaveBeenCalledTimes(1));
+    const text = copy.mock.calls[0][0];
+    expect(text.split("\n\n")).toHaveLength(14);
+    expect(text).toContain("standby power");
+  });
+
   it("edits a stored transcript before reusing it", async () => {
     installTauriMock();
     const user = userEvent.setup();
