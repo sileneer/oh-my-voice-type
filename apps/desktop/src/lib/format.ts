@@ -40,6 +40,33 @@ export function minutesSaved(words: number): number {
   return words / TYPING_WPM - words / SPEAKING_WPM;
 }
 
+const CJK_CHAR = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]|[\u{20000}-\u{2FA1F}]/u;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Words in a transcript, mirroring the Rust `count_words` behind the Home
+ * statistics: one word per CJK character, one per Latin/number run, with
+ * apostrophes and hyphens allowed inside a word.
+ */
+export function countWords(text: string): number {
+  let words = 0;
+  let inWord = false;
+  for (const char of text) {
+    if (CJK_CHAR.test(char)) {
+      words += 1;
+      inWord = false;
+    } else if (WORD_CHAR.test(char) || (inWord && (char === "'" || char === "’" || char === "-"))) {
+      if (!inWord) {
+        words += 1;
+        inWord = true;
+      }
+    } else {
+      inWord = false;
+    }
+  }
+  return words;
+}
+
 /** Local midnight of `now`, in Unix milliseconds. */
 export function startOfLocalDay(now: Date = new Date()): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();

@@ -9,7 +9,7 @@ import {
 } from "../lib/api";
 import { notify } from "../lib/notify";
 import { localizeHotkey, translationTargets, type Locale, type MessageKey, type TFunc } from "../i18n";
-import { type DiffPart, diffWords, formatWhen, buildHistoryCsv, buildHistoryMarkdown, highlightParts } from "../lib/format";
+import { type DiffPart, diffWords, formatWhen, buildHistoryCsv, buildHistoryMarkdown, highlightParts, countWords } from "../lib/format";
 import { localizeMessage } from "../lib/messages";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
@@ -893,6 +893,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
             </section>
           )}
           <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div><dt className="text-xs text-muted-foreground">{t("history.words")}</dt><dd>{countWords(entry.final_text || entry.raw_text)}</dd></div>
             <div><dt className="text-xs text-muted-foreground">ASR</dt><dd>{entry.asr_ms == null ? "—" : `${entry.asr_ms} ms`}</dd></div>
             <div><dt className="text-xs text-muted-foreground">LLM</dt><dd>{entry.cleanup_ms == null ? "—" : `${entry.cleanup_ms} ms`}</dd></div>
             <div><dt className="text-xs text-muted-foreground">{t("history.filter.delivery")}</dt><dd><DeliveryBadge entry={entry} t={t} /></dd></div>

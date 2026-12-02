@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { buildHistoryCsv, buildHistoryMarkdown, diffWords, formatBytes, formatWhen, highlightParts, minutesSaved, startOfLocalDay } from "./format";
+import { buildHistoryCsv, buildHistoryMarkdown, countWords, diffWords, formatBytes, formatWhen, highlightParts, minutesSaved, startOfLocalDay } from "./format";
 
 const now = new Date(2026, 10, 26, 15, 0);
+
+describe("countWords", () => {
+  it("counts across scripts the way Home statistics do", () => {
+    expect(countWords("Hello, world.")).toBe(2);
+    expect(countWords("don't stop-gap")).toBe(2);
+    expect(countWords("用Rust写的3个工具")).toBe(8);
+    expect(countWords("  ")).toBe(0);
+    expect(countWords("")).toBe(0);
+  });
+});
 
 describe("formatWhen", () => {
   it("names today and yesterday", () => {

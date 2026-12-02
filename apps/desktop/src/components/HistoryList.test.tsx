@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { installTauriMock } from "../lib/tauri-mock";
 import { api } from "../lib/api";
+import { countWords } from "../lib/format";
 import { makeT } from "../i18n";
 import HistoryList from "./HistoryList";
 
@@ -188,6 +189,21 @@ describe("HistoryList", () => {
 
     await waitFor(() => expect(sheet.textContent).toContain("Edited transcript"));
     expect(within(sheet).queryByRole("textbox", { name: "Edit text" })).not.toBeInTheDocument();
+  });
+
+  it("shows how many words the entry holds", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+    const page = await api.historyList({ limit: 1, offset: 0 });
+    const text = page.entries[0].final_text || page.entries[0].raw_text;
+
+    await screen.findByText("55 dictations stored locally");
+    await user.click(screen.getAllByRole("button", { name: "Details" })[0]);
+    const sheet = await screen.findByRole("dialog");
+
+    expect(within(sheet).getByText("Words")).toBeInTheDocument();
+    expect(within(sheet).getByText(String(countWords(text)))).toBeInTheDocument();
   });
 
   it("reprocesses a transcript into notes as a new entry", async () => {
