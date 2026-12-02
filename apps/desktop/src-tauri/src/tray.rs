@@ -14,7 +14,10 @@ const TRAY_ID: &str = "ovt-tray";
 struct TrayItems {
     show: MenuItem<Wry>,
     pause: CheckMenuItem<Wry>,
-    pause_hour: MenuItem<Wry>,
+    pause_menu: Submenu<Wry>,
+    pause_30: MenuItem<Wry>,
+    pause_60: MenuItem<Wry>,
+    pause_120: MenuItem<Wry>,
     dictate: MenuItem<Wry>,
     translate: MenuItem<Wry>,
     edit: MenuItem<Wry>,
@@ -57,10 +60,21 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&recent[3])
         .item(&recent[4])
         .build()?;
+    let pause_30 = item("pause_30")?;
+    let pause_60 = item("pause_60")?;
+    let pause_120 = item("pause_120")?;
+    let pause_menu = SubmenuBuilder::new(app, "Pause for…")
+        .item(&pause_30)
+        .item(&pause_60)
+        .item(&pause_120)
+        .build()?;
     let items = TrayItems {
         show: item("show")?,
         pause: CheckMenuItem::with_id(app, "pause", "pause", true, false, None::<&str>)?,
-        pause_hour: item("pause_hour")?,
+        pause_menu,
+        pause_30,
+        pause_60,
+        pause_120,
         dictate: item("dictate")?,
         translate: item("translate")?,
         edit: item("edit")?,
@@ -82,7 +96,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.show)
         .separator()
         .item(&items.pause)
-        .item(&items.pause_hour)
+        .item(&items.pause_menu)
         .separator()
         .item(&items.dictate)
         .item(&items.translate)
@@ -211,11 +225,12 @@ pub fn update(app: &AppHandle) {
         },
     ));
     let _ = items.pause.set_enabled(true);
-    set(
-        &items.pause_hour,
-        label("Pause for 1 hour", "暂停 1 小时"),
-        !active && !paused,
-    );
+    let _ = items.pause_menu.set_text(label("Pause for…", "暂停…"));
+    let _ = items.pause_menu.set_enabled(!active && !paused);
+    let timed_pause = !active && !paused;
+    set(&items.pause_30, label("30 minutes", "30 分钟"), timed_pause);
+    set(&items.pause_60, label("1 hour", "1 小时"), timed_pause);
+    set(&items.pause_120, label("2 hours", "2 小时"), timed_pause);
     // Starting anything while paused would only show the same refusal, so the
     // menu says "paused" instead of offering dead entries.
     set(&items.dictate, label("Dictate", "听写"), !active && !paused);
@@ -323,7 +338,9 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "pause" => {
             crate::commands::set_paused(app, !crate::commands::is_paused(app));
         }
-        "pause_hour" => crate::commands::pause_for(app, std::time::Duration::from_secs(3600)),
+        "pause_30" => crate::commands::pause_for(app, std::time::Duration::from_secs(30 * 60)),
+        "pause_60" => crate::commands::pause_for(app, std::time::Duration::from_secs(60 * 60)),
+        "pause_120" => crate::commands::pause_for(app, std::time::Duration::from_secs(120 * 60)),
         "dictate" => spawn_start(app, SessionMode::Dictate),
         "translate" => spawn_start(app, SessionMode::Translate),
         "edit" => spawn_start(app, SessionMode::EditSelection),

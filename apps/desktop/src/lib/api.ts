@@ -349,6 +349,7 @@ export const api = {
   permissionStatus: () => invoke<Record<string, string>>("permission_status"),
   toggle: () => invoke<void>("dictation_toggle"),
   dictationPaused: () => invoke<boolean>("dictation_paused"),
+  dictationPauseUntil: () => invoke<number | null>("dictation_pause_until"),
   setDictationPaused: (paused: boolean) => invoke<boolean>("set_dictation_paused", { paused }),
   cancel: () => invoke<void>("dictation_cancel"),
   /** Finish the take and send it for transcription (the pill's primary button). */

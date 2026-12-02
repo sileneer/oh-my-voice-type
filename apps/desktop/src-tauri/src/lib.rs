@@ -81,6 +81,7 @@ pub fn run() {
             commands::permission_status,
             commands::dictation_toggle,
             commands::dictation_paused,
+            commands::dictation_pause_until,
             commands::set_dictation_paused,
             commands::session_start,
             commands::session_cancel,

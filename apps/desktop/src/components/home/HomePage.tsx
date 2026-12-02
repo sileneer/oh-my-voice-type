@@ -100,6 +100,15 @@ export function HomePage({
     setRefreshing(true);
     try { await onRefreshPermissions(); } finally { setRefreshing(false); }
   };
+  // A timed pause from the tray names the hour it ends, so "paused" is not a
+  // mystery state that might last all day.
+  const [pauseUntil, setPauseUntil] = useState<number | null>(null);
+  useEffect(() => {
+    if (!paused) { setPauseUntil(null); return; }
+    let active = true;
+    void api.dictationPauseUntil().then((until) => { if (active) setPauseUntil(until); }).catch(() => {});
+    return () => { active = false; };
+  }, [paused]);
   const copyRecent = async (text: string) => {
     try { await api.copyText(text); notify.success(t("common.copied")); } catch (cause) { notify.error(String(cause)); }
   };
@@ -129,7 +138,7 @@ export function HomePage({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/25 bg-warning/10 p-4" role="status">
           <div className="min-w-0">
             <p className="flex items-center gap-2 text-sm font-medium"><Pause className="size-4 text-warning" aria-hidden="true" />{t("home.pausedTitle")}</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("home.pausedHint")}</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{pauseUntil ? t("home.pausedUntil", { time: new Date(pauseUntil).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : t("home.pausedHint")}</p>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={onResumeDictation}>{t("home.resumeDictation")}</Button>
         </div>

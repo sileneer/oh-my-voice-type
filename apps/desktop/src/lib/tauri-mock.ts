@@ -481,6 +481,8 @@ export function installTauriMock() {
       }
       case "dictation_paused":
         return dictationPaused;
+      case "dictation_pause_until":
+        return null;
       case "set_dictation_paused": {
         dictationPaused = args.paused === true;
         void emit("dictation:paused", { paused: dictationPaused });

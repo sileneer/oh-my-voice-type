@@ -7,7 +7,7 @@ use ovt_core::config::{AsrProfile, LlmProfile, Settings};
 use ovt_core::history::{HistoryEntry, HistoryFilter};
 use ovt_core::providers::{CleanupRequest, TranscribeRequest};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -28,6 +28,10 @@ pub struct AppState {
 /// Deadline of a timed pause from the tray. `None` for an indefinite pause or
 /// once the user resumed by hand.
 static PAUSE_DEADLINE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+/// The same deadline in Unix milliseconds, for the Home banner: an `Instant`
+/// cannot be turned into a wall-clock time after the fact. 0 = untimed.
+static PAUSE_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 
 fn pause_deadline() -> std::sync::MutexGuard<'static, Option<Instant>> {
     PAUSE_DEADLINE
@@ -212,20 +216,38 @@ pub fn set_dictation_paused(app: AppHandle, paused: bool) -> bool {
 
 pub fn set_paused(app: &AppHandle, paused: bool) -> bool {
     // An explicit pause or resume replaces any timed pause: the user decided.
-    *pause_deadline() = None;
+    apply_paused(app, paused, None)
+}
+
+/// Shared by a manual pause, a timed pause and the timer that ends it, so the
+/// deadline, the menu check mark and every window always change together.
+fn apply_paused(app: &AppHandle, paused: bool, until: Option<Duration>) -> bool {
+    let until_ms =
+        until.map(|duration| ovt_core::dictation::unix_now_ms() + duration.as_millis() as u64);
+    *pause_deadline() = until.map(|duration| Instant::now() + duration);
+    PAUSE_UNTIL_MS.store(until_ms.unwrap_or(0), Ordering::Relaxed);
     if let Some(state) = app.try_state::<AppState>() {
         state.paused.store(paused, Ordering::Relaxed);
     }
     crate::tray::update(app);
-    let _ = app.emit("dictation:paused", serde_json::json!({ "paused": paused }));
+    let _ = app.emit(
+        "dictation:paused",
+        serde_json::json!({ "paused": paused, "until_ms": until_ms }),
+    );
     paused
+}
+
+/// Unix time when a timed pause ends, or `None` for an indefinite pause.
+#[tauri::command]
+pub fn dictation_pause_until() -> Option<u64> {
+    let until = PAUSE_UNTIL_MS.load(Ordering::Relaxed);
+    (until > 0).then_some(until)
 }
 
 /// Pause for a while and switch dictation back on by itself: a meeting ends,
 /// and forgetting to resume is silent.
 pub fn pause_for(app: &AppHandle, duration: Duration) {
-    set_paused(app, true);
-    *pause_deadline() = Some(Instant::now() + duration);
+    apply_paused(app, true, Some(duration));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(duration).await;
@@ -234,12 +256,13 @@ pub fn pause_for(app: &AppHandle, duration: Duration) {
             let expired = guard.is_some_and(|deadline| deadline <= Instant::now());
             if expired {
                 *guard = None;
+                PAUSE_UNTIL_MS.store(0, Ordering::Relaxed);
             }
             expired
         };
         // A manual resume or a newer timed pause owns the switch now.
         if expired && is_paused(&app) {
-            set_paused(&app, false);
+            apply_paused(&app, false, None);
         }
     });
 }
