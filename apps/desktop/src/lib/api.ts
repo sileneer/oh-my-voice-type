@@ -382,7 +382,7 @@ export const api = {
   historyPin: (id: string, pinned: boolean) =>
     invoke<void>("history_set_pinned", { id, pinned }),
   historyUpdateText: (id: string, text: string) =>
-    invoke<HistoryEntry>("history_update_text", { id, text }),
+    invoke<{ entry: HistoryEntry; learned: string[] }>("history_update_text", { id, text }),
   historyReprocess: (id: string, mode: Mode, targetLanguage?: string | null, tone?: string | null) =>
     invoke<HistoryEntry>("history_reprocess", { id, mode, targetLanguage: targetLanguage ?? null, tone: tone ?? null }),
   historyReinsert: (id: string) => invoke<void>("history_reinsert", { id }),

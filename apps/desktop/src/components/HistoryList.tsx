@@ -214,12 +214,14 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     } catch (cause) { fail(cause); }
   };
   // Fixing a misheard word here also feeds "Insert again" and the next copy.
+  // With automatic term learning on, the correction teaches the dictionary too.
   const updateText = async (entry: HistoryEntry, text: string) => {
     try {
       const updated = await api.historyUpdateText(entry.id, text);
-      setSelected(updated);
-      setEntries((current) => current.map((item) => item.id === entry.id ? updated : item));
-      notify.success(t("history.textSaved"));
+      setSelected(updated.entry);
+      setEntries((current) => current.map((item) => item.id === entry.id ? updated.entry : item));
+      if (updated.learned.length > 0) notify.success(t("history.textSavedAndLearned", { terms: updated.learned.join(", ") }));
+      else notify.success(t("history.textSaved"));
       return true;
     } catch (cause) { fail(cause); return false; }
   };

@@ -272,7 +272,7 @@ export function installTauriMock() {
         const entry = activeHistory.find((item) => item.id === args.id);
         if (!entry) throw new Error("history entry not found");
         entry.final_text = String(args.text);
-        return structuredClone(entry);
+        return { entry: structuredClone(entry), learned: [] };
       }
       case "history_reprocess": {
         const entry = activeHistory.find((item) => item.id === args.id);

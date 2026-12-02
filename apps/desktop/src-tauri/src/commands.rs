@@ -653,18 +653,57 @@ pub fn history_set_pinned(
 
 /// Fix the stored text of one entry (a misheard word). The raw transcript is
 /// left untouched, so "copy original" and the dictionary suggestions still work.
+#[derive(Debug, Clone, Serialize)]
+pub struct HistoryEditResult {
+    pub entry: ovt_core::history::HistoryEntry,
+    /// Names the correction taught the personal dictionary.
+    pub learned: Vec<String>,
+}
+
 #[tauri::command]
 pub fn history_update_text(
     state: State<'_, AppState>,
     id: String,
     text: String,
-) -> Result<ovt_core::history::HistoryEntry, String> {
-    state
-        .history
-        .as_ref()
-        .ok_or("history disabled")?
+) -> Result<HistoryEditResult, String> {
+    let history = state.history.as_ref().ok_or("history disabled")?;
+    let before = history
+        .get(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or("history entry not found")?;
+    let entry = history
         .update_final_text(&id, &text)
-        .map_err(|e| e.to_string())
+        .map_err(|error| error.to_string())?;
+    // A correction made by hand is the strongest spelling signal there is, so
+    // it feeds the same name detector that watches AI cleanup — when the user
+    // has opted into automatic learning.
+    let mut learned = Vec::new();
+    let settings = state.config.snapshot()?;
+    if settings.dictation.auto_learn_terms && !before.raw_text.trim().is_empty() {
+        let existing: Vec<String> = state
+            .dictionary
+            .snapshot()
+            .entries
+            .into_iter()
+            .map(|term| term.term)
+            .collect();
+        learned =
+            ovt_core::dictionary::suggest_terms(&before.raw_text, &entry.final_text, &existing);
+        if !learned.is_empty() {
+            let entries: Vec<ovt_core::dictionary::DictEntry> = learned
+                .iter()
+                .map(|term| ovt_core::dictionary::DictEntry {
+                    term: term.clone(),
+                    hits: 1,
+                })
+                .collect();
+            state
+                .dictionary
+                .merge(&entries)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(HistoryEditResult { entry, learned })
 }
 
 #[derive(Debug, Clone, Serialize)]
