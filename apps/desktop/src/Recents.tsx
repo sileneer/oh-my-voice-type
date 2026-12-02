@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { Check, Copy, History as HistoryIcon, LoaderCircle, Pin, Search, X } from "lucide-react";
+import { Check, Copy, History as HistoryIcon, LoaderCircle, Pin, Search, Trash2, Undo2, X } from "lucide-react";
 import { api, events, type HistoryEntry } from "./lib/api";
 import { useTheme } from "./lib/theme";
 import { makeT, resolveLocale, type Locale, type MessageKey } from "./i18n";
@@ -33,6 +33,7 @@ export default function Recents() {
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
+  const [undoVisible, setUndoVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [locale, setLocale] = useState<Locale>(() => resolveLocale("auto"));
   const [theme, setTheme] = useState("system");
@@ -74,6 +75,7 @@ export default function Recents() {
     void events.onRecentsShow(() => {
       inserting.current = false;
       setQuery("");
+      setUndoVisible(false);
       void load();
       window.setTimeout(() => searchRef.current?.focus(), 30);
     }).then((unsubscribe) => unsubscribers.push(unsubscribe));
@@ -138,6 +140,31 @@ export default function Recents() {
       setError(String(cause));
     }
   };
+  // A wrong take is removed here too; the backend keeps the last deletion in
+  // memory, so the same undo as History is offered inline for a few seconds.
+  const remove = async (entry: HistoryEntry) => {
+    try {
+      await api.historyDelete(entry.id);
+      setEntries((current) => current.filter((item) => item.id !== entry.id));
+      setUndoVisible(true);
+    } catch (cause) {
+      setError(String(cause));
+    }
+  };
+  const undoDelete = async () => {
+    try {
+      const restored = await api.historyUndoDelete();
+      if (restored > 0) await load();
+      setUndoVisible(false);
+    } catch (cause) {
+      setError(String(cause));
+    }
+  };
+  useEffect(() => {
+    if (!undoVisible) return;
+    const timer = window.setTimeout(() => setUndoVisible(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [undoVisible]);
   const hide = () => { void api.recentsHide().catch(() => undefined); };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -158,6 +185,18 @@ export default function Recents() {
       event.preventDefault();
       const entry = filtered[current];
       if (entry) void insert(entry);
+      return;
+    }
+    // Delete only acts when the list has focus: while typing in the search
+    // box it must keep deleting characters.
+    if (event.key === "Delete" && (event.target as HTMLElement).tagName !== "INPUT") {
+      const entry = filtered[current];
+      if (entry) { event.preventDefault(); void remove(entry); }
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && undoVisible) {
+      event.preventDefault();
+      void undoDelete();
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") {
@@ -212,11 +251,21 @@ export default function Recents() {
                 <Button type="button" variant="ghost" size="icon" aria-label={t("recents.copy")} title={t("recents.copy")} onClick={() => void copy(entry)}>
                   {copied === entry.id ? <Check className="size-4 text-success" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
                 </Button>
+                <Button type="button" variant="ghost" size="icon" aria-label={t("recents.delete")} title={t("recents.delete")} onClick={() => void remove(entry)}>
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </Button>
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      {undoVisible && (
+        <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2 text-xs" role="status">
+          <span className="text-muted-foreground">{t("recents.deleted")}</span>
+          <Button type="button" variant="link" size="sm" onClick={() => void undoDelete()}><Undo2 className="size-3.5" aria-hidden="true" />{t("common.undo")}</Button>
+        </div>
+      )}
 
       {error && <p className="border-t border-border px-4 py-2 text-xs text-destructive" role="alert">{error}</p>}
     </div>

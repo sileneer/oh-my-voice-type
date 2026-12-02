@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "./lib/api";
@@ -38,6 +38,22 @@ describe("Recents palette", () => {
     await user.click(pins[0]);
 
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Unpin result" })[0]).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("deletes a result and puts it back with undo", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<Recents />);
+
+    const before = (await screen.findAllByRole("option")).length;
+    const first = screen.getAllByRole("option")[0];
+    await user.click(within(first).getByRole("button", { name: "Delete result" }));
+
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(before - 1));
+    expect(screen.getByText("Result deleted.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(before));
   });
 
   it("narrows the list with the search box", async () => {
