@@ -1798,9 +1798,10 @@ pub async fn reprocess_history(
             "selection-edit history does not retain enough context to safely reprocess".into(),
         ));
     }
-    let settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
-    // Reprocessing is an explicit request to run cleanup again, so per-app
-    // cleanup bypasses do not apply here.
+    let mut settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
+    // Reprocessing is an explicit request to run cleanup again, so neither a
+    // global cleanup opt-out nor per-app bypass applies here.
+    settings.dictation.cleanup_enabled = true;
     let providers =
         build_session_providers(&settings, mode, false).map_err(ovt_core::Error::Config)?;
     let engine = DictationEngine::new(

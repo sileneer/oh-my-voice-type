@@ -195,7 +195,7 @@ export default function App() {
           onOpenProviders={() => openSettings("providers")}
         >
           {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onRefreshPermissions={refreshPermissions} />}
-          {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} />}
+          {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} defaultTarget={settings.dictation.translate_target} />}
           {tab === "settings" && <SettingsPanel settings={settings} apiStatus={apiStatus} t={t} locale={locale} onSave={saveSettings} onError={(message) => notify.error(message)} onChanged={refreshSettings} onApiStatusChanged={refreshStatus} section={settingsSection} />}
         </AppShell>
       )}

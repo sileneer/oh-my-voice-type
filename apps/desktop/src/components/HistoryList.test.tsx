@@ -65,6 +65,21 @@ describe("HistoryList", () => {
     expect(within(sheet).queryByRole("textbox", { name: "Edit text" })).not.toBeInTheDocument();
   });
 
+  it("reprocesses a transcript into notes as a new entry", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.click(screen.getAllByRole("button", { name: "Details" })[1]);
+    const sheet = await screen.findByRole("dialog");
+    await user.click(within(sheet).getByRole("button", { name: "Reprocess transcript" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Turn into notes" }));
+
+    await waitFor(() => expect(screen.getByText("56 dictations stored locally")).toBeInTheDocument());
+    expect(sheet.textContent).toContain("· Notes");
+  });
+
   it("saves a stored transcript as a voice snippet", async () => {
     installTauriMock();
     const user = userEvent.setup();

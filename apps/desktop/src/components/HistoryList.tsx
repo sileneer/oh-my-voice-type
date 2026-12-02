@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
-  PencilLine, Pin, Replace, RotateCcw, Search, TextCursorInput, Trash2, TriangleAlert, Upload, X,
+  BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, FileText, History as HistoryIcon,
+  Languages, LoaderCircle, PencilLine, Pin, Replace, RotateCcw, Search, TextCursorInput, Trash2, TriangleAlert,
+  Upload, X,
 } from "lucide-react";
 import {
   api, events, type HistoryEntry, type HistoryQuery, type Mode, type PendingRecord, type Replacement,
 } from "../lib/api";
 import { notify } from "../lib/notify";
-import { localizeHotkey, type Locale, type MessageKey, type TFunc } from "../i18n";
+import { localizeHotkey, translationTargets, type Locale, type MessageKey, type TFunc } from "../i18n";
 import { type DiffPart, diffWords, formatWhen, buildHistoryCsv, buildHistoryMarkdown } from "../lib/format";
 import { localizeMessage } from "../lib/messages";
 import { cn } from "../lib/utils";
@@ -28,7 +29,7 @@ import { EmptyState } from "./app/EmptyState";
 
 const PAGE_SIZE = 50;
 
-export default function HistoryList({ locale, t, hotkey = "right-alt" }: { locale: Locale; t: TFunc; hotkey?: string }) {
+export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTarget }: { locale: Locale; t: TFunc; hotkey?: string; defaultTarget?: string }) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [pending, setPending] = useState<PendingRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -184,12 +185,14 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       return true;
     } catch (cause) { fail(cause); return false; }
   };
-  const reprocess = async (entry: HistoryEntry) => {
-    const entryMode: Mode = entry.mode === "translate" || entry.mode === "edit_selection" || entry.mode === "ask" || entry.mode === "notes" ? entry.mode : "dictate";
+  // Reprocess keeps the entry: the result is a new row, so the user can
+  // compare the two and delete whichever they do not need.
+  const reprocess = async (entry: HistoryEntry, nextMode: Mode, targetLanguage?: string | null) => {
     try {
-      await api.historyReprocess(entry.id, entryMode, entry.target_language);
-      setSelected(null);
+      const created = await api.historyReprocess(entry.id, nextMode, targetLanguage ?? null);
+      setSelected(created);
       await load();
+      notify.success(t("history.reprocessed"));
     } catch (cause) { fail(cause); }
   };
   const addDictionary = async () => {
@@ -485,7 +488,8 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
         onDelete={(entry) => setDeleteTarget(entry)}
         onReinsert={(entry) => void reinsert(entry)}
         onUpdateText={updateText}
-        onReprocess={(entry) => void reprocess(entry)}
+        onReprocess={(entry, nextMode, targetLanguage) => void reprocess(entry, nextMode, targetLanguage)}
+        defaultTarget={defaultTarget}
         onExportAudio={(id) => void exportAudio(id)}
         onAddDictionary={openDictionary}
         onSaveSnippet={() => { setSnippetCue(""); setSnippetOpen(true); }}
@@ -525,7 +529,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   );
 }
 
-function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, onExportAudio, onAddDictionary, onSaveSnippet, suggestions, onLearnTerm, replacement, onAddReplacement }: {
+function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onReinsert, onUpdateText, onReprocess, defaultTarget, onExportAudio, onAddDictionary, onSaveSnippet, suggestions, onLearnTerm, replacement, onAddReplacement }: {
   entry: HistoryEntry | null;
   locale: Locale;
   t: TFunc;
@@ -534,7 +538,8 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   onDelete: (entry: HistoryEntry) => void;
   onReinsert: (entry: HistoryEntry) => void;
   onUpdateText: (entry: HistoryEntry, text: string) => Promise<boolean>;
-  onReprocess: (entry: HistoryEntry) => void;
+  onReprocess: (entry: HistoryEntry, mode: Mode, targetLanguage?: string | null) => void;
+  defaultTarget?: string;
   onExportAudio: (id: string) => void;
   onAddDictionary: () => void;
   onSaveSnippet: () => void;
@@ -546,6 +551,9 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [reprocessing, setReprocessing] = useState(false);
+  const [translateOpen, setTranslateOpen] = useState(false);
+  const [translateTarget, setTranslateTarget] = useState("English");
   // Word-level diff so the sheet can show what AI cleanup changed.
   const diff = useMemo(
     () => entry && entry.raw_text && entry.raw_text !== entry.final_text
@@ -557,11 +565,25 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
     setEditing(false);
     setDraft("");
     setSaving(false);
-  }, [entry?.id]);
+    setTranslateOpen(false);
+    setReprocessing(false);
+    setTranslateTarget(entry?.target_language || defaultTarget || "English");
+  }, [entry?.id, entry?.target_language, defaultTarget]);
   const startEditing = () => {
     if (!entry) return;
     setDraft(entry.final_text || entry.raw_text);
     setEditing(true);
+  };
+  const entryMode: Mode = entry?.mode === "translate" || entry?.mode === "ask" || entry?.mode === "notes" ? entry.mode : "dictate";
+  const runReprocess = async (mode: Mode, targetLanguage?: string | null) => {
+    if (!entry) return;
+    setReprocessing(true);
+    try {
+      await onReprocess(entry, mode, targetLanguage);
+      setTranslateOpen(false);
+    } finally {
+      setReprocessing(false);
+    }
   };
   const saveText = async () => {
     if (!entry) return;
@@ -632,13 +654,52 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
             <Button type="button" variant="outline" size="sm" onClick={() => onCopy(entry.final_text || entry.raw_text)}><Copy className="size-4" aria-hidden="true" />{t("history.copy")}</Button>
             {entry.raw_text && entry.raw_text !== entry.final_text && <Button type="button" variant="outline" size="sm" onClick={() => onCopy(entry.raw_text)}><Copy className="size-4" aria-hidden="true" />{t("history.copyOriginal")}</Button>}
             <Button type="button" variant="outline" size="sm" title={t("history.insertAgainHint")} onClick={() => onReinsert(entry)}><TextCursorInput className="size-4" aria-hidden="true" />{t("history.insertAgain")}</Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => onReprocess(entry)} disabled={entry.mode === "edit_selection"}><RotateCcw className="size-4" aria-hidden="true" />{t("history.reprocess")}</Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="sm" disabled={reprocessing || entry.mode === "edit_selection"} title={entry.mode === "edit_selection" ? t("history.reprocessNoSelection") : undefined}>
+                  {reprocessing ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <RotateCcw className="size-4" aria-hidden="true" />}
+                  {t("history.reprocess")}
+                  <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuItem disabled={reprocessing || entry.mode === "edit_selection"} onSelect={() => void runReprocess(entryMode, entry.target_language)}>
+                  <RotateCcw aria-hidden="true" />{t("history.reprocessSame")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={reprocessing} onSelect={() => void runReprocess("notes", null)}>
+                  <FileText aria-hidden="true" />{t("history.reprocessNotes")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={reprocessing} onSelect={() => setTranslateOpen(true)}>
+                  <Languages aria-hidden="true" />{t("history.reprocessTranslate")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button type="button" variant="outline" size="sm" onClick={onAddDictionary}><BookPlus className="size-4" aria-hidden="true" />{t("history.addDictionary")}</Button>
             <Button type="button" variant="outline" size="sm" onClick={onSaveSnippet}><BookmarkPlus className="size-4" aria-hidden="true" />{t("history.saveAsSnippet")}</Button>
             {entry.audio_path && <Button type="button" variant="outline" size="sm" onClick={() => onExportAudio(entry.id)}><Download className="size-4" aria-hidden="true" />{t("history.exportAudio")}</Button>}
             <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => onDelete(entry)}><Trash2 className="size-4" aria-hidden="true" />{t("common.delete")}</Button>
           </div>
         </div>}
+        {entry && (
+          <Dialog open={translateOpen} onOpenChange={setTranslateOpen}>
+            <DialogContent className="sm:max-w-sm">
+              <DialogHeader>
+                <DialogTitle>{t("history.reprocessDialogTitle")}</DialogTitle>
+                <DialogDescription>{t("history.reprocessDialogHint")}</DialogDescription>
+              </DialogHeader>
+              <Select value={translateTarget} onValueChange={setTranslateTarget}>
+                <SelectTrigger aria-label={t("home.translateTarget")}><SelectValue /></SelectTrigger>
+                <SelectContent>{translationTargets(translateTarget).map((language) => <SelectItem key={language} value={language}>{language}</SelectItem>)}</SelectContent>
+              </Select>
+              <DialogFooter>
+                <Button type="button" variant="outline" size="sm" onClick={() => setTranslateOpen(false)} disabled={reprocessing}>{t("common.cancel")}</Button>
+                <Button type="button" size="sm" onClick={() => void runReprocess("translate", translateTarget)} disabled={reprocessing}>
+                  {reprocessing && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{t("history.translateAction")}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
       </SheetContent>
     </Sheet>
   );

@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **History backups carry personalization**: the JSON backup now also includes voice snippets and replacement rules, so moving to another machine brings the same phrases and corrections. A cue or source phrase that already exists locally is kept as it is.
 - **CSV history export**: History → Export can save every entry as a spreadsheet (time, mode, app, target language, delivery, final text and raw transcript). UTF-8 with a BOM so Excel shows Chinese correctly.
 - **See what AI cleanup changed**: history details highlight the words cleanup added in the final text and the words it replaced in the original transcript, so a rewrite can be checked at a glance.
+- **Reprocess a transcript as something else**: history details can now clean a stored transcript up again, turn it into structured notes, or translate it to a chosen language without recording again. The result is saved as a new entry and the original is kept, so both can be compared. Cleaning up again also works when AI cleanup is switched off globally.
 
 ## [0.1.5] - 2026-12-02
 

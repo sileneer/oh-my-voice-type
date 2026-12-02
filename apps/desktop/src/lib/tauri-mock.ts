@@ -56,6 +56,7 @@ const history: HistoryEntry[] = Array.from({ length: 55 }, (_, index) => ({
 }));
 
 let activeMockSession: string | null = null;
+let createdHistoryIds = 0;
 const cancelledSessions = new Set<string>();
 
 /** Same word counting as the backend: CJK characters count one word each. */
@@ -75,7 +76,7 @@ export function installTauriMock() {
     state.active_asr_profile_id = null;
     state.active_llm_profile_id = null;
   }
-  const activeHistory = emptyMock ? [] : history;
+  const activeHistory = emptyMock ? [] : structuredClone(history);
   const pending = emptyMock ? [] : [
     { id: "pending-1", created_at_ms: now - 900_000, mode: "translate", target_language: "English", stage: "interrupted", attempts: 0, raw_text: "请把这段文字翻译成英文。", final_text: "", error: "Interrupted by restart", has_audio: true, delivery_uncertain: false },
     { id: "pending-2", created_at_ms: now - 1_800_000, mode: "dictate", target_language: null, stage: "needs_review", attempts: 1, raw_text: "Check the deployment status.", final_text: "Check the deployment status.", error: null, has_audio: false, delivery_uncertain: true },
@@ -170,8 +171,24 @@ export function installTauriMock() {
       }
       case "history_reprocess": {
         const entry = activeHistory.find((item) => item.id === args.id);
-        if (entry) entry.final_text = `${entry.final_text} (reprocessed)`;
-        return entry ? structuredClone(entry) : null;
+        if (!entry) throw new Error("history entry not found");
+        const mode = typeof args.mode === "string" ? args.mode : entry.mode;
+        const target = typeof args.targetLanguage === "string" ? args.targetLanguage : null;
+        // Like the backend: a new row is appended and the original is kept.
+        const created: HistoryEntry = {
+          ...structuredClone(entry),
+          id: `history-reprocessed-${createdHistoryIds++}`,
+          created_at_ms: Date.now(),
+          mode,
+          target_language: mode === "translate" ? (target ?? "English") : null,
+          final_text: mode === "notes"
+            ? `- ${entry.raw_text}`
+            : mode === "translate" ? `[${target ?? "English"}] ${entry.raw_text}` : `${entry.final_text} (reprocessed)`,
+          pinned: false,
+          delivery_status: "needs_review",
+        };
+        activeHistory.unshift(created);
+        return structuredClone(created);
       }
       case "history_export_audio": return false;
       case "history_reinsert": {
