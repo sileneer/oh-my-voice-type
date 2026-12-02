@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHistoryMarkdown, formatWhen, minutesSaved, startOfLocalDay } from "./format";
+import { buildHistoryCsv, buildHistoryMarkdown, formatWhen, minutesSaved, startOfLocalDay } from "./format";
 
 const now = new Date(2026, 10, 26, 15, 0);
 
@@ -43,6 +43,30 @@ describe("buildHistoryMarkdown", () => {
     expect(markdown).toContain("First line\nSecond line");
     expect(markdown).toContain("Hello, world.");
     expect(markdown.indexOf("First line")).toBeLessThan(markdown.indexOf("Hello, world."));
+  });
+});
+
+describe("buildHistoryCsv", () => {
+  it("quotes commas, quotes and newlines and keeps every column", () => {
+    const csv = buildHistoryCsv(
+      [
+        {
+          created_at_ms: new Date(2026, 10, 26, 12, 30).getTime(),
+          mode: "dictate",
+          app_name: "Slack, work",
+          target_language: null,
+          delivery_status: "inserted",
+          raw_text: 'he said "hi"',
+          final_text: "He said, \"hi\"\nthen left.",
+        },
+      ],
+      { modeLabel: () => "Dictate" },
+    );
+    expect(csv.startsWith("\uFEFFcreated_at,mode,app,target_language,delivery,final_text,raw_text\r\n")).toBe(true);
+    expect(csv).toContain('"Slack, work"');
+    expect(csv).toContain('"He said, ""hi""');
+    expect(csv).toContain('"he said ""hi"""');
+    expect(csv.endsWith("\r\n")).toBe(true);
   });
 });
 

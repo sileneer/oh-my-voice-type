@@ -88,6 +88,7 @@ pub fn run() {
             commands::history_set_pinned,
             commands::history_update_text,
             commands::export_history,
+            commands::export_history_csv,
             commands::export_history_backup,
             commands::import_history_backup,
             commands::history_reprocess,

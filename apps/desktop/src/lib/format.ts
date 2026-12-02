@@ -54,3 +54,39 @@ export function buildHistoryMarkdown(
   }
   return `${lines.join("\n").trimEnd()}\n`;
 }
+
+/** RFC 4180 quoting: commas, quotes and line breaks force a quoted field. */
+function csvField(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+}
+
+/**
+ * The same history as a spreadsheet. Timestamps are ISO so sorting works in
+ * any locale, and the BOM lets Excel on Windows show CJK text correctly.
+ */
+export function buildHistoryCsv(
+  entries: Array<{
+    created_at_ms: number;
+    mode: string;
+    app_name?: string | null;
+    final_text: string;
+    raw_text: string;
+    target_language?: string | null;
+    delivery_status?: string | null;
+  }>,
+  options: { modeLabel: (mode: string) => string },
+): string {
+  const rows: string[][] = [
+    ["created_at", "mode", "app", "target_language", "delivery", "final_text", "raw_text"],
+    ...entries.map((entry) => [
+      new Date(entry.created_at_ms).toISOString(),
+      options.modeLabel(entry.mode),
+      entry.app_name ?? "",
+      entry.target_language ?? "",
+      entry.delivery_status ?? "",
+      entry.final_text,
+      entry.raw_text,
+    ]),
+  ];
+  return `\uFEFF${rows.map((row) => row.map(csvField).join(",")).join("\r\n")}\r\n`;
+}

@@ -8,7 +8,7 @@ import {
 } from "../lib/api";
 import { notify } from "../lib/notify";
 import { localizeHotkey, type Locale, type MessageKey, type TFunc } from "../i18n";
-import { formatWhen, buildHistoryMarkdown } from "../lib/format";
+import { formatWhen, buildHistoryCsv, buildHistoryMarkdown } from "../lib/format";
 import { localizeMessage } from "../lib/messages";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
@@ -279,18 +279,35 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   };
   // Download every stored entry, not just the loaded page: page through the
   // same newest-first order the list uses.
+  const collectAllEntries = async () => {
+    const all: HistoryEntry[] = [];
+    for (let offset = 0; ; offset += 200) {
+      const page = await api.historyList({ limit: 200, offset, newest_first: true });
+      all.push(...page.entries);
+      if (page.entries.length === 0 || all.length >= page.total) break;
+    }
+    return all;
+  };
   const exportAll = async () => {
     if (exporting) return;
     setExporting(true);
     try {
-      const all: HistoryEntry[] = [];
-      for (let offset = 0; ; offset += 200) {
-        const page = await api.historyList({ limit: 200, offset, newest_first: true });
-        all.push(...page.entries);
-        if (page.entries.length === 0 || all.length >= page.total) break;
-      }
+      const all = await collectAllEntries();
       const markdown = buildHistoryMarkdown(all, { locale, modeLabel: (value) => modeLabel(value, t) });
       if (await api.exportHistory(markdown)) notify.success(t("history.exported"));
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setExporting(false);
+    }
+  };
+  const exportCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const all = await collectAllEntries();
+      const csv = buildHistoryCsv(all, { modeLabel: (value) => modeLabel(value, t) });
+      if (await api.exportHistoryCsv(csv)) notify.success(t("history.exported"));
     } catch (cause) {
       fail(cause);
     } finally {
@@ -345,6 +362,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportAll()}>{t("history.exportMarkdown")}</DropdownMenuItem>
+              <DropdownMenuItem disabled={total === 0} onSelect={() => void exportCsv()}>{t("history.exportCsv")}</DropdownMenuItem>
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportBackup()}>{t("history.exportBackup")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

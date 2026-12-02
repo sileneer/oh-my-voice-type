@@ -262,18 +262,39 @@ pub fn history_delete_all(state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn export_history(app: AppHandle, markdown: String) -> Result<bool, String> {
+    save_history_export(
+        &app,
+        &markdown,
+        "oh-my-voice-type-history.md",
+        "Markdown",
+        "md",
+    )
+}
+
+#[tauri::command(async)]
+pub fn export_history_csv(app: AppHandle, csv: String) -> Result<bool, String> {
+    save_history_export(&app, &csv, "oh-my-voice-type-history.csv", "CSV", "csv")
+}
+
+fn save_history_export(
+    app: &AppHandle,
+    content: &str,
+    file_name: &str,
+    filter_label: &str,
+    extension: &str,
+) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
     let Some(file) = app
         .dialog()
         .file()
-        .add_filter("Markdown", &["md"])
-        .set_file_name("oh-my-voice-type-history.md")
+        .add_filter(filter_label, &[extension])
+        .set_file_name(file_name)
         .blocking_save_file()
     else {
         return Ok(false);
     };
     let path = file.into_path().map_err(|error| error.to_string())?;
-    std::fs::write(path, markdown).map_err(|error| format!("write history export: {error}"))?;
+    std::fs::write(path, content).map_err(|error| format!("write history export: {error}"))?;
     Ok(true)
 }
 

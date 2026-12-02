@@ -340,6 +340,7 @@ export const api = {
   historyAddSnippet: (id: string, trigger: string) =>
     invoke<Snippet[]>("history_add_snippet", { id, trigger }),
   exportHistory: (markdown: string) => invoke<boolean>("export_history", { markdown }),
+  exportHistoryCsv: (csv: string) => invoke<boolean>("export_history_csv", { csv }),
   exportHistoryBackup: () => invoke<boolean>("export_history_backup"),
   importHistoryBackup: () => invoke<HistoryImportSummary | null>("import_history_backup"),
   pendingList: () => invoke<PendingRecord[]>("pending_list"),
