@@ -1,20 +1,35 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type DailyUsage, type HistoryStats, type SessionState } from "@/lib/api";
-import type { Locale, TFunc } from "@/i18n";
+import { api, type DailyUsage, type HistoryStats, type SessionState, type UsageBreakdown } from "@/lib/api";
+import type { Locale, MessageKey, TFunc } from "@/i18n";
 import { minutesSaved, startOfLocalDay } from "@/lib/format";
+
+const MODE_LABELS: Record<string, MessageKey> = {
+  dictate: "home.mode.dictate",
+  translate: "home.mode.translate",
+  edit_selection: "home.mode.edit_selection",
+  ask: "home.mode.ask",
+  notes: "home.mode.notes",
+};
 
 /** Usage totals over the saved history: words, sessions and an estimate of time saved. */
 export function UsageStats({ session, locale, t }: { session: SessionState; locale: Locale; t: TFunc }) {
   const [stats, setStats] = useState<HistoryStats | null>(null);
   const [daily, setDaily] = useState<DailyUsage[]>([]);
+  const [breakdown, setBreakdown] = useState<UsageBreakdown | null>(null);
   const load = useCallback(async () => {
     try {
-      const [next, days] = await Promise.all([api.historyStats(startOfLocalDay()), api.historyDaily(7)]);
+      const [next, days, buckets] = await Promise.all([
+        api.historyStats(startOfLocalDay()),
+        api.historyDaily(7),
+        api.historyBreakdown(30),
+      ]);
       setStats(next);
       setDaily(days);
+      setBreakdown(buckets);
     } catch {
       setStats(null);
       setDaily([]);
+      setBreakdown(null);
     }
   }, []);
   // Reload whenever a session ends (the state changes back to idle).
@@ -62,6 +77,32 @@ export function UsageStats({ session, locale, t }: { session: SessionState; loca
                 <span className="text-[10px] text-muted-foreground">{weekday.format(new Date(`${day.day}T00:00:00`))}</span>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+      {breakdown && (breakdown.apps.length > 0 || breakdown.modes.length > 0) && (
+        <div className="mt-4 grid gap-4 border-t border-border pt-3 sm:grid-cols-2">
+          <div>
+            <p className="text-xs text-muted-foreground">{t("home.stats.topApps")}</p>
+            <ul className="mt-2 space-y-1.5">
+              {breakdown.apps.map((bucket) => (
+                <li key={bucket.name} className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="truncate">{bucket.name}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t("home.stats.sessionCount", { n: number.format(bucket.sessions) })}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">{t("home.stats.byMode")}</p>
+            <ul className="mt-2 space-y-1.5">
+              {breakdown.modes.map((bucket) => (
+                <li key={bucket.name} className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="truncate">{MODE_LABELS[bucket.name] ? t(MODE_LABELS[bucket.name]) : bucket.name}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t("home.stats.sessionCount", { n: number.format(bucket.sessions) })}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}

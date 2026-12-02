@@ -181,6 +181,26 @@ export function installTauriMock() {
           return { day: key, sessions: rows.length, words: rows.reduce((sum, entry) => sum + mockWords(entry.final_text), 0) };
         });
       }
+      // Same shape as the backend: top apps and modes over a window.
+      case "history_breakdown": {
+        const days = Math.max(1, Math.min(90, Number(args.days ?? 30)));
+        const since = Date.now() - days * 86_400_000;
+        const recent = activeHistory.filter((entry) => entry.final_text && entry.created_at_ms >= since);
+        const groups = new Map<string, { name: string; sessions: number; words: number }>();
+        const bucket = (name: string | null | undefined, entry: HistoryEntry) => {
+          if (!name) return;
+          const found = groups.get(name) ?? { name, sessions: 0, words: 0 };
+          found.sessions += 1;
+          found.words += mockWords(entry.final_text);
+          groups.set(name, found);
+        };
+        for (const entry of recent) bucket(entry.app_name, entry);
+        const apps = [...groups.values()].sort((a, b) => b.sessions - a.sessions).slice(0, 5);
+        groups.clear();
+        for (const entry of recent) bucket(entry.mode, entry);
+        const modes = [...groups.values()].sort((a, b) => b.sessions - a.sessions).slice(0, 6);
+        return { apps, modes };
+      }
       case "history_delete": activeHistory.splice(activeHistory.findIndex((entry) => entry.id === args.id), 1); return undefined;
       case "history_delete_all": activeHistory.splice(0); return undefined;
       case "history_delete_filtered": {

@@ -295,6 +295,21 @@ pub fn history_daily(
     }
 }
 
+/// The apps and modes used recently, for the Home usage card.
+#[tauri::command]
+pub fn history_breakdown(
+    state: State<'_, AppState>,
+    days: Option<u32>,
+) -> Result<ovt_core::history::UsageBreakdown, String> {
+    let days = days.unwrap_or(30);
+    match &state.history {
+        Some(repo) => repo
+            .usage_breakdown(days, ovt_core::dictation::unix_now_ms())
+            .map_err(|e| e.to_string()),
+        None => Ok(Default::default()),
+    }
+}
+
 #[tauri::command]
 pub async fn translate_selection(app: AppHandle) -> Result<(), String> {
     dictation::translate_selection(&app)

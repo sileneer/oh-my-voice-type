@@ -67,6 +67,18 @@ export interface DailyUsage {
   words: number;
 }
 
+/** One app or mode in the usage breakdown. */
+export interface UsageBucket {
+  name: string;
+  sessions: number;
+  words: number;
+}
+
+export interface UsageBreakdown {
+  apps: UsageBucket[];
+  modes: UsageBucket[];
+}
+
 export type ProfileRole = "asr" | "llm";
 export type ReadinessState =
   | "ready"
@@ -331,6 +343,7 @@ export const api = {
     }),
   historyStats: (sinceMs: number) => invoke<HistoryStats>("history_stats", { sinceMs }),
   historyDaily: (days: number) => invoke<DailyUsage[]>("history_daily", { days }),
+  historyBreakdown: (days: number) => invoke<UsageBreakdown>("history_breakdown", { days }),
   historyApps: () => invoke<string[]>("history_apps"),
   historyDelete: (id: string) => invoke<void>("history_delete", { id }),
   historyDeleteAll: () => invoke<void>("history_delete_all"),

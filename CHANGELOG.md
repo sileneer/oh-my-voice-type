@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **See where you dictate most** (Home → Your dictation): the usage card now lists the apps and modes used over the last 30 days with session counts, next to the existing totals and the seven-day chart.
 - **Spoken punctuation** (Settings → Modes and hotkeys, off by default): say “逗号”, “句号”, “问号”, “感叹号”, “分号”, “冒号”, “顿号”, “省略号” or “破折号” on its own and the mark is inserted. It runs before AI cleanup, so the model sees normal punctuation, and a name only counts when it is set off by a pause — a sentence that merely mentions punctuation keeps its words.
 - **Pause dictation everywhere** (tray menu): switch voice input off for a meeting, a call or a game and back on with one click. While paused the hotkeys and the Start button stay quiet, the tray item reads *Resume dictation*, and Home shows a banner with a Resume button. The pause is not saved, so restarting the app starts fresh.
 - **Pause dictation for one app** (Settings → Personalization → Tone by app): a rule can refuse to start voice input while a named app is in front — a password manager, a banking app or a game — while every other window keeps dictating. It blocks recording itself, not just insertion, so nothing is captured there.

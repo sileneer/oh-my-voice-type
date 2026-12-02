@@ -72,6 +72,24 @@ pub struct DailyUsage {
     pub words: u64,
 }
 
+/// One application or mode in [`UsageBreakdown`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageBucket {
+    /// App name, or the stored mode id.
+    pub name: String,
+    pub sessions: u64,
+    pub words: u64,
+}
+
+/// Where dictation happened over a window: hardest-working apps and modes,
+/// most sessions first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UsageBreakdown {
+    pub apps: Vec<UsageBucket>,
+    pub modes: Vec<UsageBucket>,
+}
+
 /// Shape of the JSON backup written by *Export JSON backup* and read by
 /// *Restore*. Versioned so a future release can migrate older files instead of
 /// guessing what they contain.
@@ -130,6 +148,19 @@ pub fn count_words(text: &str) -> u64 {
         }
     }
     words
+}
+
+/// Sort buckets by sessions, then words, then name, and keep the top `limit`.
+fn top_usage(buckets: HashMap<String, UsageBucket>, limit: usize) -> Vec<UsageBucket> {
+    let mut list: Vec<UsageBucket> = buckets.into_values().collect();
+    list.sort_by(|a, b| {
+        b.sessions
+            .cmp(&a.sessions)
+            .then_with(|| b.words.cmp(&a.words))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    list.truncate(limit);
+    list
 }
 
 pub struct HistoryRepo {
@@ -563,6 +594,53 @@ impl HistoryRepo {
             .collect())
     }
 
+    /// Apps and modes used over the last `days` days, most sessions first.
+    /// Entries without stored text are skipped, matching [`Self::stats`], so a
+    /// take that produced nothing never counts as a session here.
+    pub fn usage_breakdown(&self, days: u32, now_ms: u64) -> Result<UsageBreakdown> {
+        let days = days.clamp(1, 90);
+        let since_ms = now_ms.saturating_sub(u64::from(days) * 86_400_000);
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT COALESCE(app_name, ''), mode, final_text
+             FROM history WHERE created_at_ms >= ?1 AND final_text <> ''",
+        )?;
+        let rows = stmt.query_map([since_ms as i64], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut apps: HashMap<String, UsageBucket> = HashMap::new();
+        let mut modes: HashMap<String, UsageBucket> = HashMap::new();
+        for row in rows {
+            let (app, mode, text) = row?;
+            let words = count_words(&text);
+            let app = app.trim();
+            if !app.is_empty() {
+                let bucket = apps.entry(app.to_string()).or_insert_with(|| UsageBucket {
+                    name: app.to_string(),
+                    ..UsageBucket::default()
+                });
+                bucket.sessions += 1;
+                bucket.words += words;
+            }
+            if !mode.is_empty() {
+                let bucket = modes.entry(mode.clone()).or_insert_with(|| UsageBucket {
+                    name: mode,
+                    ..UsageBucket::default()
+                });
+                bucket.sessions += 1;
+                bucket.words += words;
+            }
+        }
+        Ok(UsageBreakdown {
+            apps: top_usage(apps, 5),
+            modes: top_usage(modes, 6),
+        })
+    }
+
     /// The whole history as the portable JSON backup format, newest first.
     pub fn backup(&self) -> Result<HistoryBackup> {
         let conn = self.conn.lock().unwrap();
@@ -735,6 +813,39 @@ mod tests {
         assert_eq!(repo.daily_usage(1, now).unwrap().len(), 1);
         assert_eq!(repo.daily_usage(0, now).unwrap().len(), 1);
         assert_eq!(repo.daily_usage(99, now).unwrap().len(), 30);
+    }
+
+    #[test]
+    fn usage_breakdown_groups_apps_and_modes_in_window() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        let now = 1_800_000_000_000u64;
+        repo.insert(&entry("a", now - 60_000)).unwrap();
+        repo.insert(&entry("b", now - 120_000)).unwrap();
+        let mut notes = entry("c", now - 180_000);
+        notes.mode = "notes".into();
+        notes.app_name = Some("Obsidian".into());
+        notes.final_text = "Three words here.".into();
+        repo.insert(&notes).unwrap();
+        let mut old = entry("d", now - 40 * 86_400_000);
+        old.app_name = Some("Old".into());
+        repo.insert(&old).unwrap();
+        let mut empty = entry("e", now - 60_000);
+        empty.final_text.clear();
+        repo.insert(&empty).unwrap();
+
+        let breakdown = repo.usage_breakdown(30, now).unwrap();
+        assert_eq!(breakdown.apps[0].name, "Slack");
+        assert_eq!(breakdown.apps[0].sessions, 2);
+        assert_eq!(breakdown.apps[0].words, 4);
+        assert_eq!(breakdown.apps[1].name, "Obsidian");
+        assert_eq!(breakdown.apps[1].words, 3);
+        assert_eq!(breakdown.modes[0].name, "dictate");
+        assert_eq!(breakdown.modes[0].sessions, 2);
+        assert_eq!(breakdown.modes[1].name, "notes");
+        // The 40-day-old entry is outside the window, and a take without text
+        // does not count as a session.
+        assert!(breakdown.apps.iter().all(|bucket| bucket.name != "Old"));
+        assert_eq!(breakdown.apps.iter().map(|b| b.sessions).sum::<u64>(), 3);
     }
 
     #[test]

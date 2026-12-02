@@ -86,6 +86,7 @@ pub fn run() {
             commands::history_apps,
             commands::history_stats,
             commands::history_daily,
+            commands::history_breakdown,
             commands::history_delete,
             commands::history_delete_all,
             commands::history_delete_filtered,
