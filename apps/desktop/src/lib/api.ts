@@ -173,6 +173,7 @@ export interface Settings {
     translate_selection?: string | null;
     notes?: string | null;
     undo?: string | null;
+    insert_last?: string | null;
   };
   dictation: {
     language: string | null;

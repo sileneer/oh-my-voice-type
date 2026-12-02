@@ -65,6 +65,8 @@ pub struct HotkeySettings {
     pub notes: String,
     /// Undo the last insertion without opening the tray; empty means unbound.
     pub undo: String,
+    /// Type the most recent result into the focused app; empty means unbound.
+    pub insert_last: String,
 }
 
 impl Default for HotkeySettings {
@@ -79,6 +81,7 @@ impl Default for HotkeySettings {
             translate_selection: String::new(),
             notes: String::new(),
             undo: String::new(),
+            insert_last: String::new(),
         }
     }
 }

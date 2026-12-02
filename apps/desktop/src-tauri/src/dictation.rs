@@ -1468,6 +1468,19 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         slot.push(handle);
         bound.push(undo_key.to_string());
     }
+    let insert_last_key = settings.hotkey.insert_last.trim();
+    if !insert_last_key.is_empty() && !bound.iter().any(|other| other == insert_last_key) {
+        let events = spawn_action_worker(app.clone(), HotkeyAction::InsertLastResult)?;
+        let handle = listener.start(
+            insert_last_key,
+            false,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        )?;
+        slot.push(handle);
+        bound.push(insert_last_key.to_string());
+    }
     // Optional second key for the same Dictate take (for example Right Option
     // next to Fn). Ownership is per mode, so either key can stop the take the
     // other one started.
@@ -1494,6 +1507,7 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
 enum HotkeyAction {
     TranslateSelection,
     UndoLastInsertion,
+    InsertLastResult,
 }
 
 /// Fires a one-shot action when the key gesture completes.
@@ -1529,6 +1543,21 @@ fn spawn_action_worker(
                         // the async runtime and the hook thread.
                         tauri::async_runtime::spawn_blocking(move || {
                             if let Err(error) = undo_last_insertion(&app) {
+                                let _ = app.emit(
+                                    "session:error",
+                                    serde_json::json!({ "message": error.to_string() }),
+                                );
+                            }
+                        });
+                    }
+                    HotkeyAction::InsertLastResult => {
+                        // No recent result or a running take: the key stays
+                        // quiet instead of typing something stale.
+                        if is_active() || !has_recent_result() {
+                            continue;
+                        }
+                        tauri::async_runtime::spawn_blocking(move || {
+                            if let Err(error) = insert_last_result(&app) {
                                 let _ = app.emit(
                                     "session:error",
                                     serde_json::json!({ "message": error.to_string() }),
