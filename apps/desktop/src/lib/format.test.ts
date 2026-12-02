@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHistoryCsv, buildHistoryMarkdown, formatWhen, minutesSaved, startOfLocalDay } from "./format";
+import { buildHistoryCsv, buildHistoryMarkdown, diffWords, formatWhen, minutesSaved, startOfLocalDay } from "./format";
 
 const now = new Date(2026, 10, 26, 15, 0);
 
@@ -67,6 +67,23 @@ describe("buildHistoryCsv", () => {
     expect(csv).toContain('"He said, ""hi""');
     expect(csv).toContain('"he said ""hi"""');
     expect(csv.endsWith("\r\n")).toBe(true);
+  });
+});
+
+describe("diffWords", () => {
+  it("marks words cleanup replaced", () => {
+    const diff = diffWords("we use cube cronets daily", "We use Kubernetes daily.");
+    const removed = diff.before.filter((part) => part.changed).map((part) => part.text).join("");
+    const added = diff.after.filter((part) => part.changed).map((part) => part.text).join("");
+    expect(removed).toContain("cube");
+    expect(removed).toContain("cronets");
+    expect(added).toContain("Kubernetes");
+  });
+
+  it("leaves identical text unmarked", () => {
+    const diff = diffWords("same text", "same text");
+    expect(diff.before.every((part) => !part.changed)).toBe(true);
+    expect(diff.after.every((part) => !part.changed)).toBe(true);
   });
 });
 

@@ -61,7 +61,7 @@ describe("HistoryList", () => {
     await user.type(editor, "Edited transcript");
     await user.click(within(sheet).getByRole("button", { name: "Save text" }));
 
-    expect(await within(sheet).findByText("Edited transcript")).toBeInTheDocument();
+    await waitFor(() => expect(sheet.textContent).toContain("Edited transcript"));
     expect(within(sheet).queryByRole("textbox", { name: "Edit text" })).not.toBeInTheDocument();
   });
 

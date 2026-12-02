@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Translation target per app** (Settings → Personalization → Tone by app): pin the Translate-mode target for one application, so a Chinese chat window and an English editor each translate without changing the picker. A target chosen on Home for the current take still wins.
 - **History backups carry personalization**: the JSON backup now also includes voice snippets and replacement rules, so moving to another machine brings the same phrases and corrections. A cue or source phrase that already exists locally is kept as it is.
 - **CSV history export**: History → Export can save every entry as a spreadsheet (time, mode, app, target language, delivery, final text and raw transcript). UTF-8 with a BOM so Excel shows Chinese correctly.
+- **See what AI cleanup changed**: history details highlight the words cleanup added in the final text and the words it replaced in the original transcript, so a rewrite can be checked at a glance.
 
 ## [0.1.5] - 2026-12-02
 

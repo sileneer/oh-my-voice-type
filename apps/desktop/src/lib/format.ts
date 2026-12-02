@@ -90,3 +90,68 @@ export function buildHistoryCsv(
   ];
   return `\uFEFF${rows.map((row) => row.map(csvField).join(",")).join("\r\n")}\r\n`;
 }
+
+export type DiffPart = { text: string; changed: boolean };
+
+const DIFF_TOKEN =
+  /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]|[^\s\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]+|\s+/g;
+
+/**
+ * Word-level diff between the raw transcript and the cleaned text, so history
+ * can show what AI cleanup actually changed. CJK characters are their own
+ * tokens; everything else is split on whitespace. Large entries fall back to
+ * unchanged text instead of allocating a quadratic table.
+ */
+export function diffWords(before: string, after: string): { before: DiffPart[]; after: DiffPart[] } {
+  const a = before.match(DIFF_TOKEN) ?? [];
+  const b = after.match(DIFF_TOKEN) ?? [];
+  const plain = () => ({
+    before: [{ text: before, changed: false }],
+    after: [{ text: after, changed: false }],
+  });
+  if (a.length * b.length > 250_000) return plain();
+
+  const table: number[][] = Array.from({ length: a.length + 1 }, () =>
+    new Array<number>(b.length + 1).fill(0),
+  );
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      table[i][j] = a[i] === b[j]
+        ? table[i + 1][j + 1] + 1
+        : Math.max(table[i + 1][j], table[i][j + 1]);
+    }
+  }
+
+  const beforeParts: DiffPart[] = [];
+  const afterParts: DiffPart[] = [];
+  const push = (parts: DiffPart[], text: string, changed: boolean) => {
+    const last = parts[parts.length - 1];
+    if (last && last.changed === changed) last.text += text;
+    else parts.push({ text, changed });
+  };
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      push(beforeParts, a[i], false);
+      push(afterParts, b[j], false);
+      i += 1;
+      j += 1;
+    } else if (table[i + 1][j] >= table[i][j + 1]) {
+      push(beforeParts, a[i], true);
+      i += 1;
+    } else {
+      push(afterParts, b[j], true);
+      j += 1;
+    }
+  }
+  while (i < a.length) {
+    push(beforeParts, a[i], true);
+    i += 1;
+  }
+  while (j < b.length) {
+    push(afterParts, b[j], true);
+    j += 1;
+  }
+  return { before: beforeParts, after: afterParts };
+}

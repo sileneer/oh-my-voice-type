@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, History as HistoryIcon, LoaderCircle,
   PencilLine, Pin, Replace, RotateCcw, Search, TextCursorInput, Trash2, TriangleAlert, Upload, X,
@@ -8,7 +8,7 @@ import {
 } from "../lib/api";
 import { notify } from "../lib/notify";
 import { localizeHotkey, type Locale, type MessageKey, type TFunc } from "../i18n";
-import { formatWhen, buildHistoryCsv, buildHistoryMarkdown } from "../lib/format";
+import { type DiffPart, diffWords, formatWhen, buildHistoryCsv, buildHistoryMarkdown } from "../lib/format";
 import { localizeMessage } from "../lib/messages";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
@@ -546,6 +546,13 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  // Word-level diff so the sheet can show what AI cleanup changed.
+  const diff = useMemo(
+    () => entry && entry.raw_text && entry.raw_text !== entry.final_text
+      ? diffWords(entry.raw_text, entry.final_text)
+      : null,
+    [entry?.id, entry?.raw_text, entry?.final_text],
+  );
   useEffect(() => {
     setEditing(false);
     setDraft("");
@@ -582,10 +589,20 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
                 </div>
               </div>
             ) : (
-              <p className="whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 text-sm leading-relaxed text-secondary-foreground">{entry.final_text || entry.raw_text}</p>
+              <p className="whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 text-sm leading-relaxed text-secondary-foreground">
+                {diff ? <DiffText parts={diff.after} tone="added" /> : entry.final_text || entry.raw_text}
+              </p>
             )}
           </section>
-          {entry.raw_text && entry.raw_text !== entry.final_text && <DetailBlock title={t("history.raw")} text={entry.raw_text} />}
+          {entry.raw_text && entry.raw_text !== entry.final_text && (
+            <section>
+              <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t("history.raw")}</h3>
+              <p className="whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 text-sm leading-relaxed text-secondary-foreground">
+                {diff ? <DiffText parts={diff.before} tone="removed" /> : entry.raw_text}
+              </p>
+              {diff && <p className="mt-1.5 text-xs text-muted-foreground">{t("history.diffHint")}</p>}
+            </section>
+          )}
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div><dt className="text-xs text-muted-foreground">ASR</dt><dd>{entry.asr_ms == null ? "—" : `${entry.asr_ms} ms`}</dd></div>
             <div><dt className="text-xs text-muted-foreground">LLM</dt><dd>{entry.cleanup_ms == null ? "—" : `${entry.cleanup_ms} ms`}</dd></div>
@@ -627,8 +644,14 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   );
 }
 
-function DetailBlock({ title, text }: { title: string; text: string }) {
-  return <section><h3 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h3><p className="whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 text-sm leading-relaxed text-secondary-foreground">{text}</p></section>;
+function DiffText({ parts, tone }: { parts: DiffPart[]; tone: "added" | "removed" }) {
+  return (
+    <>
+      {parts.map((part, index) => part.changed
+        ? <span key={index} className={cn("rounded-sm px-0.5", tone === "added" ? "bg-success/20" : "bg-destructive/20")}>{part.text}</span>
+        : <span key={index}>{part.text}</span>)}
+    </>
+  );
 }
 
 function DeliveryBadge({ entry, t }: { entry: HistoryEntry; t: TFunc }) {
