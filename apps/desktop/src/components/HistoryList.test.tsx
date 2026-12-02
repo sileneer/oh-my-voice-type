@@ -67,6 +67,22 @@ describe("HistoryList", () => {
     expect(screen.getByText("Check the deployment status.")).toBeInTheDocument();
   });
 
+  it("pins every entry matching the filters at once", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.type(screen.getByRole("textbox", { name: "Search history…" }), "standby");
+    await user.click(await screen.findByRole("button", { name: "Pin matched (14)" }));
+
+    // The whole match is pinned, so the same search under "Pinned only" still
+    // lists 14 rows and the bulk action flips to unpin.
+    await user.click(screen.getByRole("button", { name: "Pinned only" }));
+    expect(await screen.findByText("14 dictations stored locally")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Unpin matched (14)" })).toBeInTheDocument();
+  });
+
   it("highlights the search term in the list", async () => {
     installTauriMock();
     const user = userEvent.setup();

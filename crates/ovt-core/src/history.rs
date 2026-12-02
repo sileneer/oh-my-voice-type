@@ -422,6 +422,22 @@ impl HistoryRepo {
         Ok(())
     }
 
+    /// Pin or unpin every entry matching `filter` (paging and ordering are
+    /// ignored) and return how many rows matched. Pinning a whole search
+    /// result is how a batch of keepers is protected from retention pruning.
+    pub fn set_pinned_filtered(&self, filter: &HistoryFilter, pinned: bool) -> Result<u64> {
+        let conn = self.conn.lock().unwrap();
+        let (where_sql, mut values) = filter_clause(filter);
+        // `filter_clause` produces unnumbered placeholders, bound in order, so
+        // the new value goes first because it is the first `?` in the statement.
+        values.insert(0, (pinned as i64).into());
+        let updated = conn.execute(
+            &format!("UPDATE history SET pinned = ?{where_sql}"),
+            params_from_iter(values.iter()),
+        )?;
+        Ok(updated as u64)
+    }
+
     pub fn set_delivery(&self, id: &str, status: &str) -> Result<()> {
         self.conn.lock().unwrap().execute(
             "UPDATE history SET delivery_status = ?2 WHERE id = ?1",
@@ -1138,6 +1154,42 @@ mod tests {
         assert_eq!(page.total, 1);
         assert_eq!(page.entries[0].id, "c");
         assert_eq!(repo.apps().unwrap(), vec!["Slack", "Code"]);
+    }
+
+    #[test]
+    fn pin_filtered_protects_matching_entries_from_pruning() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        let mut code = entry("code", 1_000);
+        code.app_name = Some("Code".into());
+        repo.insert(&code).unwrap();
+        repo.insert(&entry("chat", 2_000)).unwrap();
+
+        let filter = HistoryFilter {
+            app_name: Some("Code".into()),
+            ..Default::default()
+        };
+        assert_eq!(repo.set_pinned_filtered(&filter, true).unwrap(), 1);
+        assert!(repo.get("code").unwrap().unwrap().pinned);
+        assert!(!repo.get("chat").unwrap().unwrap().pinned);
+
+        // The pinned match survives retention; the rest is pruned.
+        let settings = HistorySettings {
+            retention_days: Some(1),
+            ..Default::default()
+        };
+        let audio = repo.prune_with_audio(&settings, 100 * 86_400_000).unwrap();
+        assert!(audio.is_empty());
+        assert_eq!(repo.count().unwrap(), 1);
+        assert!(repo.get("code").unwrap().is_some());
+        assert!(repo.get("chat").unwrap().is_none());
+
+        // Unpinning with no filter clears every flag again.
+        assert_eq!(
+            repo.set_pinned_filtered(&HistoryFilter::default(), false)
+                .unwrap(),
+            1
+        );
+        assert!(!repo.get("code").unwrap().unwrap().pinned);
     }
 
     #[test]

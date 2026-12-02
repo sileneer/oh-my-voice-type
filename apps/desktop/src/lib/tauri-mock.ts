@@ -268,6 +268,16 @@ export function installTauriMock() {
         if (entry) entry.pinned = Boolean(args.pinned);
         return undefined;
       }
+      case "history_pin_filtered": {
+        const match = new Set(filterEntries((args.filter ?? {}) as Record<string, unknown>).map((entry) => entry.id));
+        let updated = 0;
+        for (const entry of activeHistory) {
+          if (!match.has(entry.id)) continue;
+          entry.pinned = Boolean(args.pinned);
+          updated += 1;
+        }
+        return updated;
+      }
       case "history_update_text": {
         const entry = activeHistory.find((item) => item.id === args.id);
         if (!entry) throw new Error("history entry not found");

@@ -382,6 +382,8 @@ export const api = {
   historyDeleteFiltered: (filter: HistoryQuery) => invoke<number>("history_delete_filtered", { filter }),
   historyPin: (id: string, pinned: boolean) =>
     invoke<void>("history_set_pinned", { id, pinned }),
+  historyPinFiltered: (filter: HistoryQuery, pinned: boolean) =>
+    invoke<number>("history_pin_filtered", { filter, pinned }),
   historyUpdateText: (id: string, text: string) =>
     invoke<{ entry: HistoryEntry; learned: string[] }>("history_update_text", { id, text }),
   historyReprocess: (id: string, mode: Mode, targetLanguage?: string | null, tone?: string | null) =>

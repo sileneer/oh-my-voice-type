@@ -177,6 +177,15 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       if (pinnedOnly) await load();
     } catch (cause) { fail(cause); }
   };
+  // Pinning one row at a time is busywork when a search already isolates the
+  // keepers; the whole match is protected from retention cleanup together.
+  const pinMatched = async (pinned: boolean) => {
+    try {
+      const updated = await api.historyPinFiltered(buildQuery(0), pinned);
+      notify.success(pinned ? t("history.pinnedMatched", { n: updated }) : t("history.unpinnedMatched", { n: updated }));
+      await load();
+    } catch (cause) { fail(cause); }
+  };
   // A deletion is final once the toast is gone, so offer one step back for the
   // batch that was just removed.
   const undoDelete = async () => {
@@ -464,6 +473,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
           <Button type="button" variant="outline" size="sm" onClick={() => void restoreBackup()} disabled={restoring}>
             {restoring ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Upload className="size-4" aria-hidden="true" />}{t("history.restore")}
           </Button>
+          {filtered && total > 0 && <Button type="button" variant="outline" size="sm" onClick={() => void pinMatched(!pinnedOnly)} title={pinnedOnly ? undefined : t("history.pinMatchedHint")}>
+            <Pin className="size-4" aria-hidden="true" />{pinnedOnly ? t("history.unpinMatched", { n: total }) : t("history.pinMatched", { n: total })}
+          </Button>}
           {filtered && total > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget("filtered")}><Trash2 className="size-4" aria-hidden="true" />{t("history.deleteMatched", { n: total })}</Button>}
           {entries.length > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget("all")}><Trash2 className="size-4" aria-hidden="true" />{t("history.deleteAll")}</Button>}
         </div>}

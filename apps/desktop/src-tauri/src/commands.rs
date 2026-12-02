@@ -692,6 +692,22 @@ pub fn history_set_pinned(
         .map_err(|e| e.to_string())
 }
 
+/// Pin or unpin every entry matching the active filters (*Pin matched*), so a
+/// whole search result can be kept out of the retention cleanup in one step.
+#[tauri::command]
+pub fn history_pin_filtered(
+    state: State<'_, AppState>,
+    filter: HistoryFilter,
+    pinned: bool,
+) -> Result<u64, String> {
+    state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .set_pinned_filtered(&filter, pinned)
+        .map_err(|e| e.to_string())
+}
+
 /// Fix the stored text of one entry (a misheard word). The raw transcript is
 /// left untouched, so "copy original" and the dictionary suggestions still work.
 #[derive(Debug, Clone, Serialize)]
