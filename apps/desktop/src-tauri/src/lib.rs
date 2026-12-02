@@ -183,6 +183,7 @@ pub fn run() {
             commands::storage_status,
             commands::history_reprocess,
             commands::history_summarize,
+            commands::insert_generated_text,
             commands::transcribe_audio_file,
             commands::history_retranscribe,
             commands::preview_cleanup,

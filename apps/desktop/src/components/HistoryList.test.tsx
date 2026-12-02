@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { installTauriMock } from "../lib/tauri-mock";
+import { api } from "../lib/api";
 import { makeT } from "../i18n";
 import HistoryList from "./HistoryList";
 
@@ -128,6 +129,7 @@ describe("HistoryList", () => {
   it("summarizes the entries matching the filters", async () => {
     installTauriMock();
     const user = userEvent.setup();
+    const insert = vi.spyOn(api, "insertGeneratedText").mockResolvedValue(undefined);
     render(<HistoryList locale="en" t={makeT("en")} />);
 
     await screen.findByText("55 dictations stored locally");
@@ -137,6 +139,9 @@ describe("HistoryList", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/Summary of 14 entries\./)).toBeInTheDocument();
     expect(within(dialog).getByText("Written by AI from the 14 entries matching the current filters. Nothing is stored.")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Insert summary" }));
+    await waitFor(() => expect(insert).toHaveBeenCalledWith(expect.stringContaining("Summary of 14 entries.")));
   });
 
   it("highlights the search term in the list", async () => {

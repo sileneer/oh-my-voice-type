@@ -398,6 +398,7 @@ export const api = {
     invoke<HistoryEntry>("history_reprocess", { id, mode, targetLanguage: targetLanguage ?? null, tone: tone ?? null }),
   historySummarize: (filter: HistoryQuery) =>
     invoke<{ text: string; entries: number }>("history_summarize", { filter }),
+  insertGeneratedText: (text: string) => invoke<void>("insert_generated_text", { text }),
   historyReinsert: (id: string) => invoke<void>("history_reinsert", { id }),
   transcribeAudioFile: () => invoke<HistoryEntry | null>("transcribe_audio_file"),
   historyRetranscribe: (id: string) => invoke<HistoryEntry | null>("history_retranscribe", { id }),

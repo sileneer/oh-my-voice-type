@@ -317,6 +317,15 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       setSummarizing(false);
     }
   };
+  const insertSummary = async () => {
+    try {
+      await api.insertGeneratedText(summaryText);
+      setSummaryOpen(false);
+      notify.success(t("history.summaryInserted"));
+    } catch (cause) {
+      setSummaryError(String(cause));
+    }
+  };
   const addDictionary = async () => {
     if (!dictionaryTerm.trim()) return;
     try { await api.dictionaryAdd(dictionaryTerm.trim()); setDictionaryOpen(false); setDictionaryTerm(""); } catch (cause) { fail(cause); }
@@ -712,6 +721,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setSummaryOpen(false)}>{t("common.close")}</Button>
+            {!summarizing && summaryText !== "" && <Button type="button" variant="outline" onClick={() => void insertSummary()}><TextCursorInput className="size-4" aria-hidden="true" />{t("history.summaryInsert")}</Button>}
             {!summarizing && summaryText !== "" && <Button type="button" onClick={() => void copy(summaryText)}><Copy className="size-4" aria-hidden="true" />{t("history.summaryCopy")}</Button>}
           </DialogFooter>
         </DialogContent>

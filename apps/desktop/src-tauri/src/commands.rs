@@ -1098,6 +1098,17 @@ pub async fn history_reprocess(
     Ok(entry)
 }
 
+/// Type text this app generated (today: a history summary) into the focused
+/// app. Same focus hand-back and safety checks as *Insert again*, so the main
+/// window steps aside instead of typing into itself.
+#[tauri::command(async)]
+pub fn insert_generated_text(app: AppHandle, text: String) -> Result<(), String> {
+    dictation::insert_stored_text(&app, &text).map_err(|error| error.to_string())?;
+    dictation::remember_result(&text);
+    crate::tray::update(&app);
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct HistorySummary {
     pub text: String,
