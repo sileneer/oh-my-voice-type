@@ -457,7 +457,7 @@ export function installTauriMock() {
         if (!entry) throw new Error("history entry not found");
         return undefined;
       }
-      case "dictionary_list": return [{ term: "Qoder" }, { term: "WebView2" }, { term: "standby power" }];
+      case "dictionary_list": return [{ term: "Qoder", hits: 7 }, { term: "WebView2", hits: 2 }, { term: "standby power", hits: 1 }];
       case "dictionary_import": {
         const entries = [{ term: "Qoder" }, { term: "WebView2" }, { term: "standby power" }, { term: "Kubernetes" }];
         return { entries, added: 1 };

@@ -405,6 +405,7 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
   const [entries, setEntries] = useState<DictionaryEntry[]>([]);
   const [term, setTerm] = useState("");
   const [termFilter, setTermFilter] = useState("");
+  const [termSort, setTermSort] = useState<"usage" | "az">("usage");
   // Apps the user has actually dictated in, so a new app rule can be picked
   // instead of guessing the foreground app's exact name.
   const [knownApps, setKnownApps] = useState<string[]>([]);
@@ -465,6 +466,10 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
   const updateTone = (index: number, patch: Partial<(typeof dictation.app_tones)[number]>) => setDictation({ ...dictation, app_tones: dictation.app_tones.map((tone, i) => i === index ? { ...tone, ...patch } : tone) });
   const termNeedle = termFilter.trim().toLowerCase();
   const shownTerms = entries.filter((entry) => entry.term.toLowerCase().includes(termNeedle));
+  // The backend ranks by use; A–Z is for finding a spelling you already know.
+  const visibleTerms = termSort === "az"
+    ? [...shownTerms].sort((a, b) => a.term.localeCompare(b.term, undefined, { sensitivity: "base" }))
+    : shownTerms;
   // Recent apps first, then names already typed into other rules, so switching
   // an existing rule also suggests the apps it lives next to.
   const appSuggestions = [...new Set([...knownApps, ...dictation.app_tones.map((tone) => tone.app.trim())].filter(Boolean))];
@@ -591,13 +596,18 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
           <Button type="button" variant="outline" size="sm" className="mt-0.5" onClick={() => void exportTerms()} disabled={entries.length === 0}><Download className="size-4" aria-hidden="true" />{t("settings.dictionaryExport")}</Button>
         </div>
         {entries.length === 0 ? <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p> : <>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Input value={termFilter} onChange={(event) => setTermFilter(event.target.value)} placeholder={t("settings.dictionaryFilter")} aria-label={t("settings.dictionaryFilter")} className="max-w-72" />
             {termFilter !== "" && <Button type="button" variant="ghost" size="sm" onClick={() => setTermFilter("")}><X className="size-3.5" aria-hidden="true" />{t("common.clearFilters")}</Button>}
+            {entries.length > 1 && (
+              <Button type="button" variant="outline" size="sm" aria-label={t("settings.dictionarySort")} onClick={() => setTermSort(termSort === "usage" ? "az" : "usage")}>
+                {termSort === "usage" ? t("settings.dictionarySortUsage") : t("settings.dictionarySortAz")}
+              </Button>
+            )}
           </div>
-          {shownTerms.length === 0
+          {visibleTerms.length === 0
             ? <p className="text-sm text-muted-foreground">{t("settings.dictionaryNoMatch")}</p>
-            : <ul className="divide-y divide-border rounded-md border border-border">{shownTerms.map((entry) => <li key={entry.term} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"><span className="truncate">{entry.term}</span><div className="flex gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => { setRenameEntry(entry); setRenameValue(entry.term); }}>{t("common.rename")}</Button><Button type="button" variant="ghost" size="icon" aria-label={`${t("common.delete")} ${entry.term}`} onClick={() => void remove(entry)}><Trash2 className="size-4" /></Button></div></li>)}</ul>}
+            : <ul className="divide-y divide-border rounded-md border border-border">{visibleTerms.map((entry) => <li key={entry.term} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"><span className="flex min-w-0 items-center gap-2"><span className="truncate">{entry.term}</span>{(entry.hits ?? 0) > 1 && <span className="shrink-0 text-xs text-muted-foreground" title={t("settings.dictionaryHits", { n: entry.hits ?? 0 })}>{entry.hits}×</span>}</span><div className="flex gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => { setRenameEntry(entry); setRenameValue(entry.term); }}>{t("common.rename")}</Button><Button type="button" variant="ghost" size="icon" aria-label={`${t("common.delete")} ${entry.term}`} onClick={() => void remove(entry)}><Trash2 className="size-4" /></Button></div></li>)}</ul>}
         </>}
       </Section>
       <Dialog open={renameEntry !== null} onOpenChange={(open) => !open && setRenameEntry(null)}><DialogContent><DialogHeader><DialogTitle>{t("common.rename")}</DialogTitle><DialogDescription>{renameEntry?.term}</DialogDescription></DialogHeader><Input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} /><DialogFooter><Button type="button" variant="outline" onClick={() => setRenameEntry(null)}>{t("common.cancel")}</Button><Button type="button" onClick={() => void rename()} disabled={!renameValue.trim()}>{t("common.save")}</Button></DialogFooter></DialogContent></Dialog>

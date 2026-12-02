@@ -159,6 +159,36 @@ describe("SettingsPanel", () => {
     expect(screen.getByText("Qoder")).toBeInTheDocument();
   });
 
+  it("sorts the dictionary by name and shows how often a term was used", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    const settings = await api.getSettings();
+    render(
+      <SettingsPanel
+        settings={settings}
+        apiStatus={{ asr: ready, llm: ready }}
+        t={makeT("en")}
+        locale="en"
+        onSave={async () => {}}
+        onError={() => {}}
+        onChanged={async () => {}}
+        onApiStatusChanged={async () => {}}
+        section={{ id: "personalization", nonce: 0 }}
+      />,
+    );
+
+    await screen.findByText("Qoder");
+    expect(screen.getByText("7×")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Sort dictionary" }));
+    const section = screen.getByText("Personal dictionary").closest("section");
+    expect(section).not.toBeNull();
+    const order = within(section as HTMLElement)
+      .getAllByText(/^(Qoder|WebView2|standby power)$/)
+      .map((node) => node.textContent);
+    expect(order).toEqual(["Qoder", "standby power", "WebView2"]);
+  });
+
   it("suggests apps you have dictated in for an app rule", async () => {
     installTauriMock();
     const settings = await api.getSettings();

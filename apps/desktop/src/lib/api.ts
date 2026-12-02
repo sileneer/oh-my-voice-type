@@ -305,6 +305,8 @@ export interface PendingRecord {
 
 export interface DictionaryEntry {
   term: string;
+  /** How often the term was used; higher ranks first in the saved order. */
+  hits?: number;
 }
 
 export type UpdaterStatus =
