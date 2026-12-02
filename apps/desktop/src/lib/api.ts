@@ -301,6 +301,7 @@ export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
   listMics: () => invoke<string[]>("list_mics"),
+  micTest: (device: string | null) => invoke<{ peak: number; seconds: number }>("mic_test", { device }),
   permissionStatus: () => invoke<Record<string, string>>("permission_status"),
   toggle: () => invoke<void>("dictation_toggle"),
   cancel: () => invoke<void>("dictation_cancel"),

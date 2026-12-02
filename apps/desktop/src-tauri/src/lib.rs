@@ -72,6 +72,7 @@ pub fn run() {
             commands::get_settings,
             commands::set_settings,
             commands::list_mics,
+            commands::mic_test,
             commands::permission_status,
             commands::dictation_toggle,
             commands::session_start,

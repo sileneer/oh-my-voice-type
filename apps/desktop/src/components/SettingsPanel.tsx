@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  AudioLines, BookOpen, Check, ExternalLink, Info, Languages, LoaderCircle,
+  AudioLines, BookOpen, Check, ExternalLink, Info, Languages, LoaderCircle, Mic,
   Palette, Plus, ShieldCheck, Trash2, X,
 } from "lucide-react";
 import packageJson from "../../package.json";
@@ -109,6 +109,8 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
   const [audio, setAudio] = useState(settings.audio);
   const [mics, setMics] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [testingMic, setTestingMic] = useState(false);
+  const [micPeak, setMicPeak] = useState<number | null>(null);
   useTheme(ui.theme);
   useEffect(() => { setUi(settings.ui); setAudio(settings.audio); }, [settings.ui, settings.audio]);
   const dirty = changed({ ui, audio }, { ui: settings.ui, audio: settings.audio });
@@ -116,6 +118,16 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
   const save = async () => {
     setSaving(true);
     try { await onSave({ ...settings, ui, audio }); } catch (cause) { onError(String(cause)); } finally { setSaving(false); }
+  };
+  // Uses the draft device, not the saved one, so the user can try a microphone
+  // before saving the change.
+  const testMic = async () => {
+    setTestingMic(true);
+    setMicPeak(null);
+    try {
+      const result = await api.micTest(audio.mic_device ?? null);
+      setMicPeak(result.peak);
+    } catch (cause) { onError(String(cause)); } finally { setTestingMic(false); }
   };
   return (
     <Section title={t("settings.general")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
@@ -139,6 +151,20 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
             <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__default__">{t("settings.audio.systemDefault")}</SelectItem>{mics.map((mic) => <SelectItem key={mic} value={mic}>{mic}</SelectItem>)}</SelectContent>
           </Select>
         </Field>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" size="sm" onClick={() => void testMic()} disabled={testingMic}>
+              {testingMic ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
+              {testingMic ? t("settings.micTestRunning") : t("settings.micTest")}
+            </Button>
+            {micPeak !== null && !testingMic && (
+              <p role="status" className={`text-xs leading-relaxed ${micPeak > 0.05 ? "text-success" : micPeak > 0.005 ? "text-warning" : "text-destructive"}`}>
+                {micPeak > 0.05 ? t("settings.micTestGood") : micPeak > 0.005 ? t("settings.micTestQuiet") : t("settings.micTestSilent")}
+              </p>
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("settings.micTestHint")}</p>
+        </div>
         <ToggleRow label={t("settings.prewarm")} description={t("settings.prewarmHint")} checked={audio.prewarm ?? false} onChange={(checked) => setAudio({ ...audio, prewarm: checked })} />
         <ToggleRow label={t("settings.muteOutput")} description={t("settings.muteOutputHint")} checked={audio.mute_output_while_dictating} onChange={(checked) => setAudio({ ...audio, mute_output_while_dictating: checked })} />
       </Group>

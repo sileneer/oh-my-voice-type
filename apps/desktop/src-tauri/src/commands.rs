@@ -97,6 +97,44 @@ pub fn list_mics() -> Vec<String> {
     AudioHandle::list_devices()
 }
 
+#[derive(Debug, Serialize)]
+pub struct MicTestResult {
+    /// Loudest sample seen during the test, 0..1.
+    peak: f32,
+    seconds: f32,
+}
+
+/// Record a short take without keeping it, so a muted or silent microphone is
+/// visible in Settings before the user wonders why dictation inserts nothing.
+/// Blocks for the capture window, hence `async` (never on the main thread).
+#[tauri::command(async)]
+pub fn mic_test(device: Option<String>) -> Result<MicTestResult, String> {
+    if dictation::is_active() {
+        return Err("stop the current recording first".into());
+    }
+    let handle = AudioHandle::new();
+    handle
+        .start_level(device.as_deref())
+        .map_err(|error| error.to_string())?;
+    let started = std::time::Instant::now();
+    let mut peak = 0.0f32;
+    while started.elapsed() < std::time::Duration::from_millis(1600) {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        peak = peak.max(handle.level());
+    }
+    let (samples, rate) = handle.stop();
+    handle.shutdown();
+    let peak = samples
+        .iter()
+        .fold(peak, |acc, sample| acc.max(sample.abs()));
+    let seconds = if rate == 0 {
+        0.0
+    } else {
+        samples.len() as f32 / rate as f32
+    };
+    Ok(MicTestResult { peak, seconds })
+}
+
 #[tauri::command]
 pub fn permission_status() -> serde_json::Value {
     platform::permission_status()

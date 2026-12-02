@@ -67,6 +67,11 @@ impl AudioHandle {
         self.start_internal(device, Some(path))
     }
 
+    /// Level-only capture without a WAV file, used by the microphone test.
+    pub fn start_level(&self, device: Option<&str>) -> Result<CaptureInfo> {
+        self.start_internal(device, None)
+    }
+
     fn start_internal(
         &self,
         device: Option<&str>,
