@@ -31,6 +31,9 @@ struct TrayItems {
     recent: [MenuItem<Wry>; RECENT_SLOTS],
     /// "Browse all…" inside the recent submenu: opens the keyboard palette.
     recents: MenuItem<Wry>,
+    /// Saved phrases (voice snippets) typed without speaking their cue.
+    phrase_menu: Submenu<Wry>,
+    phrase: [MenuItem<Wry>; PHRASE_SLOTS],
     stop: MenuItem<Wry>,
     recovery: MenuItem<Wry>,
     settings: MenuItem<Wry>,
@@ -45,6 +48,14 @@ static ITEMS: Mutex<Option<TrayItems>> = Mutex::new(None);
 /// inserts the text the label showed.
 const RECENT_SLOTS: usize = 5;
 static RECENT_IDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// How many saved phrases the tray offers. The user controls the order, so the
+/// first snippets are the ones they reach for most.
+const PHRASE_SLOTS: usize = 8;
+
+/// Texts behind the phrase slots, captured with the labels for the same reason
+/// as [`RECENT_IDS`]: editing a snippet must not change what an open menu inserts.
+static PHRASE_TEXTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &'static str| MenuItem::with_id(app, id, id, true, None::<&str>);
@@ -64,6 +75,26 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&recent[4])
         .separator()
         .item(&recents)
+        .build()?;
+    let phrase = [
+        item("phrase_0")?,
+        item("phrase_1")?,
+        item("phrase_2")?,
+        item("phrase_3")?,
+        item("phrase_4")?,
+        item("phrase_5")?,
+        item("phrase_6")?,
+        item("phrase_7")?,
+    ];
+    let phrase_menu = SubmenuBuilder::new(app, "Quick phrases")
+        .item(&phrase[0])
+        .item(&phrase[1])
+        .item(&phrase[2])
+        .item(&phrase[3])
+        .item(&phrase[4])
+        .item(&phrase[5])
+        .item(&phrase[6])
+        .item(&phrase[7])
         .build()?;
     let pause_30 = item("pause_30")?;
     let pause_60 = item("pause_60")?;
@@ -92,6 +123,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         recent_menu,
         recent,
         recents,
+        phrase_menu,
+        phrase,
         stop: item("stop")?,
         recovery: item("recovery")?,
         settings: item("settings")?,
@@ -114,6 +147,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.insert_last)
         .item(&items.copy_last)
         .item(&items.recent_menu)
+        .item(&items.phrase_menu)
         .item(&items.stop)
         .separator()
         .item(&items.recovery)
@@ -303,6 +337,33 @@ pub fn update(app: &AppHandle) {
         label("Browse all…", "浏览全部…"),
         !active && !recent_entries.is_empty(),
     );
+    // Saved phrases can also be typed without speaking their cue. The text is
+    // captured with the label, so editing a snippet cannot change what a menu
+    // that is already open inserts.
+    let snippets = app
+        .try_state::<crate::commands::AppState>()
+        .and_then(|state| state.config.snapshot().ok())
+        .map(|settings| settings.dictation.snippets)
+        .unwrap_or_default();
+    let phrases = phrase_slots(&snippets);
+    for (index, slot) in items.phrase.iter().enumerate() {
+        match phrases.get(index) {
+            Some((trigger, _)) => set(
+                slot,
+                format!("{}. {}", index + 1, recent_preview(trigger)),
+                !active,
+            ),
+            None => set(slot, "—".to_string(), false),
+        }
+    }
+    *PHRASE_TEXTS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) =
+        phrases.iter().map(|(_, text)| text.clone()).collect();
+    let _ = items.phrase_menu.set_text(label("Quick phrases", "常用语"));
+    let _ = items
+        .phrase_menu
+        .set_enabled(!active && !phrases.is_empty());
     set(
         &items.stop,
         label("Stop and transcribe", "停止并转写"),
@@ -365,6 +426,11 @@ fn handle_menu(app: &AppHandle, id: &str) {
         id if id.starts_with("recent_") => {
             if let Ok(index) = id["recent_".len()..].parse::<usize>() {
                 insert_recent(app, index);
+            }
+        }
+        id if id.starts_with("phrase_") => {
+            if let Ok(index) = id["phrase_".len()..].parse::<usize>() {
+                insert_phrase(app, index);
             }
         }
         "stop" => {
@@ -521,6 +587,49 @@ fn insert_recent(app: &AppHandle, index: usize) {
     });
 }
 
+/// Type one of the saved phrases shown in the tray submenu. Placeholders are
+/// filled at click time, so "{date}" is the day the phrase is used, not the day
+/// the menu was built. Typing blocks on the focus hand-off like every delivery,
+/// hence a worker thread.
+fn insert_phrase(app: &AppHandle, index: usize) {
+    let text = PHRASE_TEXTS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(index)
+        .cloned();
+    let Some(text) = text else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = ovt_core::postprocess::expand_placeholders(
+            &text,
+            &ovt_core::postprocess::PlaceholderValues::now(),
+        );
+        if let Err(error) = crate::dictation::insert_stored_text(&app, &text) {
+            let _ = app.emit(
+                "session:error",
+                serde_json::json!({ "message": error.to_string() }),
+            );
+            return;
+        }
+        crate::dictation::remember_result(&text);
+        update(&app);
+    });
+}
+
+/// The phrases the tray offers: cue plus text, blank rows dropped so a
+/// half-finished snippet does not become an empty menu item, and capped at the
+/// number of slots the menu was built with.
+fn phrase_slots(snippets: &[ovt_core::config::Snippet]) -> Vec<(String, String)> {
+    snippets
+        .iter()
+        .filter(|snippet| !snippet.trigger.trim().is_empty() && !snippet.text.trim().is_empty())
+        .take(PHRASE_SLOTS)
+        .map(|snippet| (snippet.trigger.trim().to_string(), snippet.text.clone()))
+        .collect()
+}
+
 /// One-line, length-capped preview for a tray label: a newline or a long
 /// paragraph would make the menu row unreadable.
 fn recent_preview(text: &str) -> String {
@@ -572,7 +681,34 @@ fn navigate_to(app: &AppHandle, tab: &str, section: Option<&str>) {
 
 #[cfg(test)]
 mod tests {
-    use super::recent_preview;
+    use super::{phrase_slots, recent_preview, PHRASE_SLOTS};
+    use ovt_core::config::Snippet;
+
+    fn snippet(trigger: &str, text: &str) -> Snippet {
+        Snippet {
+            trigger: trigger.into(),
+            text: text.into(),
+        }
+    }
+
+    #[test]
+    fn phrase_slots_drop_blank_rows_and_stop_at_the_menu_size() {
+        let snippets = vec![
+            snippet("", "text without a cue"),
+            snippet("my email", "me@example.com"),
+            snippet("blank text", "   "),
+        ];
+        assert_eq!(
+            phrase_slots(&snippets),
+            vec![("my email".to_string(), "me@example.com".to_string())]
+        );
+        let mut many = snippets;
+        for index in 0..20 {
+            many.push(snippet(&format!("cue {index}"), &format!("text {index}")));
+        }
+        assert_eq!(phrase_slots(&many).len(), PHRASE_SLOTS);
+        assert_eq!(phrase_slots(&many)[0].0, "my email");
+    }
 
     #[test]
     fn previews_collapse_whitespace_and_cap_length() {

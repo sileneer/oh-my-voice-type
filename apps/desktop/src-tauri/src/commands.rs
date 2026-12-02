@@ -139,6 +139,9 @@ pub fn set_settings(
     if let Err(error) = crate::storage::enforce_from_settings(&app) {
         tracing::warn!(%error, "could not trim recordings to the storage limit");
     }
+    // Snippet edits reach the tray's Quick phrases submenu through this call;
+    // nothing else refreshes it on a plain settings save.
+    crate::tray::update(&app);
     let _ = app.emit("settings:changed", saved.clone());
     Ok(saved)
 }
@@ -1821,6 +1824,7 @@ pub fn import_personalization(
     };
     if summary.snippets + summary.replacements + summary.app_rules > 0 {
         let saved = state.config.save_general(settings)?;
+        crate::tray::update(&app);
         let _ = app.emit("settings:changed", saved);
     }
     Ok(Some(summary))
