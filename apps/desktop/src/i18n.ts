@@ -627,6 +627,7 @@ const en = {
   "pill.done": "Done",
   "pill.recovered": "Recovered · saved to History",
   "pill.cancel": "Cancel",
+  "pill.stop": "Stop and transcribe",
   "pill.error": "Needs attention",
 
   "pill.idle": "Hold hotkey or click the dictation button to speak",
@@ -1255,6 +1256,7 @@ const zhCN: Record<MessageKey, string> = {
   "pill.done": "已完成",
   "pill.recovered": "已恢复 · 已存入历史",
   "pill.cancel": "取消",
+  "pill.stop": "停止并转写",
   "pill.error": "需要处理",
 
   "pill.idle": "按住快捷键或点击听写按钮开始说话",

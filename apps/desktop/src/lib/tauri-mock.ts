@@ -445,6 +445,19 @@ export function installTauriMock() {
           activeMockSession = null;
         }
         return undefined;
+      case "dictation_stop": {
+        const sessionId = activeMockSession;
+        if (!sessionId) return undefined;
+        // Finish the scripted take now instead of waiting out its timer.
+        cancelledSessions.add(sessionId);
+        void (async () => {
+          await emit("session:state", { session_id: sessionId, mode: "dictate", state: "processing" });
+          await emit("session:outcome", { id: `outcome-${Date.now()}`, raw_text: "Ship the release notes.", final_text: "Ship the release notes before standup.", mode: "dictate", timings: { asr_ms: 280, cleanup_ms: 410, total_ms: 690 }, inserted: true, warnings: [] });
+          await emit("session:state", { session_id: sessionId, mode: "dictate", state: "idle" });
+          activeMockSession = null;
+        })();
+        return undefined;
+      }
       case "dictation_paused":
         return dictationPaused;
       case "set_dictation_paused": {

@@ -269,6 +269,14 @@ pub fn dictation_cancel(app: AppHandle) {
     dictation::cancel(&app);
 }
 
+/// Stop the take and transcribe it. The pill uses this for its primary button,
+/// so a hands-free or long take can be finished with the mouse as well; a
+/// press with no running take is ignored.
+#[tauri::command]
+pub fn dictation_stop(app: AppHandle) {
+    let _ = dictation::request_stop(&app);
+}
+
 /// The pill's own auto-hide and close button. `getCurrentWindow().hide()` is a
 /// no-op on Windows for a window shown via `show_inactive`.
 #[tauri::command]

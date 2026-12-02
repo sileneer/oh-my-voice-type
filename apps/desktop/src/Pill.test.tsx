@@ -1,7 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const listeners: Record<string, ((payload: never) => void) | undefined> = {};
+const calls = { stop: 0, cancel: 0 };
 
 vi.mock("./lib/api", () => ({
   api: {
@@ -10,7 +11,8 @@ vi.mock("./lib/api", () => ({
       audio: { max_recording_seconds: 60 },
     }),
     pillHide: async () => undefined,
-    cancel: async () => undefined,
+    cancel: async () => { calls.cancel += 1; },
+    stop: async () => { calls.stop += 1; },
   },
   events: {
     onSettingsChanged: async (callback: (payload: never) => void) => { listeners.settings = callback; return () => undefined; },
@@ -30,6 +32,8 @@ const emitState = (state: string, extra: Record<string, unknown> = {}) =>
 describe("Pill", () => {
   afterEach(() => {
     vi.useRealTimers();
+    calls.stop = 0;
+    calls.cancel = 0;
     for (const key of Object.keys(listeners)) delete listeners[key];
   });
 
@@ -86,5 +90,17 @@ describe("Pill", () => {
     act(() => { listeners.recovered?.({ final_text: "Recovered text", mode: "dictate" } as never); });
 
     expect(screen.getByText("Recovered · saved to History")).toBeInTheDocument();
+  });
+
+  it("finishes the take from the pill without the hotkey", async () => {
+    render(<Pill />);
+    await act(async () => {});
+
+    emitState("recording");
+    fireEvent.click(screen.getByRole("button", { name: "Stop and transcribe" }));
+
+    expect(calls.stop).toBe(1);
+    expect(calls.cancel).toBe(0);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 });

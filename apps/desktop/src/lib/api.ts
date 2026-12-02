@@ -332,6 +332,8 @@ export const api = {
   dictationPaused: () => invoke<boolean>("dictation_paused"),
   setDictationPaused: (paused: boolean) => invoke<boolean>("set_dictation_paused", { paused }),
   cancel: () => invoke<void>("dictation_cancel"),
+  /** Finish the take and send it for transcription (the pill's primary button). */
+  stop: () => invoke<void>("dictation_stop"),
   translateSelection: () => invoke<void>("translate_selection"),
   pillHide: () => invoke<void>("pill_hide"),
   sessionStart: (request: SessionRequest) => invoke<{ session_id: string }>("session_start", { request }),
