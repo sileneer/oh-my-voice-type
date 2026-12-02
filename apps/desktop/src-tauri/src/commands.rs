@@ -7,6 +7,7 @@ use ovt_core::config::{AsrProfile, LlmProfile, Settings};
 use ovt_core::history::HistoryFilter;
 use ovt_core::providers::{CleanupRequest, TranscribeRequest};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -18,6 +19,10 @@ pub struct AppState {
     pub dictionary: Arc<crate::personalization::DictionaryStore>,
     pub hotkey: std::sync::Mutex<Vec<Box<dyn HotkeyHandle + Send + Sync>>>,
     pub inserters: platform::Inserters,
+    /// Runtime "pause dictation" switch (tray item and Home banner). Not
+    /// persisted: a restart is a clean slate, and a pause that outlives a
+    /// restart is a common reason people think dictation is broken.
+    pub paused: AtomicBool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -143,6 +148,33 @@ pub fn permission_status() -> serde_json::Value {
 #[tauri::command]
 pub fn dictation_toggle(app: AppHandle) -> Result<(), String> {
     dictation::toggle(&app).map_err(|e| e.to_string())
+}
+
+/// Whether voice input is temporarily paused (tray item / Home banner).
+#[tauri::command]
+pub fn dictation_paused(state: State<'_, AppState>) -> bool {
+    state.paused.load(Ordering::Relaxed)
+}
+
+/// Pause or resume voice input. Shared by the tray item and the Home banner so
+/// both update the same state, the menu check mark and every open window.
+#[tauri::command]
+pub fn set_dictation_paused(app: AppHandle, paused: bool) -> bool {
+    set_paused(&app, paused)
+}
+
+pub fn set_paused(app: &AppHandle, paused: bool) -> bool {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.paused.store(paused, Ordering::Relaxed);
+    }
+    crate::tray::update(app);
+    let _ = app.emit("dictation:paused", serde_json::json!({ "paused": paused }));
+    paused
+}
+
+pub fn is_paused(app: &AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .is_some_and(|state| state.paused.load(Ordering::Relaxed))
 }
 
 /// Start from the main window's button. That click makes this app the
@@ -1388,6 +1420,7 @@ pub fn bootstrap(app: &AppHandle) -> ovt_core::Result<()> {
         dictionary,
         hotkey: std::sync::Mutex::new(Vec::new()),
         inserters: platform::Inserters::new(),
+        paused: AtomicBool::new(false),
     });
     Ok(())
 }

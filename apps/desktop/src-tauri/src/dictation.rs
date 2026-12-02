@@ -288,6 +288,12 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
     }
     let state = app.state::<commands::AppState>();
     let settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
+    // A paused app still shows the reason instead of silently doing nothing.
+    if commands::is_paused(app) {
+        return Err(ovt_core::Error::Config(
+            "dictation is paused — resume it from the tray menu or the Home banner".into(),
+        ));
+    }
     // Capture the target first: an app rule may skip cleanup, in which case
     // the LLM (and its keychain lookup) is not needed at all.
     let mut edit_last: Option<String> = None;
@@ -340,6 +346,20 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
                 "focus the destination app before starting a session; text is never inserted into oh-my-voice-type itself"
                     .into(),
             ));
+        }
+        // An app rule can switch voice input off entirely (a password manager,
+        // a banking app, a game). It blocks every recording mode there.
+        if settings
+            .dictation
+            .is_disabled_for_app(target.app_name.as_deref())
+        {
+            let app = target
+                .app_name
+                .clone()
+                .unwrap_or_else(|| "this app".to_string());
+            return Err(ovt_core::Error::Config(format!(
+                "voice input is paused for {app}; change the app rule in Settings to dictate here"
+            )));
         }
         if request.mode == SessionMode::EditSelection {
             if edit_last.is_some() {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, Keyboard, LoaderCircle, Mic, NotebookPen, PencilLine, Sparkles, Square, Languages, TriangleAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, Keyboard, LoaderCircle, Mic, NotebookPen, Pause, PencilLine, Sparkles, Square, Languages, TriangleAlert } from "lucide-react";
 import { type ApiStatus, type Mode, type SessionState, type Settings } from "@/lib/api";
 import { localizeHotkey, translationTargets, dictationLanguages, type Locale, type MessageKey, type TFunc } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,7 @@ export function DictationPanel({
   mode,
   targetLanguage,
   level,
+  paused,
   locale,
   t,
   onModeChange,
@@ -39,6 +40,7 @@ export function DictationPanel({
   mode: Mode;
   targetLanguage: string;
   level: number;
+  paused: boolean;
   locale: Locale;
   t: TFunc;
   onModeChange: (mode: Mode) => void;
@@ -66,7 +68,8 @@ export function DictationPanel({
   // start either without a ready LLM, so do not offer the button.
   const needsLlm = mode !== "dictate";
   const unavailable = apiStatus.asr.state !== "ready" || (needsLlm && apiStatus.llm.state !== "ready");
-  const needsSetup = unavailable && session === "idle";
+  const needsSetup = unavailable && session === "idle" && !paused;
+  const pausedIdle = paused && session === "idle";
   const status = session === "recording"
     ? t("hotkey.status.listening")
     : session === "starting"
@@ -77,16 +80,20 @@ export function DictationPanel({
           ? t("common.cancel")
           : session === "error"
             ? t("hotkey.status.error")
-            : needsSetup
-              ? t("common.notConfigured")
-              : t("hotkey.status.ready");
+            : pausedIdle
+              ? t("hotkey.status.paused")
+              : needsSetup
+                ? t("common.notConfigured")
+                : t("hotkey.status.ready");
   const StatusIcon = session === "recording"
     ? Mic
     : busy || session === "starting"
       ? LoaderCircle
       : session === "error" || needsSetup
         ? TriangleAlert
-        : CheckCircle2;
+        : pausedIdle
+          ? Pause
+          : CheckCircle2;
 
   const modeHotkey = mode === "translate"
     ? settings.hotkey.translate
@@ -176,7 +183,7 @@ export function DictationPanel({
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-        <Button type="button" size="lg" onClick={active || busy ? onCancel : onStart} disabled={session === "cancelling" || (!active && !busy && unavailable)} variant={active || busy ? "destructive" : "default"}>
+        <Button type="button" size="lg" onClick={active || busy ? onCancel : onStart} disabled={session === "cancelling" || (!active && !busy && (unavailable || paused))} variant={active || busy ? "destructive" : "default"}>
           {active || busy ? <Square className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
           {active || busy ? t("home.cancel") : t(current.start)}
         </Button>

@@ -26,6 +26,7 @@ export default function App() {
   const [mode, setMode] = useState<Mode>("dictate");
   const [targetLanguage, setTargetLanguage] = useState("English");
   const [pendingCount, setPendingCount] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [settingsSection, setSettingsSection] = useState<{ id: string; nonce: number } | null>(null);
@@ -47,6 +48,9 @@ export default function App() {
   const refreshPending = useCallback(async () => {
     try { setPendingCount((await api.pendingList()).length); } catch { setPendingCount(0); }
   }, []);
+  const refreshPaused = useCallback(async () => {
+    try { setPaused(await api.dictationPaused()); } catch { setPaused(false); }
+  }, []);
   const refreshPermissions = useCallback(async () => {
     try { setPermissions(await api.permissionStatus()); } catch { setPermissions({}); }
   }, []);
@@ -65,8 +69,9 @@ export default function App() {
     void refreshSettings().catch((cause) => setLoadError(String(cause)));
     void refreshStatus();
     void refreshPending();
+    void refreshPaused();
     void refreshPermissions();
-  }, [refreshPending, refreshPermissions, refreshSettings, refreshStatus]);
+  }, [refreshPaused, refreshPending, refreshPermissions, refreshSettings, refreshStatus]);
 
   useEffect(() => {
     const unlisteners: Array<() => void> = [];
@@ -95,6 +100,7 @@ export default function App() {
     void events.onSessionLevel((value) => setLevel(value)).then((u) => unlisteners.push(u));
     void events.onSessionOutcome(() => { activeSessionId.current = null; setLevel(0); void refreshPending(); }).then((u) => unlisteners.push(u));
     void events.onPendingChanged(() => void refreshPending()).then((u) => unlisteners.push(u));
+    void events.onDictationPaused((value) => setPaused(value)).then((u) => unlisteners.push(u));
     void events.onAppNavigate(({ tab: next, section }) => {
       if (next === "home" || next === "history" || next === "settings") navigate(next);
       if (next === "settings" && section) setSettingsSection({ id: section, nonce: Date.now() });
@@ -143,6 +149,9 @@ export default function App() {
   }, [mode, targetLanguage]);
   const cancelSession = useCallback(async () => {
     try { await api.cancel(); } catch (cause) { notify.error(String(cause)); }
+  }, []);
+  const resumeDictation = useCallback(async () => {
+    try { setPaused(await api.setDictationPaused(false)); } catch (cause) { notify.error(String(cause)); }
   }, []);
   const translateSelection = useCallback(async () => {
     try { await api.translateSelection(); } catch (cause) { notify.error(String(cause)); }
@@ -194,7 +203,7 @@ export default function App() {
           onNavigate={navigate}
           onOpenProviders={() => openSettings("providers")}
         >
-          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onRefreshPermissions={refreshPermissions} />}
+          {tab === "home" && <HomePage settings={settings} apiStatus={apiStatus} permissions={permissions} session={session} mode={mode} targetLanguage={targetLanguage} level={level} pendingCount={pendingCount} paused={paused} locale={locale} t={t} onOpenSettings={() => openSettings("providers")} onOpenHistory={() => navigate("history")} onModeChange={setMode} onTargetChange={setTargetLanguage} onStart={() => void startSession()} onCancel={() => void cancelSession()} onResumeDictation={() => void resumeDictation()} onOpenHotkeys={() => openSettings("modes")} onTranslateSelection={() => void translateSelection()} onLanguageChange={(language) => void changeLanguage(language)} onRefreshPermissions={refreshPermissions} />}
           {tab === "history" && <HistoryList locale={locale} t={t} hotkey={settings.hotkey.dictate} defaultTarget={settings.dictation.translate_target} />}
           {tab === "settings" && <SettingsPanel settings={settings} apiStatus={apiStatus} t={t} locale={locale} onSave={saveSettings} onError={(message) => notify.error(message)} onChanged={refreshSettings} onApiStatusChanged={refreshStatus} section={settingsSection} />}
         </AppShell>

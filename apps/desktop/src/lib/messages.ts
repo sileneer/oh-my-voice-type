@@ -22,6 +22,8 @@ const rules: Array<{ match: RegExp; key: MessageKey; detail?: number }> = [
   { match: /runs as administrator/i, key: "msg.elevated" },
   { match: /focus the destination app/i, key: "msg.focusTarget" },
   { match: /another (voice )?session is (already )?active/i, key: "msg.sessionActive" },
+  { match: /voice input is paused for (.*?)(?:;|$)/i, key: "msg.appPaused", detail: 1 },
+  { match: /dictation is paused/i, key: "msg.dictationPaused" },
   { match: /No microphone activity/i, key: "msg.noMicActivity" },
   { match: /nearing the configured time limit/i, key: "msg.timeLimit" },
   { match: /nothing was heard in this recording/i, key: "msg.retryNothingHeard" },

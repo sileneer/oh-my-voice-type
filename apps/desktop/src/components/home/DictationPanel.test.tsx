@@ -18,6 +18,7 @@ function props(overrides: Partial<Parameters<typeof DictationPanel>[0]> = {}) {
     mode: "dictate" as const,
     targetLanguage: "English",
     level: 0,
+    paused: false,
     locale: "en" as const,
     t,
     onModeChange: vi.fn(),
@@ -62,6 +63,12 @@ describe("DictationPanel", () => {
   it("keeps the saved translation target selectable", () => {
     render(<DictationPanel {...props({ mode: "translate", targetLanguage: "English" })} />);
     expect(screen.getByRole("combobox", { name: "Translate to" })).toHaveTextContent("English");
+  });
+
+  it("quiets the start button while dictation is paused", () => {
+    render(<DictationPanel {...props({ paused: true })} />);
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start dictating" })).toBeDisabled();
   });
 
   it("starts and cancels an active session", async () => {

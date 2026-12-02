@@ -350,6 +350,11 @@ pub struct AppTone {
     /// notes in a notes app); `None` follows the Home picker.
     #[serde(default)]
     pub mode: Option<SessionMode>,
+    /// `Some(true)` refuses to start any voice session while this app is in
+    /// front, so a password manager, banking app or game never sees (or
+    /// records) dictation.
+    #[serde(default)]
+    pub disabled: Option<bool>,
 }
 
 impl DictationSettings {
@@ -384,6 +389,14 @@ impl DictationSettings {
         self.rule_for_app(app_name)
             .and_then(|tone| tone.copy_only)
             .unwrap_or(self.copy_only)
+    }
+
+    /// Whether voice input is switched off for this app. There is no global
+    /// equivalent: dictation everywhere else is the point of the app, so only
+    /// an explicit rule can turn it off, and only for the app it names.
+    pub fn is_disabled_for_app(&self, app_name: Option<&str>) -> bool {
+        self.rule_for_app(app_name)
+            .is_some_and(|tone| tone.disabled == Some(true))
     }
 
     /// Settings used by [`crate::postprocess::format_output`] for one target
@@ -1548,6 +1561,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            disabled: None,
         });
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
@@ -1560,6 +1574,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            disabled: None,
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
@@ -1607,6 +1622,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            disabled: None,
         });
         assert_eq!(
             settings.dictation.tone_for_app(Some("Slack")),
@@ -1625,6 +1641,7 @@ mod tests {
                 punctuation_style: None,
                 translate_target: None,
                 mode: None,
+                disabled: None,
             },
             AppTone {
                 app: "notepad".into(),
@@ -1637,6 +1654,7 @@ mod tests {
                 punctuation_style: None,
                 translate_target: None,
                 mode: None,
+                disabled: None,
             },
         ];
         assert_eq!(
@@ -1674,6 +1692,7 @@ mod tests {
             punctuation_style: Some(PunctuationStyle::CjkFullWidth),
             translate_target: None,
             mode: None,
+            disabled: None,
         }];
         let slack = settings.dictation.formatting_for_app(Some("Slack"));
         assert!(!slack.cjk_spacing);
@@ -1710,6 +1729,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            disabled: None,
         }];
         assert_eq!(
             settings
@@ -1752,6 +1772,7 @@ mod tests {
             punctuation_style: None,
             translate_target: Some("Chinese (Simplified)".into()),
             mode: None,
+            disabled: None,
         }];
         assert_eq!(
             settings.dictation.translate_target_for_app(Some("WeChat")),
@@ -1780,6 +1801,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: Some(SessionMode::Notes),
+            disabled: None,
         }];
         assert_eq!(
             settings.dictation.mode_for_app(Some("Obsidian")),
@@ -1829,6 +1851,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            disabled: None,
         }];
         // The rule turns typing back on for one app while everything else
         // stays on the clipboard.
@@ -1836,6 +1859,33 @@ mod tests {
         assert!(settings.dictation.copy_only_for_app(Some("Notepad")));
         settings.dictation.app_tones[0].copy_only = Some(true);
         assert!(settings.dictation.copy_only_for_app(Some("Slack")));
+    }
+
+    #[test]
+    fn app_rule_can_pause_dictation_for_one_app() {
+        let mut settings = Settings::default();
+        assert!(!settings.dictation.is_disabled_for_app(Some("Bitwarden")));
+        assert!(!settings.dictation.is_disabled_for_app(None));
+        settings.dictation.app_tones = vec![AppTone {
+            app: "bitwarden".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            copy_only: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
+            language: None,
+            punctuation_style: None,
+            translate_target: None,
+            mode: None,
+            disabled: Some(true),
+        }];
+        assert!(settings.dictation.is_disabled_for_app(Some("Bitwarden")));
+        // Only the named app is paused; every other window still dictates.
+        assert!(!settings.dictation.is_disabled_for_app(Some("Slack")));
+        assert!(!settings.dictation.is_disabled_for_app(None));
+        // A rule that only styles an app never pauses it.
+        settings.dictation.app_tones[0].disabled = None;
+        assert!(!settings.dictation.is_disabled_for_app(Some("Bitwarden")));
     }
 
     #[test]
@@ -1947,6 +1997,7 @@ mod tests {
             punctuation_style: None,
             translate_target: None,
             mode: None,
+            disabled: None,
         });
         legacy.dictation.translate_target = "Chinese".into();
         legacy.asr = LegacyAsrSettings {

@@ -1,6 +1,6 @@
 use ovt_core::config::SessionMode;
 use std::sync::Mutex;
-use tauri::menu::{MenuBuilder, MenuItem};
+use tauri::menu::{CheckMenuItem, MenuBuilder, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
@@ -12,6 +12,7 @@ const TRAY_ID: &str = "ovt-tray";
 /// Windows: "Stop and transcribe" did nothing during a recording.
 struct TrayItems {
     show: MenuItem<Wry>,
+    pause: CheckMenuItem<Wry>,
     dictate: MenuItem<Wry>,
     translate: MenuItem<Wry>,
     edit: MenuItem<Wry>,
@@ -32,6 +33,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &'static str| MenuItem::with_id(app, id, id, true, None::<&str>);
     let items = TrayItems {
         show: item("show")?,
+        pause: CheckMenuItem::with_id(app, "pause", "pause", true, false, None::<&str>)?,
         dictate: item("dictate")?,
         translate: item("translate")?,
         edit: item("edit")?,
@@ -47,6 +49,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     };
     let menu = MenuBuilder::new(app)
         .item(&items.show)
+        .separator()
+        .item(&items.pause)
         .separator()
         .item(&items.dictate)
         .item(&items.translate)
@@ -94,11 +98,18 @@ pub fn update(app: &AppHandle) {
         .try_state::<crate::commands::AppState>()
         .and_then(|state| state.config.snapshot().ok())
         .is_some_and(|settings| settings.ui.locale == "zh-CN");
+    let paused = crate::commands::is_paused(app);
     let tooltip = if active {
         if zh {
             "正在录音或处理…".to_string()
         } else {
             "Recording or processing…".to_string()
+        }
+    } else if paused {
+        if zh {
+            "oh-my-voice-type · 已暂停".to_string()
+        } else {
+            "oh-my-voice-type · paused".to_string()
         }
     } else if pending > 0 {
         if zh {
@@ -131,11 +142,36 @@ pub fn update(app: &AppHandle) {
         label("Open oh-my-voice-type", "打开 oh-my-voice-type"),
         true,
     );
-    set(&items.dictate, label("Dictate", "听写"), !active);
-    set(&items.translate, label("Translate", "翻译"), !active);
-    set(&items.edit, label("Edit selection", "编辑选区"), !active);
-    set(&items.ask, label("Ask", "提问"), !active);
-    set(&items.notes, label("Notes", "笔记"), !active);
+    let _ = items.pause.set_checked(paused);
+    // CheckMenuItem has no shared `MenuItem` handle for the closure above.
+    let _ = items.pause.set_text(label(
+        if paused {
+            "Resume dictation"
+        } else {
+            "Pause dictation"
+        },
+        if paused {
+            "恢复听写"
+        } else {
+            "暂停听写"
+        },
+    ));
+    let _ = items.pause.set_enabled(true);
+    // Starting anything while paused would only show the same refusal, so the
+    // menu says "paused" instead of offering dead entries.
+    set(&items.dictate, label("Dictate", "听写"), !active && !paused);
+    set(
+        &items.translate,
+        label("Translate", "翻译"),
+        !active && !paused,
+    );
+    set(
+        &items.edit,
+        label("Edit selection", "编辑选区"),
+        !active && !paused,
+    );
+    set(&items.ask, label("Ask", "提问"), !active && !paused);
+    set(&items.notes, label("Notes", "笔记"), !active && !paused);
     set(
         &items.translate_selection,
         label("Translate selection", "翻译选区"),
@@ -189,6 +225,9 @@ fn handle_menu(app: &AppHandle, id: &str) {
     tracing::info!(menu = id, "tray menu item selected");
     match id {
         "show" => show_main(app),
+        "pause" => {
+            crate::commands::set_paused(app, !crate::commands::is_paused(app));
+        }
         "dictate" => spawn_start(app, SessionMode::Dictate),
         "translate" => spawn_start(app, SessionMode::Translate),
         "edit" => spawn_start(app, SessionMode::EditSelection),

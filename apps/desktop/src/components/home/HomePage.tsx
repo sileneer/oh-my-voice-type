@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Copy, RotateCcw, TextCursorInput } from "lucide-react";
+import { ArrowRight, Copy, Pause, RotateCcw, TextCursorInput } from "lucide-react";
 import { api, events, type ApiStatus, type HistoryEntry, type Mode, type SessionState, type Settings } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { localizeHotkey, type Locale, type TFunc } from "@/i18n";
@@ -20,6 +20,7 @@ export function HomePage({
   targetLanguage,
   level,
   pendingCount,
+  paused,
   locale,
   t,
   onOpenSettings,
@@ -28,6 +29,7 @@ export function HomePage({
   onTargetChange,
   onStart,
   onCancel,
+  onResumeDictation,
   onOpenHotkeys,
   onTranslateSelection,
   onLanguageChange,
@@ -41,6 +43,8 @@ export function HomePage({
   targetLanguage: string;
   level: number;
   pendingCount: number;
+  /** Voice input is paused from the tray: no take can start until resumed. */
+  paused: boolean;
   locale: Locale;
   t: TFunc;
   onOpenSettings: () => void;
@@ -49,6 +53,7 @@ export function HomePage({
   onTargetChange: (language: string) => void;
   onStart: () => void;
   onCancel: () => void;
+  onResumeDictation: () => void;
   onOpenHotkeys: () => void;
   onTranslateSelection: () => void;
   onLanguageChange: (language: string | null) => void;
@@ -100,6 +105,15 @@ export function HomePage({
           <Button type="button" variant="outline" size="sm" onClick={onOpenHistory}>{t("home.openRecovery")}</Button>
         </div>
       )}
+      {paused && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/25 bg-warning/10 p-4" role="status">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-sm font-medium"><Pause className="size-4 text-warning" aria-hidden="true" />{t("home.pausedTitle")}</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("home.pausedHint")}</p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onResumeDictation}>{t("home.resumeDictation")}</Button>
+        </div>
+      )}
       <DictationPanel
         settings={settings}
         apiStatus={apiStatus}
@@ -107,6 +121,7 @@ export function HomePage({
         mode={mode}
         targetLanguage={targetLanguage}
         level={level}
+        paused={paused}
         locale={locale}
         t={t}
         onModeChange={onModeChange}

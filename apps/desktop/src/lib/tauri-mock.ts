@@ -57,6 +57,8 @@ const history: HistoryEntry[] = Array.from({ length: 55 }, (_, index) => ({
 
 let activeMockSession: string | null = null;
 let createdHistoryIds = 0;
+/** Mirrors the runtime pause switch; not part of settings. */
+let dictationPaused = new URLSearchParams(window.location.search).get("paused") === "1";
 const cancelledSessions = new Set<string>();
 
 /** Same word counting as the backend: CJK characters count one word each. */
@@ -300,6 +302,7 @@ export function installTauriMock() {
       case "updater_install": return undefined;
       case "updater_restart": return undefined;
       case "session_start": {
+        if (dictationPaused) throw new Error("dictation is paused — resume it from the tray menu or the Home banner");
         const request = args.request as { mode?: string; target_language?: string };
         const sessionId = `session-${Date.now()}`;
         activeMockSession = sessionId;
@@ -328,6 +331,13 @@ export function installTauriMock() {
           activeMockSession = null;
         }
         return undefined;
+      case "dictation_paused":
+        return dictationPaused;
+      case "set_dictation_paused": {
+        dictationPaused = args.paused === true;
+        void emit("dictation:paused", { paused: dictationPaused });
+        return dictationPaused;
+      }
       case "save_asr_profile": {
         const incoming = structuredClone(args.profile) as Settings["asr_profiles"][number];
         if (!incoming.id) incoming.id = `asr-${Date.now()}`;

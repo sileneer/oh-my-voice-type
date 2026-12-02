@@ -75,6 +75,8 @@ pub fn run() {
             commands::mic_test,
             commands::permission_status,
             commands::dictation_toggle,
+            commands::dictation_paused,
+            commands::set_dictation_paused,
             commands::session_start,
             commands::session_cancel,
             commands::dictation_cancel,

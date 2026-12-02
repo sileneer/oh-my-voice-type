@@ -22,6 +22,8 @@ export interface AppTone {
   translate_target?: string | null;
   /** Mode the primary Dictate action starts in for this app; null follows Home. */
   mode?: Mode | null;
+  /** Refuse to start dictation while this app is in front (password managers, games). */
+  disabled?: boolean | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */
@@ -304,6 +306,8 @@ export const api = {
   micTest: (device: string | null) => invoke<{ peak: number; seconds: number }>("mic_test", { device }),
   permissionStatus: () => invoke<Record<string, string>>("permission_status"),
   toggle: () => invoke<void>("dictation_toggle"),
+  dictationPaused: () => invoke<boolean>("dictation_paused"),
+  setDictationPaused: (paused: boolean) => invoke<boolean>("set_dictation_paused", { paused }),
   cancel: () => invoke<void>("dictation_cancel"),
   translateSelection: () => invoke<void>("translate_selection"),
   pillHide: () => invoke<void>("pill_hide"),
@@ -511,6 +515,8 @@ export const events = {
     listen("settings:changed", (e) => cb(e.payload as Settings)),
   onPendingChanged: (cb: (payload: { pending_count?: number; latest_id?: string }) => void) =>
     listen("pending:changed", (e) => cb(e.payload as { pending_count?: number; latest_id?: string })),
+  onDictationPaused: (cb: (paused: boolean) => void) =>
+    listen("dictation:paused", (e) => cb(Boolean((e.payload as { paused?: unknown } | null)?.paused))),
   onAppNavigate: (cb: (payload: { tab: string; section?: string }) => void) =>
     listen("app:navigate", (e) => {
       const payload = e.payload as { tab?: unknown; section?: unknown } | null;

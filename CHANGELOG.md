@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Pause dictation everywhere** (tray menu): switch voice input off for a meeting, a call or a game and back on with one click. While paused the hotkeys and the Start button stay quiet, the tray item reads *Resume dictation*, and Home shows a banner with a Resume button. The pause is not saved, so restarting the app starts fresh.
+- **Pause dictation for one app** (Settings → Personalization → Tone by app): a rule can refuse to start voice input while a named app is in front — a password manager, a banking app or a game — while every other window keeps dictating. It blocks recording itself, not just insertion, so nothing is captured there.
 - **Retry all interrupted sessions**: the recovery list on History can retry every waiting session in one go instead of one by one after an outage.
 - **Undo hotkey** (Settings → Modes and hotkeys, unbound by default): press a global key to take back the last insertion without opening the tray. It does nothing when there is nothing recent to undo or a take is running, and uses the same safety checks as the tray action.
 - **Translation target per app** (Settings → Personalization → Tone by app): pin the Translate-mode target for one application, so a Chinese chat window and an English editor each translate without changing the picker. A target chosen on Home for the current take still wins.
