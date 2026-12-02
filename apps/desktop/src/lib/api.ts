@@ -396,6 +396,7 @@ export const api = {
   backupStatus: () => invoke<BackupStatus>("backup_status"),
   backupNow: () => invoke<string | null>("backup_now"),
   restoreLatestBackup: () => invoke<HistoryImportSummary | null>("restore_latest_backup"),
+  backupDeleteAll: () => invoke<number>("backup_delete_all"),
   pendingList: () => invoke<PendingRecord[]>("pending_list"),
   pendingRetry: (id: string) => invoke<PendingRecord>("pending_retry", { id }),
   pendingCopy: (id: string) => invoke<void>("pending_copy", { id }),

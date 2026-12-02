@@ -376,6 +376,11 @@ export function installTauriMock() {
         return `C:\\Users\\you\\AppData\\Roaming\\ovt\\backups\\history-${at}.json`;
       }
       case "restore_latest_backup": return mockBackups.length ? { imported: 2, skipped: 3, terms: 1, snippets: 0, replacements: 0 } : null;
+      case "backup_delete_all": {
+        const removed = mockBackups.length;
+        mockBackups.length = 0;
+        return removed;
+      }
       case "copy_text": return undefined;
       case "pending_list": return structuredClone(pending);
       case "pending_retry": {

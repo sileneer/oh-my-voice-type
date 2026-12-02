@@ -614,6 +614,13 @@ pub fn restore_latest_backup(
     apply_history_backup(&app, &state, &backup).map(Some)
 }
 
+/// Delete every local backup written by the schedule or *Back up now*, so a
+/// copy of history cannot outlive a deliberate cleanup.
+#[tauri::command(async)]
+pub fn backup_delete_all() -> Result<usize, String> {
+    crate::backup::delete_all()
+}
+
 #[tauri::command]
 pub fn history_set_pinned(
     state: State<'_, AppState>,

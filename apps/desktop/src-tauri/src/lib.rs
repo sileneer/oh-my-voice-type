@@ -104,6 +104,7 @@ pub fn run() {
             commands::backup_status,
             commands::backup_now,
             commands::restore_latest_backup,
+            commands::backup_delete_all,
             commands::history_reprocess,
             commands::transcribe_audio_file,
             commands::preview_cleanup,

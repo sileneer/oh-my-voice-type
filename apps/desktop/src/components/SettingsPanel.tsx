@@ -638,6 +638,7 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
   const [backup, setBackup] = useState<{ last_ms: number | null; count: number } | null>(null);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
   const [confirmRecordings, setConfirmRecordings] = useState(false);
+  const [confirmBackups, setConfirmBackups] = useState(false);
   const [saving, setSaving] = useState(false);
   useEffect(() => { setHistory(settings.history); setContext(settings.context); }, [settings.history, settings.context]);
   const dirty = changed({ history, context }, { history: settings.history, context: settings.context });
@@ -676,6 +677,14 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
       if (summary) notify.success(t("settings.backupRestored", { n: summary.imported })); else notify.info(t("settings.backupNoFile"));
     } catch (cause) { onError(String(cause)); }
   };
+  const deleteBackups = async () => {
+    try {
+      const removed = await api.backupDeleteAll();
+      setConfirmBackups(false);
+      await loadBackup();
+      notify.success(t("settings.backupDeleted", { n: removed }));
+    } catch (cause) { onError(String(cause)); }
+  };
   const retention = history.retention_days === null ? "forever" : history.retention_days === 0 ? "never" : String(history.retention_days);
   return (
     <Section title={t("settings.privacy")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
@@ -689,6 +698,7 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => void backUpNow()}><Download className="size-4" aria-hidden="true" />{t("settings.backupNow")}</Button>
           <Button type="button" variant="outline" size="sm" disabled={!backup?.count} onClick={() => void restoreLatest()}><Upload className="size-4" aria-hidden="true" />{t("settings.backupRestore")}</Button>
+          <Button type="button" variant="outline" size="sm" disabled={!backup?.count} onClick={() => setConfirmBackups(true)}><Trash2 className="size-4" aria-hidden="true" />{t("settings.backupDelete")}</Button>
         </div>
       </div>
       <div className="flex items-center justify-between gap-3">
@@ -701,6 +711,7 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
       <ToggleRow label={t("settings.caretContext")} description={t("settings.caretContextHint")} checked={context.include_caret_context} onChange={(checked) => setContext({ ...context, include_caret_context: checked })} />
       <div className="flex items-center justify-between gap-3 border-t border-border pt-4"><span className="text-sm text-muted-foreground">{t("history.pendingTitle")}: {pendingCount}</span><Button type="button" variant="outline" size="sm" disabled={pendingCount === 0} onClick={() => setConfirmCleanup(true)}><Trash2 className="size-4" aria-hidden="true" />{t("settings.pendingCleanup")}</Button></div>
       <AlertDialog open={confirmCleanup} onOpenChange={setConfirmCleanup}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("settings.pendingCleanup")}</AlertDialogTitle><AlertDialogDescription>{t("settings.pendingDisclosure")}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => void cleanup()}>{t("common.discard")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+      <AlertDialog open={confirmBackups} onOpenChange={setConfirmBackups}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("settings.backupDelete")}</AlertDialogTitle><AlertDialogDescription>{t("settings.backupDeleteConfirm")}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => void deleteBackups()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{t("settings.backupDelete")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </Section>
   );
 }

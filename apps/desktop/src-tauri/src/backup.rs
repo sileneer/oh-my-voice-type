@@ -102,6 +102,17 @@ pub(crate) fn latest_path() -> Option<PathBuf> {
         .map(|(_, path)| path)
 }
 
+/// Settings → Privacy: *Delete backups*, so a backup cannot outlive a
+/// deliberate cleanup the user asked for. Foreign files in the folder stay.
+pub(crate) fn delete_all() -> Result<usize, String> {
+    let mut removed = 0;
+    for (_, path) in our_backups(&dir()) {
+        std::fs::remove_file(&path).map_err(|error| format!("delete backup: {error}"))?;
+        removed += 1;
+    }
+    Ok(removed)
+}
+
 fn dir() -> PathBuf {
     commands::app_data_dir().join("backups")
 }
