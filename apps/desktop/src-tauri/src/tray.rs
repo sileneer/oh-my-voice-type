@@ -22,6 +22,7 @@ struct TrayItems {
     translate_selection: MenuItem<Wry>,
     undo: MenuItem<Wry>,
     insert_last: MenuItem<Wry>,
+    copy_last: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     recovery: MenuItem<Wry>,
     settings: MenuItem<Wry>,
@@ -45,6 +46,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         translate_selection: item("translate_selection")?,
         undo: item("undo")?,
         insert_last: item("insert_last")?,
+        copy_last: item("copy_last")?,
         stop: item("stop")?,
         recovery: item("recovery")?,
         settings: item("settings")?,
@@ -65,6 +67,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.translate_selection)
         .item(&items.undo)
         .item(&items.insert_last)
+        .item(&items.copy_last)
         .item(&items.stop)
         .separator()
         .item(&items.recovery)
@@ -199,6 +202,11 @@ pub fn update(app: &AppHandle) {
         !active && crate::dictation::has_recent_result(),
     );
     set(
+        &items.copy_last,
+        label("Copy last result", "复制上次结果"),
+        !active && crate::dictation::has_recent_result(),
+    );
+    set(
         &items.stop,
         label("Stop and transcribe", "停止并转写"),
         active,
@@ -253,6 +261,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "translate_selection" => spawn_translate_selection(app),
         "undo" => undo_last(app),
         "insert_last" => insert_last(app),
+        "copy_last" => copy_last(app),
         "stop" => {
             let _ = crate::dictation::request_stop(app);
         }
@@ -345,6 +354,20 @@ fn insert_last(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Err(error) = crate::dictation::insert_last_result(&app) {
+            let _ = app.emit(
+                "session:error",
+                serde_json::json!({ "message": error.to_string() }),
+            );
+        }
+    });
+}
+
+/// The clipboard belongs to the OS and can block for a moment; keep it off the
+/// tray handler's thread like the other actions.
+fn copy_last(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = crate::dictation::copy_last_result(&app) {
             let _ = app.emit(
                 "session:error",
                 serde_json::json!({ "message": error.to_string() }),

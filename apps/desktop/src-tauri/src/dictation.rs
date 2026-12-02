@@ -153,6 +153,17 @@ pub fn insert_last_result(app: &AppHandle) -> ovt_core::Result<()> {
     insert_stored_text(app, &text)
 }
 
+/// Put the most recent result on the clipboard, for the times the text is
+/// headed somewhere that is not an editable field.
+pub fn copy_last_result(app: &AppHandle) -> ovt_core::Result<()> {
+    let text = recent_result()
+        .ok_or_else(|| ovt_core::Error::Config("there is no recent result to copy".into()))?;
+    app.state::<commands::AppState>()
+        .inserters
+        .inserter
+        .copy(&text)
+}
+
 /// How long "edit the last dictation" may still target an insertion. Longer
 /// than the undo window: rewriting a sentence is a normal follow-up, not a
 /// mistake to take back.
