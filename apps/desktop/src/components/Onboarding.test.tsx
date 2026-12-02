@@ -35,6 +35,9 @@ describe("Onboarding", () => {
 
     const next = () => user.click(screen.getByRole("button", { name: "Continue" }));
     await next(); // welcome -> provider
+    // AI cleanup is offered in the same step and shows the active profile.
+    expect(screen.getByText("AI cleanup (optional)")).toBeInTheDocument();
+    expect(screen.getByText("AI cleanup uses DeepSeek.")).toBeInTheDocument();
     await next(); // provider -> permissions
     await next(); // permissions -> microphone check
 

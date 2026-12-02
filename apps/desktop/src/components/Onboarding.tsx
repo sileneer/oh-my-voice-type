@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, AudioLines, Check, Download, KeyRound, Keyboard, Loader2, LoaderCircle, Mic, ShieldCheck } from "lucide-react";
 import { api, type ApiStatus, type Settings } from "../lib/api";
 import { localizeHotkey, type Locale, type TFunc } from "../i18n";
-import { asrPresets, findAsrPreset, resolvePresetKeyUrl } from "../lib/provider-presets";
+import { asrPresets, findAsrPreset, findLlmPreset, llmPresets, llmProfileFromPreset, resolvePresetKeyUrl } from "../lib/provider-presets";
 import { cn } from "../lib/utils";
 import { hotkeyOptions } from "../lib/hotkeys";
 import { Button } from "../components/ui/button";
@@ -71,6 +71,17 @@ export default function Onboarding({
   const [providerError, setProviderError] = useState<string | null>(null);
   const [providerSaved, setProviderSaved] = useState(false);
 
+  // AI cleanup is optional, but a first take that comes back as raw filler
+  // words usually means the user never found the setting. Offering it here
+  // costs nothing and can be skipped.
+  const [llmPresetId, setLlmPresetId] = useState("");
+  const [llmApiKey, setLlmApiKey] = useState("");
+  const [llmBusy, setLlmBusy] = useState(false);
+  const [llmError, setLlmError] = useState<string | null>(null);
+  const [llmSaved, setLlmSaved] = useState(false);
+  const selectedLlmPreset = findLlmPreset(llmPresetId);
+  const activeLlmProfile = settings.llm_profiles.find((item) => item.id === settings.active_llm_profile_id);
+
   // A returning user can bring history, dictionary, snippets and rules from
   // the old machine before getting set up again. Provider keys are never part
   // of a backup, so those still have to be entered.
@@ -130,6 +141,25 @@ export default function Onboarding({
       setProviderError(String(error));
     } finally {
       setProviderBusy(false);
+    }
+  };
+
+  // AI cleanup quick setup: the same preset mapping as the providers panel.
+  const saveQuickLlm = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedLlmPreset || !llmApiKey.trim() || llmBusy) return;
+    setLlmBusy(true);
+    setLlmError(null);
+    setLlmSaved(false);
+    try {
+      await api.saveLlmProfile(llmProfileFromPreset(selectedLlmPreset), llmApiKey.trim(), false);
+      setLlmApiKey("");
+      setLlmSaved(true);
+      await onChanged();
+    } catch (error) {
+      setLlmError(String(error));
+    } finally {
+      setLlmBusy(false);
     }
   };
 
@@ -224,7 +254,6 @@ export default function Onboarding({
                   {providerSaved && (
                     <p className="text-xs text-success" role="status">{t("onboarding.providerSaved")}</p>
                   )}
-                  <p className="text-xs leading-relaxed text-muted-foreground">{t("setup.llmOptional")}</p>
                   <Button type="button" variant="outline" size="sm" onClick={onOpenSettings}>
                     <KeyRound className="size-4" aria-hidden="true" />
                     {t("onboarding.providerAdvanced")}
@@ -333,6 +362,60 @@ export default function Onboarding({
                   </div>
                 </form>
               )}
+              <div className="space-y-3 border-t border-border pt-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium">{t("onboarding.llmTitle")}</span>
+                  <ReadinessBadge state={apiStatus.llm.state} t={t} />
+                </div>
+                {apiStatus.llm.state === "ready" && activeLlmProfile ? (
+                  <div className="space-y-1.5">
+                    <p className="text-sm text-muted-foreground">{t("onboarding.llmConfigured", { label: activeLlmProfile.label })}</p>
+                    {llmSaved && <p className="text-xs text-success" role="status">{t("onboarding.llmSaved")}</p>}
+                  </div>
+                ) : (
+                  <form className="space-y-3" onSubmit={(event) => void saveQuickLlm(event)}>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{t("onboarding.llmHint")}</p>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium">{t("profiles.provider")}</label>
+                      <Select
+                        value={llmPresetId}
+                        disabled={llmBusy}
+                        onValueChange={(value) => {
+                          setLlmPresetId(value);
+                          setLlmApiKey("");
+                          setLlmError(null);
+                        }}
+                      >
+                        <SelectTrigger aria-label={t("profiles.provider")}><SelectValue placeholder={t("profiles.selectProvider")} /></SelectTrigger>
+                        <SelectContent>{llmPresets.map((preset) => <SelectItem key={preset.id} value={preset.id}>{preset.label}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                    {selectedLlmPreset && (
+                      <ApiKeyField
+                        apiKey={llmApiKey}
+                        savedHint={null}
+                        hasSavedKey={false}
+                        keyUrl={resolvePresetKeyUrl(selectedLlmPreset, selectedLlmPreset.baseUrl)}
+                        busy={llmBusy}
+                        t={t}
+                        onChange={setLlmApiKey}
+                      />
+                    )}
+                    {llmError && <p className="text-xs text-destructive" role="alert">{llmError}</p>}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Button type="button" variant="ghost" size="sm" onClick={onOpenSettings} disabled={llmBusy}>
+                        <KeyRound className="size-4" aria-hidden="true" />
+                        {t("onboarding.providerAdvanced")}
+                      </Button>
+                      {selectedLlmPreset && (
+                        <Button type="submit" size="sm" disabled={llmBusy || !llmApiKey.trim()}>
+                          {llmBusy ? t("settings.saving") : t("common.save")}
+                        </Button>
+                      )}
+                    </div>
+                  </form>
+                )}
+              </div>
             </div>
           )}
           {current === "permission" && (

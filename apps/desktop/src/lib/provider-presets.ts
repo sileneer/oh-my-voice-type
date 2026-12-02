@@ -463,6 +463,23 @@ export function findLlmPreset(id: string | null | undefined): LlmPreset | undefi
   return id ? llmPresets.find((preset) => preset.id === id) : undefined;
 }
 
+/** A new LLM profile from a preset, before a credential is attached. Shared by
+ * the providers panel and the first-run quick setup so they cannot drift. */
+export function llmProfileFromPreset(preset: LlmPreset): LlmProfile {
+  return {
+    id: "",
+    label: preset.label,
+    engine: preset.engine,
+    format: preset.format,
+    base_url: preset.baseUrl,
+    model: preset.model,
+    preset: preset.id,
+    credential_id: null,
+    credential_hint: null,
+    allow_insecure_http: false,
+  };
+}
+
 function normalizeUrl(url: string | null | undefined): string {
   return (url ?? "").trim().replace(/\/+$/, "");
 }

@@ -37,6 +37,7 @@ import {
   findAsrPreset,
   findLlmPreset,
   llmPresets,
+  llmProfileFromPreset,
   resolvePresetKeyUrl,
   type AsrPreset,
   type EndpointOption,
@@ -115,18 +116,7 @@ function profileFromAsrPreset(preset: AsrPreset): AsrProfile {
 }
 
 function profileFromLlmPreset(preset: LlmPreset): LlmProfile {
-  return {
-    id: "",
-    label: preset.label,
-    engine: preset.engine,
-    format: preset.format,
-    base_url: preset.baseUrl,
-    model: preset.model,
-    preset: preset.id,
-    credential_id: null,
-    credential_hint: null,
-    allow_insecure_http: false,
-  };
+  return llmProfileFromPreset(preset);
 }
 
 export default function ProviderProfiles({
