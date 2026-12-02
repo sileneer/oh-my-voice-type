@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Preview what AI cleanup will do** (Settings → Personalization → *Preview the result*): paste a rough sentence and the saved tone, dictionary, custom instructions, snippets and replacements run over it exactly like a take, showing the text that would be typed. Nothing is recorded, inserted or stored, so a new tone or instruction can be tried before it is used for real.
 - **Insert-last-result hotkey** (Settings → Modes and hotkeys, unbound by default): a global key types the most recent result into the focused app, so the tray action no longer needs the tray. It stays quiet while a take is running or when the last result has expired, and the duplicate-binding check counts it like every other key.
 - **One automatic retry for AI cleanup**: the rule speech recognition already had now covers the LLM stage — a dropped connection, timeout, rate limit or provider 5xx is retried once after a short pause, so dictation, notes and translation do not fall back to raw text (or fail outright) on a momentary hiccup. A bad key or malformed response still fails at once.
 - **Undo a history deletion**: the toast after deleting one entry, the filtered batch or the whole history now offers *Undo*, which puts the transcripts back with their timestamp, mode, app, pin and delivery status. Recordings are not restored — their files went with the entries — and after a restart a deletion stays final.

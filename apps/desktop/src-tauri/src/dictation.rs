@@ -2138,7 +2138,7 @@ async fn rewrite_in_tone(
 
 /// The active LLM, without requiring an ASR profile: selection translation
 /// never records audio.
-fn build_active_llm(settings: &Settings) -> Result<Arc<dyn LlmProvider>, String> {
+pub(crate) fn build_active_llm(settings: &Settings) -> Result<Arc<dyn LlmProvider>, String> {
     let llm = settings
         .llm_profiles
         .iter()

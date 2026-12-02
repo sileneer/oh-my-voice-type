@@ -98,6 +98,7 @@ pub fn run() {
             commands::import_history_backup,
             commands::history_reprocess,
             commands::transcribe_audio_file,
+            commands::preview_cleanup,
             commands::history_reinsert,
             commands::history_export_audio,
             commands::history_audio_playback,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AudioLines, BookOpen, Check, Download, ExternalLink, Info, Languages, LoaderCircle, Mic,
-  Palette, Plus, Search, ShieldCheck, Trash2, Upload, X,
+  Palette, Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import packageJson from "../../package.json";
 import {
@@ -506,6 +506,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
       </Section>
       <SnippetSettings settings={settings} t={t} onSave={onSave} onError={onError} />
       <ReplacementSettings settings={settings} t={t} onSave={onSave} onError={onError} />
+      <PreviewSettings t={t} onError={onError} />
       <Section title={t("settings.dictionary")} description={t("settings.dictionaryHint")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
         <ToggleRow label={t("settings.autoLearn")} description={t("settings.autoLearnHint")} checked={dictation.auto_learn_terms ?? false} onChange={(checked) => setDictation({ ...dictation, auto_learn_terms: checked })} />
         <div className="flex flex-wrap items-start gap-2">
@@ -588,6 +589,33 @@ function ReplacementSettings({ settings, t, onSave, onError }: Pick<Props, "sett
           <Button type="button" variant="ghost" size="icon" className="mt-6" aria-label={t("common.delete")} onClick={() => setRules(rules.filter((_, i) => i !== index))}><X className="size-4" /></Button>
         </div>
       ))}
+    </Section>
+  );
+}
+
+function PreviewSettings({ t, onError }: Pick<Props, "t" | "onError">) {
+  const [sample, setSample] = useState("");
+  const [result, setResult] = useState("");
+  const [running, setRunning] = useState(false);
+  // Runs against the saved settings, exactly like a take would.
+  const run = async () => {
+    setRunning(true);
+    try { setResult(await api.previewCleanup(sample)); } catch (cause) { onError(String(cause)); } finally { setRunning(false); }
+  };
+  return (
+    <Section title={t("settings.previewTitle")} description={t("settings.previewHint")}>
+      <Textarea rows={3} value={sample} onChange={(event) => setSample(event.target.value)} placeholder={t("settings.previewPlaceholder")} aria-label={t("settings.previewTitle")} />
+      <div className="flex justify-end">
+        <Button type="button" onClick={() => void run()} disabled={running || !sample.trim()}>
+          {running ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />}{t("settings.previewRun")}
+        </Button>
+      </div>
+      {result && (
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("settings.previewResult")}</p>
+          <p className="whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 text-sm leading-relaxed text-secondary-foreground">{result}</p>
+        </div>
+      )}
     </Section>
   );
 }

@@ -700,6 +700,55 @@ pub async fn transcribe_audio_file(
     Ok(Some(entry))
 }
 
+/// Run the saved personalization pipeline (AI cleanup, formatting, snippets,
+/// replacements and the dictionary) on sample text. Nothing is recorded, typed
+/// or stored: Settings uses it to show what a take would become.
+#[tauri::command]
+pub async fn preview_cleanup(app: AppHandle, text: String) -> Result<String, String> {
+    if text.trim().is_empty() {
+        return Err("type some text to preview".into());
+    }
+    let app_for_setup = app.clone();
+    let (engine, input) = tauri::async_runtime::spawn_blocking(move || {
+        let state = app_for_setup.state::<AppState>();
+        let settings = state.config.snapshot().map_err(|error| error.to_string())?;
+        // Reading the provider key from the keychain blocks, so the engine is
+        // built off the async worker.
+        let llm = dictation::build_active_llm(&settings).ok();
+        let mut input =
+            ovt_core::dictation::DictationInput::new(Vec::new(), ovt_core::prompt::Mode::Dictate);
+        input.apply_app_rules = false;
+        let engine = ovt_core::dictation::DictationEngine::new(
+            None,
+            llm,
+            settings,
+            state.dictionary.snapshot(),
+            None,
+        );
+        Ok::<_, String>((engine, input))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    let mut preview = String::new();
+    let outcome = engine
+        .rewrite_raw(
+            uuid::Uuid::new_v4().to_string(),
+            text.trim().to_string(),
+            input,
+            |final_text| {
+                preview = final_text.to_string();
+                Ok(())
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(if preview.is_empty() {
+        outcome.final_text
+    } else {
+        preview
+    })
+}
+
 #[tauri::command]
 pub fn updater_status() -> crate::updater::UpdaterSnapshot {
     crate::updater::status()

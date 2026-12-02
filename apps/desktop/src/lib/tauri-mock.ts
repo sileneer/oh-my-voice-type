@@ -295,6 +295,15 @@ export function installTauriMock() {
         return structuredClone(created);
       }
       case "history_export_audio": return false;
+      case "preview_cleanup": {
+        const text = String(args.text ?? "")
+          .replace(/\b(uh|um|you know|like)\b/gi, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!text) return "";
+        const capitalized = text.charAt(0).toUpperCase() + text.slice(1);
+        return `${capitalized.replace(/[.,!?]+$/, "")}.`;
+      }
       case "history_audio_playback": return mockWavBase64();
       case "history_delete_audio": {
         const target = activeHistory.find((entry) => entry.id === args.id);
