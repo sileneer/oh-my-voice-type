@@ -43,6 +43,7 @@ symphonia = { version = "0.5", default-features = false, features = [
   "wav",
   "pcm",
 ] }
+base64 = "0.22"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.59", features = [

@@ -100,6 +100,7 @@ pub fn run() {
             commands::transcribe_audio_file,
             commands::history_reinsert,
             commands::history_export_audio,
+            commands::history_audio_playback,
             commands::history_add_to_dictionary,
             commands::history_suggest_terms,
             commands::history_suggest_replacement,

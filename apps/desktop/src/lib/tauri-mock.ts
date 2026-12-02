@@ -54,7 +54,32 @@ const history: HistoryEntry[] = Array.from({ length: 55 }, (_, index) => ({
   target_language: index % 5 === 0 ? "English" : null,
   delivery_status: index % 9 === 0 ? "copied" : "inserted",
   warnings: index % 9 === 0 ? ["Clipboard fallback used"] : [],
+  audio_path: index === 1 ? "audio/history-1.wav" : null,
 }));
+
+/** A quarter second of silence, so the mock details sheet can show the player. */
+function mockWavBase64() {
+  const rate = 8000;
+  const samples = rate / 4;
+  const bytes = new Uint8Array(44 + samples * 2);
+  const view = new DataView(bytes.buffer);
+  const ascii = (offset: number, text: string) => {
+    for (let index = 0; index < text.length; index += 1) bytes[offset + index] = text.charCodeAt(index);
+  };
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + samples * 2, true);
+  ascii(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, "data");
+  view.setUint32(40, samples * 2, true);
+  return btoa(String.fromCharCode(...bytes));
+}
 
 let activeMockSession: string | null = null;
 let createdHistoryIds = 0;
@@ -247,6 +272,7 @@ export function installTauriMock() {
         return structuredClone(created);
       }
       case "history_export_audio": return false;
+      case "history_audio_playback": return mockWavBase64();
       case "transcribe_audio_file": {
         const base = activeHistory[0];
         const created: HistoryEntry = {

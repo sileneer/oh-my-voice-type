@@ -362,6 +362,7 @@ export const api = {
   historyReinsert: (id: string) => invoke<void>("history_reinsert", { id }),
   transcribeAudioFile: () => invoke<HistoryEntry | null>("transcribe_audio_file"),
   historyExportAudio: (id: string) => invoke<boolean>("history_export_audio", { id }),
+  historyAudioPlayback: (id: string) => invoke<string | null>("history_audio_playback", { id }),
   historySuggestTerms: (id: string) => invoke<string[]>("history_suggest_terms", { id }),
   historySuggestReplacement: (id: string) =>
     invoke<Replacement | null>("history_suggest_replacement", { id }),

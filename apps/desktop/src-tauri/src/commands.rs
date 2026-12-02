@@ -719,6 +719,43 @@ pub fn history_export_audio(
     Ok(true)
 }
 
+/// Largest retained recording the details sheet streams into the webview, so a
+/// long take cannot turn into a hundred-megabyte IPC payload.
+const MAX_PLAYBACK_BYTES: usize = 24 * 1024 * 1024;
+
+/// Retained recording of a history entry, base64-encoded for the in-app
+/// player. The stored file is 16 kHz mono WAV, so a normal take is a few
+/// megabytes.
+#[tauri::command(async)]
+pub fn history_audio_playback(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<String>, String> {
+    use base64::Engine as _;
+    let entry = state
+        .history
+        .as_ref()
+        .ok_or("history disabled")?
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("history entry not found")?;
+    let Some(relative) = entry.audio_path else {
+        return Ok(None);
+    };
+    let source = crate::pending::resolve_history_audio(&app_data_dir(), &relative)
+        .map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(&source).map_err(|e| format!("read retained audio: {e}"))?;
+    if bytes.len() > MAX_PLAYBACK_BYTES {
+        return Err(
+            "the recording is too long to play here — use Export audio and open it elsewhere"
+                .into(),
+        );
+    }
+    Ok(Some(
+        base64::engine::general_purpose::STANDARD.encode(bytes),
+    ))
+}
+
 #[tauri::command]
 pub fn history_suggest_terms(
     state: State<'_, AppState>,

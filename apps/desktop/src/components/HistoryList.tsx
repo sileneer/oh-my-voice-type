@@ -608,6 +608,40 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   const [translateOpen, setTranslateOpen] = useState(false);
   const [toneOpen, setToneOpen] = useState(false);
   const [translateTarget, setTranslateTarget] = useState("English");
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  // The retained WAV lives outside the webview, so the backend hands it over
+  // base64 and it becomes a blob URL for the native player. Unloaded again
+  // when the sheet switches entries, so a long history does not pile up.
+  useEffect(() => {
+    setAudioUrl(null);
+    setAudioError(null);
+    setAudioLoading(false);
+    const id = entry?.id;
+    if (!id || !entry?.audio_path) return;
+    let cancelled = false;
+    let url: string | null = null;
+    setAudioLoading(true);
+    void (async () => {
+      try {
+        const encoded = await api.historyAudioPlayback(id);
+        if (cancelled) return;
+        if (!encoded) return;
+        const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+        url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+        setAudioUrl(url);
+      } catch (cause) {
+        if (!cancelled) setAudioError(String(cause));
+      } finally {
+        if (!cancelled) setAudioLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [entry?.id, entry?.audio_path]);
   // Word-level diff so the sheet can show what AI cleanup changed.
   const diff = useMemo(
     () => entry && entry.raw_text && entry.raw_text !== entry.final_text
@@ -688,6 +722,14 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
             <div><dt className="text-xs text-muted-foreground">{t("home.translateTarget")}</dt><dd>{entry.target_language || "—"}</dd></div>
           </dl>
           {entry.warnings && entry.warnings.length > 0 && <div className="whitespace-pre-line rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">{entry.warnings.map((warning) => localizeMessage(warning, locale, t)).join("\n")}</div>}
+          {entry.audio_path && (
+            <section>
+              <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t("history.playAudio")}</h3>
+              {audioLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />{t("history.audioLoading")}</p>}
+              {audioError && <p className="text-xs leading-relaxed text-warning">{audioError}</p>}
+              {audioUrl && <audio controls src={audioUrl} className="w-full" aria-label={t("history.playAudio")} />}
+            </section>
+          )}
           {(suggestions.length > 0 || replacement) && (
             <section className="rounded-md border border-border bg-muted/40 p-3">
               <h3 className="text-xs font-medium text-muted-foreground">{t("history.suggestedTerms")}</h3>
