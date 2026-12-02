@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { Check, Copy, History as HistoryIcon, LoaderCircle, Search, X } from "lucide-react";
+import { Check, Copy, History as HistoryIcon, LoaderCircle, Pin, Search, X } from "lucide-react";
 import { api, events, type HistoryEntry } from "./lib/api";
 import { useTheme } from "./lib/theme";
 import { makeT, resolveLocale, type Locale, type MessageKey } from "./i18n";
@@ -127,6 +127,17 @@ export default function Recents() {
       setError(String(cause));
     }
   };
+  // Pinning here protects a good result from the retention cleanup without
+  // opening History; the list stays newest-first either way.
+  const togglePin = async (entry: HistoryEntry) => {
+    const pinned = !entry.pinned;
+    try {
+      await api.historyPin(entry.id, pinned);
+      setEntries((current) => current.map((item) => item.id === entry.id ? { ...item, pinned } : item));
+    } catch (cause) {
+      setError(String(cause));
+    }
+  };
   const hide = () => { void api.recentsHide().catch(() => undefined); };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -195,6 +206,9 @@ export default function Recents() {
                     {` · ${t(modeKeys[entry.mode] ?? "home.mode.dictate")}`}
                   </p>
                 </button>
+                <Button type="button" variant="ghost" size="icon" aria-label={entry.pinned ? t("recents.unpin") : t("recents.pin")} title={entry.pinned ? t("recents.unpin") : t("recents.pin")} aria-pressed={entry.pinned} onClick={() => void togglePin(entry)}>
+                  <Pin className={cn("size-4", entry.pinned && "text-primary")} fill={entry.pinned ? "currentColor" : "none"} aria-hidden="true" />
+                </Button>
                 <Button type="button" variant="ghost" size="icon" aria-label={t("recents.copy")} title={t("recents.copy")} onClick={() => void copy(entry)}>
                   {copied === entry.id ? <Check className="size-4 text-success" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
                 </Button>

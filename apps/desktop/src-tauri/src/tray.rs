@@ -29,6 +29,8 @@ struct TrayItems {
     copy_last: MenuItem<Wry>,
     recent_menu: Submenu<Wry>,
     recent: [MenuItem<Wry>; RECENT_SLOTS],
+    /// "Browse all…" inside the recent submenu: opens the keyboard palette.
+    recents: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     recovery: MenuItem<Wry>,
     settings: MenuItem<Wry>,
@@ -53,12 +55,15 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         item("recent_3")?,
         item("recent_4")?,
     ];
+    let recents = item("recents")?;
     let recent_menu = SubmenuBuilder::new(app, "Recent results")
         .item(&recent[0])
         .item(&recent[1])
         .item(&recent[2])
         .item(&recent[3])
         .item(&recent[4])
+        .separator()
+        .item(&recents)
         .build()?;
     let pause_30 = item("pause_30")?;
     let pause_60 = item("pause_60")?;
@@ -86,6 +91,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         copy_last: item("copy_last")?,
         recent_menu,
         recent,
+        recents,
         stop: item("stop")?,
         recovery: item("recovery")?,
         settings: item("settings")?,
@@ -293,6 +299,11 @@ pub fn update(app: &AppHandle) {
         .recent_menu
         .set_enabled(!active && !recent_entries.is_empty());
     set(
+        &items.recents,
+        label("Browse all…", "浏览全部…"),
+        !active && !recent_entries.is_empty(),
+    );
+    set(
         &items.stop,
         label("Stop and transcribe", "停止并转写"),
         active,
@@ -350,6 +361,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "undo" => undo_last(app),
         "insert_last" => insert_last(app),
         "copy_last" => copy_last(app),
+        "recents" => crate::commands::show_recents(app),
         id if id.starts_with("recent_") => {
             if let Ok(index) = id["recent_".len()..].parse::<usize>() {
                 insert_recent(app, index);

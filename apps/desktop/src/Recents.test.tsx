@@ -29,6 +29,17 @@ describe("Recents palette", () => {
     expect(hide).toHaveBeenCalled();
   });
 
+  it("pins a result without opening History", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<Recents />);
+
+    const pins = await screen.findAllByRole("button", { name: "Pin result" });
+    await user.click(pins[0]);
+
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Unpin result" })[0]).toHaveAttribute("aria-pressed", "true"));
+  });
+
   it("narrows the list with the search box", async () => {
     installTauriMock();
     const user = userEvent.setup();
