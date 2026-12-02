@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AudioLines, BookOpen, Check, Download, ExternalLink, FileText, Info, Languages, LoaderCircle, Mic,
+  AudioLines, BookOpen, Check, Copy, Download, ExternalLink, FileText, Info, Languages, LoaderCircle, Mic,
   Palette, Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import packageJson from "../../package.json";
@@ -916,6 +916,14 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
 }
 
 function AboutSettings({ settings, locale, t, onSave, onError }: Pick<Props, "settings" | "locale" | "t" | "onSave" | "onError">) {
+  const copyDiagnostics = async () => {
+    try {
+      await api.copyText(await api.diagnostics());
+      notify.success(t("settings.diagnosticsCopied"));
+    } catch (cause) {
+      onError(String(cause));
+    }
+  };
   return (
     <Section title={t("settings.about")}>
       <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-medium">oh-my-voice-type</p><p className="text-xs text-muted-foreground">{t("settings.version")} {packageJson.version}</p></div><Badge variant="outline">Tauri 2</Badge></div>
@@ -923,6 +931,7 @@ function AboutSettings({ settings, locale, t, onSave, onError }: Pick<Props, "se
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={() => void api.openSettingsFolder().catch((cause) => onError(String(cause)))}><ExternalLink className="size-4" aria-hidden="true" />{t("settings.dataFolder")}</Button>
         <Button type="button" variant="outline" onClick={() => void api.openLogsFolder().catch((cause) => onError(String(cause)))}><FileText className="size-4" aria-hidden="true" />{t("settings.logsFolder")}</Button>
+        <Button type="button" variant="outline" onClick={() => void copyDiagnostics()}><Copy className="size-4" aria-hidden="true" />{t("settings.diagnostics")}</Button>
       </div>
     </Section>
   );

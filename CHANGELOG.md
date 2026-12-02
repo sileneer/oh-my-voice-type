@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Copy a diagnostics snapshot** (Settings → About → *Copy diagnostics*): one click puts the app version, platform, active ASR/LLM labels and models, history and interrupted counts, and the dictation/UI state on the clipboard, ready to paste into a bug report. Keys, credential hints, transcripts and clipboard contents are never included.
 - **Reset hotkeys to their defaults** (Settings → Modes and hotkeys → *Reset hotkeys*): a confirmation restores the factory bindings — this platform's main dictation key, every optional key unbound, smart gestures on — and the Save button still applies them, so an unrelated edit on the page is never lost.
 - **Find a language by typing** (Home, Settings → Modes, app rules): both the dictation language and the translation target are now searchable pickers — type “Polski”, “Deutsch” or “日本語” to jump straight to it — because 100+ targets no longer fit a plain dropdown. App rules keep *Follow global* as the first choice, and a saved custom language stays selectable.
 - **Ask about what you copied** (Settings → Modes and hotkeys → *Use the clipboard as Ask context*, off by default): when the Ask hotkey is pressed with nothing selected, the clipboard text becomes what the question refers to — copy an article, ask “summarize this”, and the reply is typed at the caret. A real selection still wins, a secure field never reads the clipboard, and the context is capped at 4,000 characters.

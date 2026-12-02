@@ -225,6 +225,7 @@ pub fn run() {
             commands::pending_cleanup,
             commands::copy_text,
             commands::api_status,
+            commands::diagnostics,
             commands::save_asr_profile,
             commands::save_llm_profile,
             commands::delete_profile,

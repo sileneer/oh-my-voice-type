@@ -1666,6 +1666,93 @@ pub fn api_status(state: State<'_, AppState>) -> Result<serde_json::Value, Strin
     serde_json::to_value(state.config.status()?).map_err(|e| e.to_string())
 }
 
+/// A short, redacted snapshot for a bug report: versions, platform, the active
+/// providers and the counts that usually explain a problem. API keys,
+/// transcripts and clipboard contents are never included.
+#[tauri::command]
+pub fn diagnostics(state: State<'_, AppState>) -> Result<String, String> {
+    let settings = state.config.snapshot()?;
+    let history = state
+        .history
+        .as_ref()
+        .and_then(|repo| repo.count().ok())
+        .unwrap_or(0);
+    let pending = state
+        .pending
+        .as_ref()
+        .and_then(|repo| repo.list().ok())
+        .map_or(0, |tasks| tasks.len());
+    let dictation = if dictation::is_active() {
+        "active"
+    } else if state.paused.load(Ordering::Relaxed) {
+        "paused"
+    } else {
+        "idle"
+    };
+    Ok(diagnostics_text(&settings, history, pending, dictation))
+}
+
+/// Format the snapshot; separate from the command so a test can prove that a
+/// credential hint, key or profile id never leaks into it.
+fn diagnostics_text(settings: &Settings, history: u64, pending: usize, dictation: &str) -> String {
+    let asr = settings
+        .asr_profiles
+        .iter()
+        .find(|profile| Some(&profile.id) == settings.active_asr_profile_id.as_ref());
+    let llm = settings
+        .llm_profiles
+        .iter()
+        .find(|profile| Some(&profile.id) == settings.active_llm_profile_id.as_ref());
+    let asr_line = asr.map_or_else(
+        || "none selected".to_string(),
+        |profile| {
+            format!(
+                "{} · {} · {}",
+                profile.engine.label(),
+                profile.label,
+                profile
+                    .resolved_model()
+                    .unwrap_or_else(|| "no model".into()),
+            )
+        },
+    );
+    let llm_line = llm.map_or_else(
+        || "none selected".to_string(),
+        |profile| {
+            format!(
+                "{} · {}",
+                profile.label,
+                profile.model.as_deref().unwrap_or("no model"),
+            )
+        },
+    );
+    [
+        format!(
+            "oh-my-voice-type {} ({} {})",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+        ),
+        format!("ASR: {asr_line}"),
+        format!("LLM: {llm_line}"),
+        format!("History: {history} entries · {pending} interrupted"),
+        format!(
+            "Dictation: {dictation} · cleanup {} · language {}",
+            if settings.dictation.cleanup_enabled {
+                "on"
+            } else {
+                "off"
+            },
+            settings.dictation.language.as_deref().unwrap_or("auto"),
+        ),
+        format!(
+            "UI: {} · {} · hotkey {}",
+            settings.ui.locale, settings.ui.theme, settings.hotkey.dictate,
+        ),
+    ]
+    .join("\n")
+}
+
 #[tauri::command]
 pub fn save_asr_profile(
     state: State<'_, AppState>,
@@ -2221,4 +2308,44 @@ pub fn bootstrap(app: &AppHandle) -> ovt_core::Result<()> {
         paused: AtomicBool::new(false),
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::diagnostics_text;
+    use ovt_core::config::{AsrProfile, LlmProfile, Settings};
+
+    #[test]
+    fn diagnostics_never_include_credentials() {
+        let mut settings = Settings::default();
+        let mut asr = AsrProfile {
+            id: "asr-1".into(),
+            label: "Custom ASR".into(),
+            credential_id: Some("credential-asr".into()),
+            credential_hint: Some("sk-secret-asr".into()),
+            ..AsrProfile::default()
+        };
+        asr.model = Some("whisper-1".into());
+        settings.asr_profiles = vec![asr];
+        settings.active_asr_profile_id = Some("asr-1".into());
+        let mut llm = LlmProfile {
+            id: "llm-1".into(),
+            label: "Local LLM".into(),
+            credential_hint: Some("gsk-secret-llm".into()),
+            ..LlmProfile::default()
+        };
+        llm.model = Some("llama".into());
+        settings.llm_profiles = vec![llm];
+        settings.active_llm_profile_id = Some("llm-1".into());
+
+        let text = diagnostics_text(&settings, 12, 1, "idle");
+        assert!(text.contains("whisper-1"), "{text}");
+        assert!(
+            text.contains("History: 12 entries · 1 interrupted"),
+            "{text}"
+        );
+        assert!(!text.contains("sk-secret"), "{text}");
+        assert!(!text.contains("gsk-secret"), "{text}");
+        assert!(!text.contains("credential-asr"), "{text}");
+    }
 }

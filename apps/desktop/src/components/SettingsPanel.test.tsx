@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { api, type Settings } from "../lib/api";
 import { installTauriMock } from "../lib/tauri-mock";
 import { makeT } from "../i18n";
@@ -251,6 +251,34 @@ describe("SettingsPanel", () => {
     await user.click(dirtySave as HTMLElement);
 
     expect(saved[saved.length - 1]?.dictation.clipboard_context).toBe(true);
+  });
+
+  it("copies a redacted diagnostics snapshot", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    const settings = await api.getSettings();
+    const copy = vi.spyOn(api, "copyText").mockResolvedValue(undefined);
+    render(
+      <SettingsPanel
+        settings={settings}
+        apiStatus={{ asr: ready, llm: ready }}
+        t={makeT("en")}
+        locale="en"
+        onSave={async () => {}}
+        onError={() => {}}
+        onChanged={async () => {}}
+        onApiStatusChanged={async () => {}}
+        section={{ id: "about", nonce: 0 }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Copy diagnostics" }));
+
+    await waitFor(() => expect(copy).toHaveBeenCalledTimes(1));
+    const text = copy.mock.calls[0][0];
+    expect(text).toContain("oh-my-voice-type");
+    expect(text).toContain("History:");
+    expect(text).not.toMatch(/sk-|api[_ ]?key/i);
   });
 
   it("restores the default hotkeys", async () => {

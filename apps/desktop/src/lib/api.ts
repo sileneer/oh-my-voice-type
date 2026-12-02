@@ -448,6 +448,7 @@ export const api = {
   updaterRestart: () => invoke<void>("updater_restart"),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
   apiStatus: () => invoke<ApiStatus>("api_status"),
+  diagnostics: () => invoke<string>("diagnostics"),
   saveAsrProfile: (profile: AsrProfile, apiKey: string | null, confirmHostChange: boolean) =>
     invoke<Settings>("save_asr_profile", { profile, apiKey, confirmHostChange }),
   saveLlmProfile: (profile: LlmProfile, apiKey: string | null, confirmHostChange: boolean) =>

@@ -165,6 +165,14 @@ export function installTauriMock() {
     switch (command) {
       case "get_settings": return structuredClone(state);
       case "default_hotkeys": return { dictate: "right-alt", smart_gestures: true, dictate_alt: null, translate: "", edit_selection: "", ask: "", translate_selection: "", notes: "", undo: "", insert_last: "", learn_selection: "", recents: "", pause: "" };
+      case "diagnostics": return [
+        "oh-my-voice-type 0.1.5 (windows x86_64)",
+        "ASR: OpenAI-compatible · Custom · whisper-1",
+        "LLM: OpenAI · gpt-4o-mini",
+        "History: 55 entries · 2 interrupted",
+        "Dictation: idle · cleanup on · language auto",
+        "UI: en · system · hotkey right-alt",
+      ].join("\n");
       case "set_settings": {
         Object.assign(state, structuredClone(args.settings));
         // The backend emits this so every open view picks up the new settings;
