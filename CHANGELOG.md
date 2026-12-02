@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **CSV history export**: History → Export can save every entry as a spreadsheet (time, mode, app, target language, delivery, final text and raw transcript). UTF-8 with a BOM so Excel shows Chinese correctly.
 - **See what AI cleanup changed**: history details highlight the words cleanup added in the final text and the words it replaced in the original transcript, so a rewrite can be checked at a glance.
 - **Reprocess a transcript as something else**: history details can now clean a stored transcript up again, turn it into structured notes, or translate it to a chosen language without recording again. The result is saved as a new entry and the original is kept, so both can be compared. Cleaning up again also works when AI cleanup is switched off globally.
+- **Insert a waiting result by hand**: sessions that were interrupted or could not be delivered now have *Insert now* on the recovery list, so the recovered text can be typed into the previous app without re-running the take. The row is only removed once the insertion succeeded, and its history entry switches from *needs review* to *inserted*.
 
 ## [0.1.5] - 2026-12-02
 

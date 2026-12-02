@@ -246,6 +246,22 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       await loadPending();
     }
   };
+  // A result that could not be delivered can be typed by hand instead of being
+  // retried; the row leaves the list only once the insertion succeeded.
+  const insertPending = async (record: PendingRecord) => {
+    if (retrying.has(record.id)) return;
+    setRetrying((current) => new Set(current).add(record.id));
+    try {
+      await api.pendingInsert(record.id);
+      notify.success(t("history.insertedAgain"));
+      await load();
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setRetrying((current) => { const next = new Set(current); next.delete(record.id); return next; });
+      await loadPending();
+    }
+  };
   // After an outage several recordings can be waiting at once; retrying them
   // one by one is busywork. Sequential on purpose: each retry hits the same
   // providers and the queue stays small.
@@ -438,6 +454,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <Button type="button" variant="outline" size="sm" disabled={!retryable || busy} onClick={() => void retryPending(record)}>{busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <RotateCcw className="size-4" aria-hidden="true" />}{t("history.pendingRetry")}</Button>
+                    <Button type="button" variant="ghost" size="sm" disabled={text === "" || busy} onClick={() => void insertPending(record)} title={t("history.pendingInsertHint")}><TextCursorInput className="size-4" aria-hidden="true" />{t("history.pendingInsert")}</Button>
                     <Button type="button" variant="ghost" size="sm" disabled={text === ""} onClick={() => void copy(text)}><Copy className="size-4" aria-hidden="true" />{t("history.pendingCopy")}</Button>
                     <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setDiscardTarget(record)}><Trash2 className="size-4" aria-hidden="true" />{t("history.pendingDiscard")}</Button>
                   </div>

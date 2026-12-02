@@ -46,6 +46,18 @@ describe("HistoryList", () => {
     expect(screen.queryByRole("button", { name: "Retry all" })).not.toBeInTheDocument();
   });
 
+  it("inserts a waiting result without retrying", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    expect(await screen.findByText("请把这段文字翻译成英文。")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Insert now" })[0]);
+
+    await waitFor(() => expect(screen.queryByText("请把这段文字翻译成英文。")).not.toBeInTheDocument());
+    expect(screen.getByText("Check the deployment status.")).toBeInTheDocument();
+  });
+
   it("edits a stored transcript before reusing it", async () => {
     installTauriMock();
     const user = userEvent.setup();

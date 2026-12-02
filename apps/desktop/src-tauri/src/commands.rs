@@ -772,6 +772,41 @@ pub fn pending_copy(state: State<'_, AppState>, id: String) -> Result<(), String
         .map_err(|e| e.to_string())
 }
 
+/// Type a recovered result into the app the user came from (*Insert now* on
+/// the recovery list). The row is dropped only after the insertion succeeded,
+/// so a failed hand-off keeps the text recoverable.
+#[tauri::command(async)]
+pub fn pending_insert(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    let pending = state.pending.as_ref().ok_or("pending queue disabled")?;
+    let task = pending
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("pending task not found")?;
+    let text = if task.final_text.trim().is_empty() {
+        task.raw_text.clone()
+    } else {
+        task.final_text.clone()
+    };
+    if text.trim().is_empty() {
+        return Err("this task has no processed text to insert".into());
+    }
+    dictation::insert_stored_text(&app, &text).map_err(|e| e.to_string())?;
+    pending.delete(&id).map_err(|e| e.to_string())?;
+    if let Ok(path) = crate::pending::resolve_audio_path(&app_data_dir(), &task.audio_path) {
+        let _ = std::fs::remove_file(path);
+    }
+    // The history row said "not delivered"; it is delivered now.
+    if let Some(history) = &state.history {
+        let _ = history.set_delivery_for_pending(&id, "inserted");
+    }
+    notify_pending_changed(&app, &state);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn pending_discard(
     app: AppHandle,

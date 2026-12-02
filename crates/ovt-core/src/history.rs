@@ -350,6 +350,17 @@ impl HistoryRepo {
         Ok(())
     }
 
+    /// Mark the entry a queue task came from as delivered. Used when a
+    /// recovered result is inserted by hand, so the row stops claiming it was
+    /// never delivered.
+    pub fn set_delivery_for_pending(&self, pending_id: &str, status: &str) -> Result<()> {
+        self.conn.lock().unwrap().execute(
+            "UPDATE history SET delivery_status = ?2, insert_ok = ?3 WHERE source_pending_id = ?1",
+            params![pending_id, status, status == "inserted"],
+        )?;
+        Ok(())
+    }
+
     /// Replace the stored final text (the user fixed a word by hand). The raw
     /// transcript and every other field stay as they were.
     pub fn update_final_text(&self, id: &str, text: &str) -> Result<HistoryEntry> {
@@ -904,6 +915,32 @@ mod tests {
         let page = repo.list(10, 0, None).unwrap();
         assert_eq!(page.total, 1);
         assert_eq!(page.entries[0].id, "retry");
+    }
+
+    #[test]
+    fn manual_insert_marks_the_recovered_entry_delivered() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        let mut recovered = entry("recovered", 1000);
+        recovered.source_pending_id = Some("pending-1".into());
+        recovered.delivery_status = "needs_review".into();
+        recovered.insert_ok = false;
+        repo.insert(&recovered).unwrap();
+        let mut other = entry("other", 2000);
+        other.source_pending_id = Some("pending-2".into());
+        other.delivery_status = "failed".into();
+        other.insert_ok = false;
+        repo.insert(&other).unwrap();
+
+        repo.set_delivery_for_pending("pending-1", "inserted")
+            .unwrap();
+
+        let updated = repo.get("recovered").unwrap().unwrap();
+        assert_eq!(updated.delivery_status, "inserted");
+        assert!(updated.insert_ok);
+        // An entry from another pending task keeps its status.
+        let untouched = repo.get("other").unwrap().unwrap();
+        assert_eq!(untouched.delivery_status, "failed");
+        assert!(!untouched.insert_ok);
     }
 
     #[test]

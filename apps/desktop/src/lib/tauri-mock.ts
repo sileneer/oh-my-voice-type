@@ -234,6 +234,16 @@ export function installTauriMock() {
         return undefined;
       }
       case "pending_copy": return undefined;
+      case "pending_insert": {
+        const index = pending.findIndex((task) => task.id === args.id);
+        if (index < 0) throw new Error("pending task not found");
+        if (!(pending[index].final_text || pending[index].raw_text)) {
+          throw new Error("this task has no processed text to insert");
+        }
+        pending.splice(index, 1);
+        void emit("pending:changed", { count: pending.length });
+        return undefined;
+      }
       // Like the backend, deletes emit `pending:changed` so every count updates.
       case "pending_discard": {
         const index = pending.findIndex((task) => task.id === args.id);

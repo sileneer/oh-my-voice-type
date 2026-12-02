@@ -346,6 +346,7 @@ export const api = {
   pendingList: () => invoke<PendingRecord[]>("pending_list"),
   pendingRetry: (id: string) => invoke<PendingRecord>("pending_retry", { id }),
   pendingCopy: (id: string) => invoke<void>("pending_copy", { id }),
+  pendingInsert: (id: string) => invoke<void>("pending_insert", { id }),
   pendingDiscard: (id: string) => invoke<void>("pending_discard", { id }),
   pendingCleanup: () => invoke<{ deleted_count: number; freed_bytes: number }>("pending_cleanup"),
   dictionaryList: () => invoke<DictionaryEntry[]>("dictionary_list"),

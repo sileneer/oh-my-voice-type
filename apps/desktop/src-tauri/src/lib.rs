@@ -106,6 +106,7 @@ pub fn run() {
             commands::pending_stats,
             commands::pending_retry,
             commands::pending_copy,
+            commands::pending_insert,
             commands::pending_discard,
             commands::pending_cleanup,
             commands::copy_text,
