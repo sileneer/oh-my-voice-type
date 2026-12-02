@@ -18,6 +18,8 @@ export interface AppTone {
   punctuation_style?: PunctuationStyle | null;
   /** Translate-mode target for this app; null follows the global target. */
   translate_target?: string | null;
+  /** Mode the primary Dictate action starts in for this app; null follows Home. */
+  mode?: Mode | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */

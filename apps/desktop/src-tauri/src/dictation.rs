@@ -275,7 +275,7 @@ fn current_phase() -> Option<Phase> {
 pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<SessionStarted> {
     let session_id = uuid::Uuid::new_v4().to_string();
     let pending_id = uuid::Uuid::new_v4().to_string();
-    let meta = SessionMeta {
+    let mut meta = SessionMeta {
         id: session_id.clone(),
         mode: request.mode,
         pending_id: pending_id.clone(),
@@ -351,9 +351,15 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
             .skips_cleanup_for_app(target.app_name.as_deref());
         (target, skip_cleanup)
     };
+    // One app can pin the primary action to another mode (always notes in a
+    // notes app, always translate in a chat app).
+    let mode = settings
+        .dictation
+        .mode_for_session(request.mode, target.app_name.as_deref());
+    meta.mode = mode;
     // A per-app translation target applies unless the user picked a different
     // target for this session on Home.
-    let target_language = if request.mode == SessionMode::Translate {
+    let target_language = if mode == SessionMode::Translate {
         let requested = request
             .target_language
             .clone()
@@ -367,14 +373,14 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
     } else {
         None
     };
-    let providers = build_session_providers(&settings, request.mode, skip_cleanup)
-        .map_err(ovt_core::Error::Config)?;
+    let providers =
+        build_session_providers(&settings, mode, skip_cleanup).map_err(ovt_core::Error::Config)?;
     let pending = state
         .pending
         .clone()
         .ok_or_else(|| ovt_core::Error::Db("durable pending queue is unavailable".into()))?;
     let now = ovt_core::dictation::unix_now_ms();
-    let mut task = PendingTask::new(pending_id.clone(), session_id.clone(), request.mode);
+    let mut task = PendingTask::new(pending_id.clone(), session_id.clone(), mode);
     task.status = PendingStatus::Capturing;
     task.created_at_ms = now;
     task.updated_at_ms = now;
@@ -418,7 +424,7 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
                 app_for_task,
                 rx,
                 meta_for_task,
-                request.mode,
+                mode,
                 target_language,
                 target,
                 edit_last,
@@ -441,7 +447,7 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
     update_tray(app);
     Ok(SessionStarted {
         session_id,
-        mode: request.mode,
+        mode,
         pending_id,
     })
 }

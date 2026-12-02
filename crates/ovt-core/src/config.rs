@@ -341,6 +341,10 @@ pub struct AppTone {
     /// Translation target for this app; `None` follows the global target.
     #[serde(default)]
     pub translate_target: Option<String>,
+    /// Mode the primary Dictate action starts in for this app (e.g. always
+    /// notes in a notes app); `None` follows the Home picker.
+    #[serde(default)]
+    pub mode: Option<SessionMode>,
 }
 
 impl DictationSettings {
@@ -411,6 +415,24 @@ impl DictationSettings {
             .filter(|target| !target.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| self.translate_target.clone())
+    }
+
+    /// Mode pinned for one app. Only the primary Dictate action is redirected,
+    /// so a mode the user started on purpose keeps its meaning.
+    pub fn mode_for_app(&self, app_name: Option<&str>) -> Option<SessionMode> {
+        self.rule_for_app(app_name).and_then(|rule| rule.mode)
+    }
+
+    /// The mode a live session actually starts in. A rule may redirect the
+    /// primary Dictate action; an explicitly started mode always wins, and
+    /// selection editing can never be triggered by a rule.
+    pub fn mode_for_session(&self, requested: SessionMode, app_name: Option<&str>) -> SessionMode {
+        if requested != SessionMode::Dictate {
+            return requested;
+        }
+        self.mode_for_app(app_name)
+            .filter(|mode| *mode != SessionMode::EditSelection)
+            .unwrap_or(requested)
     }
 }
 
@@ -1454,6 +1476,7 @@ mod tests {
             language: None,
             punctuation_style: None,
             translate_target: None,
+            mode: None,
         });
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
@@ -1464,6 +1487,7 @@ mod tests {
             language: None,
             punctuation_style: None,
             translate_target: None,
+            mode: None,
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
@@ -1509,6 +1533,7 @@ mod tests {
             language: None,
             punctuation_style: None,
             translate_target: None,
+            mode: None,
         });
         assert_eq!(
             settings.dictation.tone_for_app(Some("Slack")),
@@ -1525,6 +1550,7 @@ mod tests {
                 language: None,
                 punctuation_style: None,
                 translate_target: None,
+                mode: None,
             },
             AppTone {
                 app: "notepad".into(),
@@ -1535,6 +1561,7 @@ mod tests {
                 language: None,
                 punctuation_style: None,
                 translate_target: None,
+                mode: None,
             },
         ];
         assert_eq!(
@@ -1570,6 +1597,7 @@ mod tests {
             language: None,
             punctuation_style: Some(PunctuationStyle::CjkFullWidth),
             translate_target: None,
+            mode: None,
         }];
         let slack = settings.dictation.formatting_for_app(Some("Slack"));
         assert!(!slack.cjk_spacing);
@@ -1604,6 +1632,7 @@ mod tests {
             language: Some("zh-CN".into()),
             punctuation_style: None,
             translate_target: None,
+            mode: None,
         }];
         assert_eq!(
             settings
@@ -1644,6 +1673,7 @@ mod tests {
             language: None,
             punctuation_style: None,
             translate_target: Some("Chinese (Simplified)".into()),
+            mode: None,
         }];
         assert_eq!(
             settings.dictation.translate_target_for_app(Some("WeChat")),
@@ -1655,6 +1685,52 @@ mod tests {
             settings.dictation.translate_target_for_app(Some("WeChat")),
             "English"
         );
+    }
+
+    #[test]
+    fn app_rule_overrides_session_mode() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.dictation.mode_for_app(Some("Obsidian")), None);
+        settings.dictation.app_tones = vec![AppTone {
+            app: "obsidian".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
+            language: None,
+            punctuation_style: None,
+            translate_target: None,
+            mode: Some(SessionMode::Notes),
+        }];
+        assert_eq!(
+            settings.dictation.mode_for_app(Some("Obsidian")),
+            Some(SessionMode::Notes)
+        );
+        assert_eq!(settings.dictation.mode_for_app(Some("Slack")), None);
+        // Only the primary action is redirected; a mode started on purpose wins.
+        assert_eq!(
+            settings
+                .dictation
+                .mode_for_session(SessionMode::Dictate, Some("Obsidian")),
+            SessionMode::Notes
+        );
+        assert_eq!(
+            settings
+                .dictation
+                .mode_for_session(SessionMode::Translate, Some("Obsidian")),
+            SessionMode::Translate
+        );
+        // A rule can never turn dictation into selection editing.
+        settings.dictation.app_tones[0].mode = Some(SessionMode::EditSelection);
+        assert_eq!(
+            settings
+                .dictation
+                .mode_for_session(SessionMode::Dictate, Some("Obsidian")),
+            SessionMode::Dictate
+        );
+        // A rule without a mode keeps following the Home picker.
+        settings.dictation.app_tones[0].mode = None;
+        assert_eq!(settings.dictation.mode_for_app(Some("Obsidian")), None);
     }
 
     #[test]
@@ -1764,6 +1840,7 @@ mod tests {
             language: None,
             punctuation_style: None,
             translate_target: None,
+            mode: None,
         });
         legacy.dictation.translate_target = "Chinese".into();
         legacy.asr = LegacyAsrSettings {
