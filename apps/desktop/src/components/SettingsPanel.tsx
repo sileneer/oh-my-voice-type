@@ -331,6 +331,15 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
                     </SelectContent>
                   </Select>
                 </Field>
+                <Field label={t("settings.appToneTranslate")}>
+                  <Select value={tone.translate_target ?? "follow"} onValueChange={(value) => updateTone(index, { translate_target: value === "follow" ? null : value })}>
+                    <SelectTrigger className="w-48" aria-label={t("settings.appToneTranslate")}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="follow">{t("settings.appToneFollowGlobal")}</SelectItem>
+                      {translationTargets(tone.translate_target ?? dictation.translate_target).map((language) => <SelectItem key={language} value={language}>{language}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </Field>
               </div>
             </div>
           ))}

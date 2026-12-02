@@ -277,6 +277,9 @@ pub struct AppTone {
     /// Punctuation width for this app; `None` follows the global setting.
     #[serde(default)]
     pub punctuation_style: Option<PunctuationStyle>,
+    /// Translation target for this app; `None` follows the global target.
+    #[serde(default)]
+    pub translate_target: Option<String>,
 }
 
 impl DictationSettings {
@@ -336,6 +339,17 @@ impl DictationSettings {
             Some(code) => Some(code.to_string()),
             None => self.language.clone(),
         }
+    }
+
+    /// Translation target for one app: the rule wins, a blank rule value
+    /// follows the global target.
+    pub fn translate_target_for_app(&self, app_name: Option<&str>) -> String {
+        self.rule_for_app(app_name)
+            .and_then(|rule| rule.translate_target.as_deref())
+            .map(str::trim)
+            .filter(|target| !target.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| self.translate_target.clone())
     }
 }
 
@@ -1378,6 +1392,7 @@ mod tests {
             drop_trailing_period: None,
             language: None,
             punctuation_style: None,
+            translate_target: None,
         });
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
@@ -1387,6 +1402,7 @@ mod tests {
             drop_trailing_period: None,
             language: None,
             punctuation_style: None,
+            translate_target: None,
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
@@ -1431,6 +1447,7 @@ mod tests {
             drop_trailing_period: None,
             language: None,
             punctuation_style: None,
+            translate_target: None,
         });
         assert_eq!(
             settings.dictation.tone_for_app(Some("Slack")),
@@ -1446,6 +1463,7 @@ mod tests {
                 drop_trailing_period: None,
                 language: None,
                 punctuation_style: None,
+                translate_target: None,
             },
             AppTone {
                 app: "notepad".into(),
@@ -1455,6 +1473,7 @@ mod tests {
                 drop_trailing_period: None,
                 language: None,
                 punctuation_style: None,
+                translate_target: None,
             },
         ];
         assert_eq!(
@@ -1489,6 +1508,7 @@ mod tests {
             drop_trailing_period: Some(true),
             language: None,
             punctuation_style: Some(PunctuationStyle::CjkFullWidth),
+            translate_target: None,
         }];
         let slack = settings.dictation.formatting_for_app(Some("Slack"));
         assert!(!slack.cjk_spacing);
@@ -1522,6 +1542,7 @@ mod tests {
             drop_trailing_period: None,
             language: Some("zh-CN".into()),
             punctuation_style: None,
+            translate_target: None,
         }];
         assert_eq!(
             settings
@@ -1542,6 +1563,36 @@ mod tests {
                 .language_for_app(Some("WeChat"))
                 .as_deref(),
             Some("en-US")
+        );
+    }
+
+    #[test]
+    fn app_rule_overrides_translation_target() {
+        let mut settings = Settings::default();
+        settings.dictation.translate_target = "English".into();
+        assert_eq!(
+            settings.dictation.translate_target_for_app(Some("Slack")),
+            "English"
+        );
+        settings.dictation.app_tones = vec![AppTone {
+            app: "wechat".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
+            language: None,
+            punctuation_style: None,
+            translate_target: Some("Chinese (Simplified)".into()),
+        }];
+        assert_eq!(
+            settings.dictation.translate_target_for_app(Some("WeChat")),
+            "Chinese (Simplified)"
+        );
+        // A blank rule value follows the global target again.
+        settings.dictation.app_tones[0].translate_target = Some("   ".into());
+        assert_eq!(
+            settings.dictation.translate_target_for_app(Some("WeChat")),
+            "English"
         );
     }
 
@@ -1596,6 +1647,7 @@ mod tests {
             drop_trailing_period: None,
             language: None,
             punctuation_style: None,
+            translate_target: None,
         });
         legacy.dictation.translate_target = "Chinese".into();
         legacy.asr = LegacyAsrSettings {

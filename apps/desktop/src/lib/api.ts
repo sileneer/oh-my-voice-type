@@ -16,6 +16,8 @@ export interface AppTone {
   language?: string | null;
   /** Punctuation width for this app; null follows the global setting. */
   punctuation_style?: PunctuationStyle | null;
+  /** Translate-mode target for this app; null follows the global target. */
+  translate_target?: string | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */

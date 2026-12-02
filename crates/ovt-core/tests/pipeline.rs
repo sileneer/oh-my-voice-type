@@ -220,6 +220,7 @@ async fn app_rule_can_skip_cleanup_entirely() {
         drop_trailing_period: None,
         language: None,
         punctuation_style: None,
+        translate_target: None,
     });
     let engine = engine_with_dict(asr, llm.clone(), settings, Dictionary::default());
     let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
@@ -250,6 +251,7 @@ async fn app_rule_overrides_output_formatting() {
         drop_trailing_period: Some(true),
         language: None,
         punctuation_style: None,
+        translate_target: None,
     });
     let engine = engine_with_dict(
         mock_asr("用Rust写了3个工具。"),
@@ -469,6 +471,7 @@ async fn app_rule_overrides_the_recognition_language() {
         drop_trailing_period: None,
         language: Some("zh-CN".into()),
         punctuation_style: None,
+        translate_target: None,
     });
     let engine = engine_with_dict(asr.clone(), llm, settings.clone(), Dictionary::default());
     let mut input = DictationInput::new(speech_wav(), Mode::Dictate);

@@ -288,17 +288,6 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
     }
     let state = app.state::<commands::AppState>();
     let settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
-    let target_language = if request.mode == SessionMode::Translate {
-        Some(
-            request
-                .target_language
-                .clone()
-                .filter(|language| !language.trim().is_empty())
-                .unwrap_or_else(|| settings.dictation.translate_target.clone()),
-        )
-    } else {
-        None
-    };
     // Capture the target first: an app rule may skip cleanup, in which case
     // the LLM (and its keychain lookup) is not needed at all.
     let mut edit_last: Option<String> = None;
@@ -361,6 +350,22 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
             .dictation
             .skips_cleanup_for_app(target.app_name.as_deref());
         (target, skip_cleanup)
+    };
+    // A per-app translation target applies unless the user picked a different
+    // target for this session on Home.
+    let target_language = if request.mode == SessionMode::Translate {
+        let requested = request
+            .target_language
+            .clone()
+            .filter(|language| !language.trim().is_empty());
+        Some(match requested {
+            Some(language) if language != settings.dictation.translate_target => language,
+            _ => settings
+                .dictation
+                .translate_target_for_app(target.app_name.as_deref()),
+        })
+    } else {
+        None
     };
     let providers = build_session_providers(&settings, request.mode, skip_cleanup)
         .map_err(ovt_core::Error::Config)?;
