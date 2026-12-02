@@ -153,14 +153,20 @@ export function DictationPanel({
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">{t("settings.language.dictation")}</span>
-          <Select value={savedLanguage ?? "auto"} onValueChange={(value) => onLanguageChange(value === "auto" ? null : value)} disabled={active || busy}>
-            <SelectTrigger className="h-8 w-48 text-xs" aria-label={t("settings.language.dictation")}><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="auto">{t("settings.language.auto")}</SelectItem>
-              {extraLanguage && <SelectItem value={extraLanguage}>{extraLanguage}</SelectItem>}
-              {dictationLanguages.map((language) => <SelectItem key={language.code} value={language.code}>{language.native}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <LanguagePicker
+            className="h-8 w-48 text-xs"
+            value={savedLanguage ?? "auto"}
+            options={[
+              { value: "auto", label: t("settings.language.auto") },
+              ...(extraLanguage ? [{ value: extraLanguage, label: extraLanguage }] : []),
+              ...dictationLanguages.map((language) => ({ value: language.code, label: language.native })),
+            ]}
+            onChange={(value) => onLanguageChange(value === "auto" ? null : value)}
+            label={t("settings.language.dictation")}
+            placeholder={t("languagePicker.search")}
+            emptyLabel={t("languagePicker.empty")}
+            disabled={active || busy}
+          />
         </div>
         {mode !== "ask" && (
           <div className="flex items-center gap-2">

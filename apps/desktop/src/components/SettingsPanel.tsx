@@ -310,10 +310,18 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("settings.language.dictation")} hint={t("settings.language.dictationHint")}>
-          <Select value={dictation.language ?? "auto"} onValueChange={(value) => setDictation({ ...dictation, language: value === "auto" ? null : value })}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="auto">{t("settings.language.auto")}</SelectItem>{savedLanguage && <SelectItem value={savedLanguage}>{savedLanguage}</SelectItem>}{dictationLanguages.map((language) => <SelectItem key={language.code} value={language.code}>{language.native}</SelectItem>)}</SelectContent>
-          </Select>
+          <LanguagePicker
+            value={dictation.language ?? "auto"}
+            options={[
+              { value: "auto", label: t("settings.language.auto") },
+              ...(savedLanguage ? [{ value: savedLanguage, label: savedLanguage }] : []),
+              ...dictationLanguages.map((language) => ({ value: language.code, label: language.native })),
+            ]}
+            onChange={(value) => setDictation({ ...dictation, language: value === "auto" ? null : value })}
+            label={t("settings.language.dictation")}
+            placeholder={t("languagePicker.search")}
+            emptyLabel={t("languagePicker.empty")}
+          />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -534,15 +542,22 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
                   </Select>
                 </Field>
                 <Field label={t("settings.appToneLanguage")}>
-                  <Select value={tone.language === "auto" ? "auto" : tone.language ?? "follow"} onValueChange={(value) => updateTone(index, { language: value === "follow" ? null : value })}>
-                    <SelectTrigger className="w-48" aria-label={t("settings.appToneLanguage")}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="follow">{t("settings.appToneFollowGlobal")}</SelectItem>
-                      <SelectItem value="auto">{t("settings.language.auto")}</SelectItem>
-                      {tone.language && tone.language !== "auto" && !dictationLanguages.some((language) => language.code === tone.language) && <SelectItem value={tone.language}>{tone.language}</SelectItem>}
-                      {dictationLanguages.map((language) => <SelectItem key={language.code} value={language.code}>{language.native}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <LanguagePicker
+                    className="w-48"
+                    value={tone.language === "auto" ? "auto" : tone.language ?? "follow"}
+                    options={[
+                      { value: "follow", label: t("settings.appToneFollowGlobal") },
+                      { value: "auto", label: t("settings.language.auto") },
+                      ...(tone.language && tone.language !== "auto" && !dictationLanguages.some((language) => language.code === tone.language)
+                        ? [{ value: tone.language, label: tone.language }]
+                        : []),
+                      ...dictationLanguages.map((language) => ({ value: language.code, label: language.native })),
+                    ]}
+                    onChange={(value) => updateTone(index, { language: value === "follow" ? null : value })}
+                    label={t("settings.appToneLanguage")}
+                    placeholder={t("languagePicker.search")}
+                    emptyLabel={t("languagePicker.empty")}
+                  />
                 </Field>
                 <Field label={t("settings.appTonePunctuation")}>
                   <Select value={tone.punctuation_style ?? "follow"} onValueChange={(value) => updateTone(index, { punctuation_style: value === "follow" ? null : value as PunctuationStyle })}>
