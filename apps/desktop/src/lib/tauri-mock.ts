@@ -206,7 +206,7 @@ export function installTauriMock() {
       }
       case "export_history": return true;
       case "export_history_backup": return true;
-      case "import_history_backup": return { imported: 2, skipped: 1, terms: 3 };
+      case "import_history_backup": return { imported: 2, skipped: 1, terms: 3, snippets: 2, replacements: 1 };
       case "copy_text": return undefined;
       case "pending_list": return structuredClone(pending);
       case "pending_retry": {

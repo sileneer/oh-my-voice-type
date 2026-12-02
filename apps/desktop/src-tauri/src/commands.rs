@@ -291,6 +291,9 @@ pub fn export_history_backup(app: AppHandle, state: State<'_, AppState>) -> Resu
         .map_err(|error| error.to_string())?;
     // The repository does not own the dictionary; the host fills it in.
     backup.dictionary = state.dictionary.snapshot().entries;
+    let settings = state.config.snapshot()?;
+    backup.snippets = settings.dictation.snippets;
+    backup.replacements = settings.dictation.replacements;
     let Some(file) = app
         .dialog()
         .file()
@@ -337,6 +340,70 @@ pub fn import_history_backup(
         .dictionary
         .merge(&backup.dictionary)
         .map_err(|error| error.to_string())? as u64;
+    // Snippets and replacement rules travel with the backup too; an existing
+    // cue or source phrase wins, so restoring never rewrites a local choice.
+    let mut settings = state.config.snapshot()?;
+    let mut changed = false;
+    for snippet in backup.snippets {
+        if settings.dictation.snippets.len() >= ovt_core::config::MAX_SNIPPETS {
+            break;
+        }
+        let trigger = snippet.trigger.trim();
+        if trigger.is_empty()
+            || snippet.text.trim().is_empty()
+            || trigger.chars().count() > ovt_core::config::MAX_SNIPPET_TRIGGER_CHARS
+            || snippet.text.chars().count() > ovt_core::config::MAX_SNIPPET_TEXT_CHARS
+        {
+            continue;
+        }
+        if settings
+            .dictation
+            .snippets
+            .iter()
+            .any(|existing| existing.trigger.trim().eq_ignore_ascii_case(trigger))
+        {
+            continue;
+        }
+        settings.dictation.snippets.push(ovt_core::config::Snippet {
+            trigger: trigger.to_string(),
+            text: snippet.text,
+        });
+        summary.snippets += 1;
+        changed = true;
+    }
+    for rule in backup.replacements {
+        if settings.dictation.replacements.len() >= ovt_core::config::MAX_REPLACEMENTS {
+            break;
+        }
+        let from = rule.from.trim();
+        if from.is_empty()
+            || from.chars().count() > ovt_core::config::MAX_REPLACEMENT_FROM_CHARS
+            || rule.to.chars().count() > ovt_core::config::MAX_REPLACEMENT_TO_CHARS
+        {
+            continue;
+        }
+        if settings
+            .dictation
+            .replacements
+            .iter()
+            .any(|existing| existing.from.trim().eq_ignore_ascii_case(from))
+        {
+            continue;
+        }
+        settings
+            .dictation
+            .replacements
+            .push(ovt_core::config::Replacement {
+                from: from.to_string(),
+                to: rule.to,
+            });
+        summary.replacements += 1;
+        changed = true;
+    }
+    if changed {
+        let saved = state.config.save_general(settings)?;
+        let _ = app.emit("settings:changed", saved);
+    }
     Ok(Some(summary))
 }
 

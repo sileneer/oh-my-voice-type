@@ -92,6 +92,11 @@ pub struct HistoryBackup {
     /// does not own it, so the host fills this in before writing the file.
     #[serde(default)]
     pub dictionary: Vec<crate::dictionary::DictEntry>,
+    /// Voice snippets and replacement rules, filled in by the host.
+    #[serde(default)]
+    pub snippets: Vec<crate::config::Snippet>,
+    #[serde(default)]
+    pub replacements: Vec<crate::config::Replacement>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,6 +106,9 @@ pub struct ImportSummary {
     pub skipped: u64,
     /// Dictionary terms added alongside the entries.
     pub terms: u64,
+    /// Voice snippets and replacement rules added from the backup.
+    pub snippets: u64,
+    pub replacements: u64,
 }
 
 /// Words as a reader counts them: runs of letters/digits for space-separated
@@ -539,6 +547,8 @@ impl HistoryRepo {
                 })
                 .collect(),
             dictionary: Vec::new(),
+            snippets: Vec::new(),
+            replacements: Vec::new(),
         })
     }
 
@@ -708,7 +718,9 @@ mod tests {
             ImportSummary {
                 imported: 1,
                 skipped: 0,
-                terms: 0
+                terms: 0,
+                snippets: 0,
+                replacements: 0
             }
         );
         assert_eq!(fresh.get("a").unwrap().unwrap().final_text, "Hello, world.");
@@ -720,7 +732,9 @@ mod tests {
             ImportSummary {
                 imported: 0,
                 skipped: 1,
-                terms: 0
+                terms: 0,
+                snippets: 0,
+                replacements: 0
             }
         );
 
@@ -752,6 +766,8 @@ mod tests {
             exported_at_ms: 0,
             entries: Vec::new(),
             dictionary: Vec::new(),
+            snippets: Vec::new(),
+            replacements: Vec::new(),
         };
         assert!(parse_backup(&serde_json::to_string(&foreign).unwrap()).is_err());
         foreign.app = HISTORY_BACKUP_APP.into();
@@ -765,6 +781,8 @@ mod tests {
             exported_at_ms: 0,
             entries: vec![empty, entry("ok", 2_000)],
             dictionary: Vec::new(),
+            snippets: Vec::new(),
+            replacements: Vec::new(),
         };
         let summary = repo.import_backup(&backup).unwrap();
         assert_eq!(
@@ -772,7 +790,9 @@ mod tests {
             ImportSummary {
                 imported: 1,
                 skipped: 1,
-                terms: 0
+                terms: 0,
+                snippets: 0,
+                replacements: 0
             }
         );
     }
@@ -788,6 +808,8 @@ mod tests {
         }"#;
         let backup = parse_backup(json).unwrap();
         assert!(backup.dictionary.is_empty());
+        assert!(backup.snippets.is_empty());
+        assert!(backup.replacements.is_empty());
     }
 
     fn entry(id: &str, ts: u64) -> HistoryEntry {

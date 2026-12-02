@@ -41,6 +41,9 @@ export interface HistoryImportSummary {
   skipped: number;
   /** Personal-dictionary terms added by the restore. */
   terms: number;
+  /** Voice snippets and replacement rules merged by the restore. */
+  snippets: number;
+  replacements: number;
 }
 
 export interface HistoryStats {

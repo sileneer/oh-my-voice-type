@@ -310,8 +310,12 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
     try {
       const summary = await api.importHistoryBackup();
       if (summary) {
-        notify.success(summary.terms > 0
-          ? t("history.restoredWithTerms", { imported: summary.imported, skipped: summary.skipped, terms: summary.terms })
+        const extras = summary.snippets + summary.replacements;
+        notify.success(summary.terms > 0 || extras > 0
+          ? t("history.restoredWithPersonalization", {
+              imported: summary.imported, skipped: summary.skipped, terms: summary.terms,
+              snippets: summary.snippets, replacements: summary.replacements,
+            })
           : t("history.restored", { imported: summary.imported, skipped: summary.skipped }));
         await load();
         await loadApps();

@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Retry all interrupted sessions**: the recovery list on History can retry every waiting session in one go instead of one by one after an outage.
 - **Undo hotkey** (Settings → Modes and hotkeys, unbound by default): press a global key to take back the last insertion without opening the tray. It does nothing when there is nothing recent to undo or a take is running, and uses the same safety checks as the tray action.
 - **Translation target per app** (Settings → Personalization → Tone by app): pin the Translate-mode target for one application, so a Chinese chat window and an English editor each translate without changing the picker. A target chosen on Home for the current take still wins.
+- **History backups carry personalization**: the JSON backup now also includes voice snippets and replacement rules, so moving to another machine brings the same phrases and corrections. A cue or source phrase that already exists locally is kept as it is.
 
 ## [0.1.5] - 2026-12-02
 
