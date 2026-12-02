@@ -604,6 +604,7 @@ export function installTauriMock() {
       case "export_config": return true;
       case "import_config": return structuredClone(state);
       case "open_settings_folder": return undefined;
+      case "open_logs_folder": return undefined;
       case "open_external_url": return undefined;
       default: return undefined;
     }

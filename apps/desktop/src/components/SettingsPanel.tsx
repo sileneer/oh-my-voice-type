@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AudioLines, BookOpen, Check, Download, ExternalLink, Info, Languages, LoaderCircle, Mic,
+  AudioLines, BookOpen, Check, Download, ExternalLink, FileText, Info, Languages, LoaderCircle, Mic,
   Palette, Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import packageJson from "../../package.json";
@@ -751,7 +751,10 @@ function AboutSettings({ settings, locale, t, onSave, onError }: Pick<Props, "se
     <Section title={t("settings.about")}>
       <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-medium">oh-my-voice-type</p><p className="text-xs text-muted-foreground">{t("settings.version")} {packageJson.version}</p></div><Badge variant="outline">Tauri 2</Badge></div>
       <UpdatePanel settings={settings} locale={locale} t={t} onSave={onSave} onError={onError} />
-      <Button type="button" variant="outline" onClick={() => void api.openSettingsFolder().catch((cause) => onError(String(cause)))}><ExternalLink className="size-4" aria-hidden="true" />{t("settings.dataFolder")}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" onClick={() => void api.openSettingsFolder().catch((cause) => onError(String(cause)))}><ExternalLink className="size-4" aria-hidden="true" />{t("settings.dataFolder")}</Button>
+        <Button type="button" variant="outline" onClick={() => void api.openLogsFolder().catch((cause) => onError(String(cause)))}><FileText className="size-4" aria-hidden="true" />{t("settings.logsFolder")}</Button>
+      </div>
     </Section>
   );
 }

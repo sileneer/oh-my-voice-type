@@ -1874,6 +1874,15 @@ pub fn open_settings_folder() -> Result<(), String> {
     open_path(&path).map_err(|e| e.to_string())
 }
 
+/// Settings → About: *Open logs*. Creates the folder first so the button works
+/// on a fresh install where nothing has been logged yet.
+#[tauri::command]
+pub fn open_logs_folder() -> Result<(), String> {
+    let path = app_data_dir().join("logs");
+    std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
+    open_path(&path.display().to_string()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
     let trimmed = url.trim();

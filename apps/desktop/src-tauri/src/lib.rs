@@ -16,15 +16,85 @@ mod updater;
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
+/// Log to a file next to the data so a bug report can include what happened,
+/// and fall back to stderr when the folder is unavailable (or the app has no
+/// write access). The file is rotated at startup, so a long-running session
+/// cannot grow it without bound between launches.
+fn init_logging() {
+    let filter = || {
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            // Targets are module paths; "ovt=info" matched none of them,
+            // so the app logged nothing by default.
+            .unwrap_or_else(|_| "ovt_desktop_lib=info,ovt_core=info".into())
+    };
+    let dir = commands::app_data_dir().join("logs");
+    let file = std::fs::create_dir_all(&dir).ok().and_then(|_| {
+        let path = dir.join("ovt.log");
+        rotate_log(&path);
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .ok()
+    });
+    match file {
+        Some(file) => {
+            tracing_subscriber::fmt()
+                .with_env_filter(filter())
+                // A file viewer shows escape codes as garbage.
+                .with_ansi(false)
+                .with_writer(LogWriter(std::sync::Arc::new(std::sync::Mutex::new(file))))
+                .init();
+        }
+        None => {
+            tracing_subscriber::fmt().with_env_filter(filter()).init();
+        }
+    }
+}
+
+/// Keep one previous log; 2 MB at startup is plenty for a desktop app.
+fn rotate_log(path: &std::path::Path) {
+    const MAX: u64 = 2 * 1024 * 1024;
+    if !std::fs::metadata(path).is_ok_and(|meta| meta.len() > MAX) {
+        return;
+    }
+    let previous = path.with_extension("log.1");
+    let _ = std::fs::remove_file(&previous);
+    let _ = std::fs::rename(path, &previous);
+}
+
+#[derive(Clone)]
+struct LogWriter(std::sync::Arc<std::sync::Mutex<std::fs::File>>);
+
+impl std::io::Write for LogWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        // Keep the terminal useful during `tauri dev`; a failed console write
+        // must never break the log file.
+        let _ = std::io::stderr().write_all(buf);
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .flush()
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::writer::MakeWriter<'a> for LogWriter {
+    type Writer = LogWriter;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
 pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                // Targets are module paths; "ovt=info" matched none of them,
-                // so the app logged nothing by default.
-                .unwrap_or_else(|_| "ovt_desktop_lib=info,ovt_core=info".into()),
-        )
-        .init();
+    init_logging();
 
     let updater = tauri_plugin_updater::Builder::new();
     #[cfg(target_os = "macos")]
@@ -151,6 +221,7 @@ pub fn run() {
             commands::updater_install,
             commands::updater_restart,
             commands::open_settings_folder,
+            commands::open_logs_folder,
             commands::open_external_url,
         ])
         .on_window_event(|window, event| {
@@ -188,5 +259,44 @@ pub(crate) fn shutdown(app: &AppHandle) {
         for mut hotkey in hotkeys.drain(..) {
             hotkey.stop();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{rotate_log, LogWriter};
+    use std::io::Write as _;
+    use std::sync::{Arc, Mutex};
+
+    fn temp_path(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("ovt-log-{}-{name}", uuid::Uuid::new_v4()))
+    }
+
+    #[test]
+    fn log_writer_appends_and_flushes() {
+        let path = temp_path("write.log");
+        let file = std::fs::File::create(&path).unwrap();
+        let mut writer = LogWriter(Arc::new(Mutex::new(file)));
+        writer.write_all(b"one\n").unwrap();
+        writer.flush().unwrap();
+        writer.write_all(b"two\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\ntwo\n");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn rotates_only_a_large_log() {
+        let path = temp_path("rotate.log");
+        std::fs::write(&path, vec![b'x'; 1024]).unwrap();
+        rotate_log(&path);
+        assert!(
+            !path.with_extension("log.1").exists(),
+            "a small log stays put"
+        );
+        std::fs::write(&path, vec![b'x'; 3 * 1024 * 1024]).unwrap();
+        rotate_log(&path);
+        assert!(!path.exists());
+        assert!(path.with_extension("log.1").exists());
+        let _ = std::fs::remove_file(path.with_extension("log.1"));
     }
 }

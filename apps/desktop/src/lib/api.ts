@@ -446,6 +446,7 @@ export const api = {
   listModels: (args: ListModelsRequest) =>
     invoke<ModelListResponse>("list_models", { args }),
   openSettingsFolder: () => invoke<void>("open_settings_folder"),
+  openLogsFolder: () => invoke<void>("open_logs_folder"),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
 };
 
