@@ -317,6 +317,14 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
                     target
                 }
             }
+        } else if request.mode == SessionMode::Ask {
+            // Ask may be about the current selection ("summarize this"), but a
+            // selection is optional: no selection, an unsupported control or a
+            // secure field all fall back to the plain caret target.
+            match state.inserters.context.capture_selection() {
+                Ok(selected) if !selected.secure_field => selected,
+                _ => state.inserters.context.capture()?,
+            }
         } else {
             state.inserters.context.capture()?
         };

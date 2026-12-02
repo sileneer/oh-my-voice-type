@@ -146,6 +146,8 @@ pub fn build_answer_prompt(ctx: &PromptContext) -> (String, String) {
            about to do and never repeat the request.\n\
          - A question gets its answer; a writing request (a message, email, summary, plan, list, \
            code snippet) gets that content written out.\n\
+         - Selected text, when present, is what the request refers to (\"this\", \"it\"): answer \
+           about it and do not quote it back unless asked.\n\
          - Match the language the user spoke unless the request asks for another language.\n\
          - Be concise and natural. Use plain text: no Markdown syntax such as **, # or backticks, \
            and no bullet markers other than plain dashes.\n\
@@ -167,6 +169,11 @@ pub fn build_answer_prompt(ctx: &PromptContext) -> (String, String) {
             user.push_str(&format!(
                 "Text near the caret, for context only:\n{caret}\n\n"
             ));
+        }
+    }
+    if let Some(selection) = &ctx.selection {
+        if !selection.trim().is_empty() {
+            user.push_str(&format!("Selected text:\n{selection}\n\n"));
         }
     }
     user.push_str("Spoken request:\n");
@@ -334,6 +341,19 @@ mod tests {
         assert!(user.contains("App: Slack — #eng"));
         assert!(user.contains("previous message"));
         assert!(user.contains("Spoken request:"));
+    }
+
+    #[test]
+    fn answer_prompt_includes_a_selection_as_the_subject() {
+        let ctx = PromptContext {
+            selection: Some("the migration plan needs a rollback".into()),
+            ..Default::default()
+        };
+        let (system, user) = build_answer_prompt(&ctx);
+        assert!(system.contains("Selected text, when present"));
+        assert!(user.contains("Selected text:\nthe migration plan"));
+        // The request itself still comes last, after the context.
+        assert!(user.find("Selected text").unwrap() < user.find("Spoken request:").unwrap());
     }
 
     #[test]

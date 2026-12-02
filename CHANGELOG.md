@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A mode per app** (Settings → Personalization → Tone by app): a rule can pin the main dictation action to notes, translation or ask for one application, so a notes app always gets structured notes and a chat window can translate without touching the picker. Only the primary action is redirected: a mode started on purpose (its own hotkey or the Home picker) wins.
 - **Clipboard-only per app**: the same app rules can now choose the delivery method, so a remote desktop can always receive the text on the clipboard while every other app is typed normally. Rules follow the global *clipboard-only* switch unless they set it.
 - **Filters now drive export and delete**: History → Export writes only the entries matching the active filters (search, mode, delivery, app, pinned, date range) and says so in the menu, and a new *Delete matched (N)* action removes exactly those entries after confirming the count.
+- **Ask about selected text**: select a paragraph, press the Ask hotkey (or pick Ask on Home) and the question is answered about that text — "summarize this", "what does this mean", "turn this into an email". With nothing selected the question stands alone, and a selection in a password field is never read.
 
 ## [0.1.5] - 2026-12-02
 
