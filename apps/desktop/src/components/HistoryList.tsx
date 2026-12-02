@@ -172,14 +172,29 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       if (pinnedOnly) await load();
     } catch (cause) { fail(cause); }
   };
+  // A deletion is final once the toast is gone, so offer one step back for the
+  // batch that was just removed.
+  const undoDelete = async () => {
+    try {
+      const restored = await api.historyUndoDelete();
+      if (restored > 0) notify.success(t("history.undoRestored", { n: restored }));
+      await load();
+      await loadApps();
+    } catch (cause) { fail(cause); }
+  };
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      if (deleteTarget === "all") await api.historyDeleteAll();
-      else if (deleteTarget === "filtered") {
+      if (deleteTarget === "all") {
+        await api.historyDeleteAll();
+        notify.success(t("history.deletedAll"), { action: { label: t("common.undo"), onClick: () => void undoDelete() } });
+      } else if (deleteTarget === "filtered") {
         const deleted = await api.historyDeleteFiltered(buildQuery(0));
-        notify.success(t("history.deletedMatched", { n: deleted }));
-      } else await api.historyDelete(deleteTarget.id);
+        notify.success(t("history.deletedMatched", { n: deleted }), { action: { label: t("common.undo"), onClick: () => void undoDelete() } });
+      } else {
+        await api.historyDelete(deleteTarget.id);
+        notify.success(t("history.deletedOne"), { action: { label: t("common.undo"), onClick: () => void undoDelete() } });
+      }
       setDeleteTarget(null);
       setSelected(null);
       await load();

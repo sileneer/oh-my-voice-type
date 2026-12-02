@@ -54,7 +54,7 @@ export function installToastSweeper() {
 
 export const notify = {
   info: (message: string, options?: NotifyOptions) => emit("info", message, options),
-  success: (message: string) => emit("success", message),
+  success: (message: string, options?: NotifyOptions) => emit("success", message, options),
   warning: (message: string) => emit("warning", message),
   error: (message: string) => emit("error", message),
 };

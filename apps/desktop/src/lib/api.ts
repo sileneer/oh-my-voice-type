@@ -365,6 +365,7 @@ export const api = {
   historyAudioPlayback: (id: string) => invoke<string | null>("history_audio_playback", { id }),
   historyDeleteAudio: (id: string) => invoke<boolean>("history_delete_audio", { id }),
   historyDeleteAllAudio: () => invoke<number>("history_delete_all_audio"),
+  historyUndoDelete: () => invoke<number>("history_undo_delete"),
   historySuggestTerms: (id: string) => invoke<string[]>("history_suggest_terms", { id }),
   historySuggestReplacement: (id: string) =>
     invoke<Replacement | null>("history_suggest_replacement", { id }),

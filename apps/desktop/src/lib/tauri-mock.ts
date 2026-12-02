@@ -116,6 +116,8 @@ export function installTauriMock() {
     state.active_llm_profile_id = null;
   }
   const activeHistory = emptyMock ? [] : structuredClone(history);
+  /** Put back by `history_undo_delete`, mirroring the backend's last batch. */
+  let mockLastDeleted: HistoryEntry[] = [];
   const pending = emptyMock ? [] : [
     { id: "pending-1", created_at_ms: now - 900_000, mode: "translate", target_language: "English", stage: "interrupted", attempts: 0, raw_text: "请把这段文字翻译成英文。", final_text: "", error: "Interrupted by restart", has_audio: true, delivery_uncertain: false },
     { id: "pending-2", created_at_ms: now - 1_800_000, mode: "dictate", target_language: null, stage: "needs_review", attempts: 1, raw_text: "Check the deployment status.", final_text: "Check the deployment status.", error: null, has_audio: false, delivery_uncertain: true },
@@ -227,14 +229,35 @@ export function installTauriMock() {
         const modes = [...groups.values()].sort((a, b) => b.sessions - a.sessions).slice(0, 6);
         return { apps, modes };
       }
-      case "history_delete": activeHistory.splice(activeHistory.findIndex((entry) => entry.id === args.id), 1); return undefined;
-      case "history_delete_all": activeHistory.splice(0); return undefined;
+      case "history_delete": {
+        const index = activeHistory.findIndex((entry) => entry.id === args.id);
+        if (index >= 0) mockLastDeleted = [structuredClone(activeHistory[index])];
+        if (index >= 0) activeHistory.splice(index, 1);
+        return undefined;
+      }
+      case "history_delete_all": {
+        mockLastDeleted = structuredClone(activeHistory);
+        activeHistory.splice(0);
+        return undefined;
+      }
       case "history_delete_filtered": {
         const match = new Set(filterEntries((args.filter ?? {}) as Record<string, unknown>).map((entry) => entry.id));
         const kept = activeHistory.filter((entry) => !match.has(entry.id));
         const deleted = activeHistory.length - kept.length;
+        mockLastDeleted = structuredClone(activeHistory.filter((entry) => match.has(entry.id)));
         activeHistory.splice(0, activeHistory.length, ...kept);
         return deleted;
+      }
+      case "history_undo_delete": {
+        let restored = 0;
+        for (const entry of mockLastDeleted) {
+          if (!activeHistory.some((item) => item.id === entry.id)) {
+            activeHistory.push(entry);
+            restored += 1;
+          }
+        }
+        mockLastDeleted = [];
+        return restored;
       }
       case "history_set_pinned": {
         const entry = activeHistory.find((item) => item.id === args.id);

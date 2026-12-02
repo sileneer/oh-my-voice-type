@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Undo a history deletion**: the toast after deleting one entry, the filtered batch or the whole history now offers *Undo*, which puts the transcripts back with their timestamp, mode, app, pin and delivery status. Recordings are not restored — their files went with the entries — and after a restart a deletion stays final.
 - **Pause for an hour from the tray**: next to *Pause dictation* there is now *Pause for 1 hour*, which switches voice input back on by itself when the meeting or call is over — no silent forgetting to resume. Resuming by hand (tray or Home) cancels the timer, and the menu keeps both entries in step.
 - **Delete one recording without losing the text** (History → details): after listening to a take, drop its retained WAV while the transcript and every other detail stay; the file is removed from disk right away. Settings → Privacy → *Delete all recordings* does the same for every entry at once and reports how many files went.
 - **Play the recording back** (History → details, when *Keep audio* is on): a player in the details sheet replays the take behind an entry, so a doubtful transcript can be checked against what was actually said without exporting the WAV. The file is loaded only while the sheet is open and released when it closes.

@@ -327,6 +327,39 @@ impl HistoryRepo {
         Ok(())
     }
 
+    /// Put deleted entries back after an accidental deletion. Ids that already
+    /// exist are left alone; recordings are never restored because their files
+    /// were removed together with the entries.
+    pub fn restore(&self, entries: &[HistoryEntry]) -> Result<u64> {
+        let conn = self.conn.lock().unwrap();
+        let mut restored = 0;
+        for entry in entries {
+            restored += conn.execute(
+                "INSERT OR IGNORE INTO history
+                 (id, created_at_ms, mode, app_name, raw_text, final_text, asr_ms, cleanup_ms, insert_ok, pinned,
+                  target_language, audio_path, delivery_status, warnings_json, source_pending_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, NULL, ?12, ?13, ?14)",
+                params![
+                    entry.id,
+                    entry.created_at_ms as i64,
+                    entry.mode,
+                    entry.app_name,
+                    entry.raw_text,
+                    entry.final_text,
+                    entry.asr_ms.map(|v| v as i64),
+                    entry.cleanup_ms.map(|v| v as i64),
+                    entry.insert_ok as i64,
+                    entry.pinned as i64,
+                    entry.target_language,
+                    entry.delivery_status,
+                    entry.warnings_json,
+                    entry.source_pending_id
+                ],
+            )? as u64;
+        }
+        Ok(restored)
+    }
+
     pub fn list(&self, limit: u32, offset: u32, query: Option<&str>) -> Result<HistoryPage> {
         self.list_filtered(&HistoryFilter {
             query: query.map(str::to_string),
@@ -1146,6 +1179,23 @@ mod tests {
         assert_eq!(kept.final_text, voiced.final_text);
         // The second call has nothing left to forget.
         assert_eq!(repo.clear_audio_path("voiced").unwrap(), None);
+    }
+
+    #[test]
+    fn restore_puts_entries_back_without_their_recordings() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        let mut removed = entry("removed", 1_000);
+        removed.audio_path = Some("audio/removed.wav".into());
+        repo.insert(&removed).unwrap();
+        let taken = repo.get("removed").unwrap().unwrap();
+        repo.delete("removed").unwrap();
+
+        assert_eq!(repo.restore(&[taken]).unwrap(), 1);
+        let back = repo.get("removed").unwrap().unwrap();
+        assert_eq!(back.final_text, removed.final_text);
+        assert!(back.audio_path.is_none());
+        // Restoring the same entry again changes nothing.
+        assert_eq!(repo.restore(&[removed]).unwrap(), 0);
     }
 
     #[test]

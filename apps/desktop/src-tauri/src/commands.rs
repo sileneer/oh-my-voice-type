@@ -4,7 +4,7 @@ use crate::dictation;
 use crate::keys::{CredentialStore, SystemCredentialStore};
 use crate::platform::{self, HotkeyHandle};
 use ovt_core::config::{AsrProfile, LlmProfile, Settings};
-use ovt_core::history::HistoryFilter;
+use ovt_core::history::{HistoryEntry, HistoryFilter};
 use ovt_core::providers::{CleanupRequest, TranscribeRequest};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,6 +33,33 @@ fn pause_deadline() -> std::sync::MutexGuard<'static, Option<Instant>> {
     PAUSE_DEADLINE
         .lock()
         .unwrap_or_else(|error| error.into_inner())
+}
+
+/// Entries removed by the most recent deletion, so the toast can put them
+/// back. Memory only: after a restart a deletion is final.
+static LAST_DELETE: std::sync::Mutex<Vec<HistoryEntry>> = std::sync::Mutex::new(Vec::new());
+
+/// Undo is bounded: deleting a huge history should not pin every transcript
+/// in memory for the rest of the session.
+const MAX_UNDO_ENTRIES: u32 = 5000;
+
+fn remember_deleted(entries: Vec<HistoryEntry>) {
+    *LAST_DELETE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = entries;
+}
+
+fn entries_matching(
+    history: &ovt_core::history::HistoryRepo,
+    filter: &HistoryFilter,
+) -> Vec<HistoryEntry> {
+    history
+        .list_filtered(&HistoryFilter {
+            limit: MAX_UNDO_ENTRIES,
+            ..filter.clone()
+        })
+        .map(|page| page.entries)
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -354,29 +381,25 @@ pub async fn translate_selection(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn history_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let audio = state
-        .history
-        .as_ref()
-        .ok_or("history disabled")?
-        .delete_with_audio(&id)
-        .map_err(|e| e.to_string())?;
+    let history = state.history.as_ref().ok_or("history disabled")?;
+    let entry = history.get(&id).map_err(|e| e.to_string())?;
+    let audio = history.delete_with_audio(&id).map_err(|e| e.to_string())?;
     if let Some(path) = audio {
         remove_history_audio(&path);
     }
+    remember_deleted(entry.into_iter().collect());
     Ok(())
 }
 
 #[tauri::command]
 pub fn history_delete_all(state: State<'_, AppState>) -> Result<(), String> {
-    let paths = state
-        .history
-        .as_ref()
-        .ok_or("history disabled")?
-        .delete_all()
-        .map_err(|e| e.to_string())?;
+    let history = state.history.as_ref().ok_or("history disabled")?;
+    let removed = entries_matching(history, &HistoryFilter::default());
+    let paths = history.delete_all().map_err(|e| e.to_string())?;
     for path in paths {
         remove_history_audio(&path);
     }
+    remember_deleted(removed);
     Ok(())
 }
 
@@ -386,16 +409,32 @@ pub fn history_delete_filtered(
     state: State<'_, AppState>,
     filter: HistoryFilter,
 ) -> Result<u64, String> {
-    let (deleted, paths) = state
-        .history
-        .as_ref()
-        .ok_or("history disabled")?
+    let history = state.history.as_ref().ok_or("history disabled")?;
+    let removed = entries_matching(history, &filter);
+    let (deleted, paths) = history
         .delete_filtered(&filter)
         .map_err(|e| e.to_string())?;
     for path in paths {
         remove_history_audio(&path);
     }
+    remember_deleted(removed);
     Ok(deleted)
+}
+
+/// Put the entries from the most recent deletion back. Recordings are gone
+/// with their files, but every transcript returns.
+#[tauri::command(async)]
+pub fn history_undo_delete(state: State<'_, AppState>) -> Result<u64, String> {
+    let entries = std::mem::take(
+        &mut *LAST_DELETE
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()),
+    );
+    if entries.is_empty() {
+        return Ok(0);
+    }
+    let history = state.history.as_ref().ok_or("history disabled")?;
+    history.restore(&entries).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
