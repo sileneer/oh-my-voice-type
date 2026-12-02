@@ -1,0 +1,56 @@
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const listeners: Record<string, ((payload: never) => void) | undefined> = {};
+
+vi.mock("./lib/api", () => ({
+  api: {
+    getSettings: async () => ({
+      ui: { locale: "en", theme: "light" },
+      audio: { max_recording_seconds: 60 },
+    }),
+    pillHide: async () => undefined,
+    cancel: async () => undefined,
+  },
+  events: {
+    onSettingsChanged: async (callback: (payload: never) => void) => { listeners.settings = callback; return () => undefined; },
+    onSessionState: async (callback: (payload: never) => void) => { listeners.state = callback; return () => undefined; },
+    onSessionLevel: async (callback: (payload: never) => void) => { listeners.level = callback; return () => undefined; },
+    onSessionOutcome: async (callback: (payload: never) => void) => { listeners.outcome = callback; return () => undefined; },
+  },
+}));
+
+import Pill from "./Pill";
+
+const emitState = (state: string, extra: Record<string, unknown> = {}) =>
+  act(() => { listeners.state?.({ state, mode: "dictate", session_id: "s1", ...extra } as never); });
+
+describe("Pill", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    for (const key of Object.keys(listeners)) delete listeners[key];
+  });
+
+  it("counts down the last seconds before the recording limit", async () => {
+    vi.useFakeTimers();
+    render(<Pill />);
+    await act(async () => {});
+
+    emitState("recording");
+    act(() => { vi.advanceTimersByTime(45_000); });
+
+    expect(screen.getByText(/0:15 left/)).toBeInTheDocument();
+  });
+
+  it("keeps the full timer while there is plenty of time", async () => {
+    vi.useFakeTimers();
+    render(<Pill />);
+    await act(async () => {});
+
+    emitState("recording");
+    act(() => { vi.advanceTimersByTime(10_000); });
+
+    expect(screen.getByText(/00:10/)).toBeInTheDocument();
+    expect(screen.queryByText(/left/)).not.toBeInTheDocument();
+  });
+});

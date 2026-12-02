@@ -561,6 +561,7 @@ const en = {
 
   "pill.idle": "Hold hotkey or click the dictation button to speak",
   "pill.listening": "Listening…",
+  "pill.timeLeft": "{time} left",
   "pill.polishing": "Polishing…",
 } as const;
 
@@ -1118,6 +1119,7 @@ const zhCN: Record<MessageKey, string> = {
 
   "pill.idle": "按住快捷键或点击听写按钮开始说话",
   "pill.listening": "正在聆听…",
+  "pill.timeLeft": "还剩 {time}",
   "pill.polishing": "润色中…",
 };
 

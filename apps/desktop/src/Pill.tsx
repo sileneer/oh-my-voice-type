@@ -19,6 +19,7 @@ export default function Pill() {
   const [locale, setLocale] = useState(resolveLocale("auto"));
   const [theme, setTheme] = useState("system");
   const [elapsed, setElapsed] = useState(0);
+  const [limit, setLimit] = useState(540);
   const sessionId = useRef<string | null>(null);
   useTheme(theme);
 
@@ -26,6 +27,7 @@ export default function Pill() {
     void api.getSettings().then((settings) => {
       setLocale(resolveLocale(settings.ui.locale));
       setTheme(settings.ui.theme);
+      setLimit(settings.audio.max_recording_seconds ?? 540);
     }).catch(() => undefined);
   }, []);
 
@@ -34,6 +36,7 @@ export default function Pill() {
     void events.onSettingsChanged((settings) => {
       setLocale(resolveLocale(settings.ui.locale));
       setTheme(settings.ui.theme);
+      setLimit(settings.audio.max_recording_seconds ?? 540);
     }).then((u) => unlisteners.push(u));
     void events.onSessionState((event) => {
       if (event.session_id) {
@@ -72,8 +75,9 @@ export default function Pill() {
   useEffect(() => {
     if (phase.kind !== "done" && phase.kind !== "error") return;
     // Hide through the backend: on Windows the pill is shown with a raw Win32
-    // call, so `getCurrentWindow().hide()` silently does nothing.
-    const timer = window.setTimeout(() => { if (isTauri()) void api.pillHide().catch(() => undefined); }, 1500);
+    // call, so `getCurrentWindow().hide()` silently does nothing. A result is
+    // a glance, but an error needs time to read.
+    const timer = window.setTimeout(() => { if (isTauri()) void api.pillHide().catch(() => undefined); }, phase.kind === "error" ? 6000 : 1500);
     return () => window.clearTimeout(timer);
   }, [phase.kind]);
 
@@ -93,6 +97,9 @@ export default function Pill() {
     }
   })();
   const StatusIcon = phase.kind === "done" ? Check : phase.kind === "error" ? TriangleAlert : active && phase.kind !== "recording" ? LoaderCircle : ModeIcon;
+  // The take stops by itself at the configured limit; warn before it happens.
+  const remaining = phase.kind === "starting" || phase.kind === "recording" ? Math.max(0, limit - elapsed) : null;
+  const nearlyDone = remaining !== null && remaining <= 30;
 
   return (
     <div className="flex h-full w-full items-center justify-center" role="status" aria-live="polite">
@@ -104,7 +111,7 @@ export default function Pill() {
         </div>
         <div className="min-w-0 flex-1">
           <p className={cn("truncate text-xs font-medium", phase.kind === "error" ? "text-destructive" : "text-foreground")}>{label}</p>
-          {active && <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">{formatTime(elapsed)} · {t(`home.mode.${mode}`)}</p>}
+          {active && <p className={cn("mt-0.5 font-mono text-[11px] tabular-nums", nearlyDone ? "text-warning" : "text-muted-foreground")}>{formatTime(elapsed)} · {t(`home.mode.${mode}`)}{nearlyDone ? ` · ${t("pill.timeLeft", { time: formatTime(remaining ?? 0) })}` : ""}</p>}
         </div>
         {phase.kind === "recording" && <Waveform level={phase.level} />}
         {active && <button type="button" onClick={() => void api.cancel()} aria-label={t("pill.cancel")} className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Square className="size-3.5" aria-hidden="true" /></button>}
