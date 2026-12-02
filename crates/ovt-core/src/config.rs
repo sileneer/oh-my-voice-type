@@ -230,6 +230,67 @@ pub struct Replacement {
     pub to: String,
 }
 
+/// Merge backup snippets into `existing` without touching a cue that is
+/// already there. Invalid or over-limit entries are dropped.
+pub fn merge_snippets(existing: &mut Vec<Snippet>, incoming: &[Snippet]) -> u64 {
+    let mut added = 0;
+    for snippet in incoming {
+        if existing.len() >= MAX_SNIPPETS {
+            break;
+        }
+        let trigger = snippet.trigger.trim();
+        if trigger.is_empty()
+            || snippet.text.trim().is_empty()
+            || trigger.chars().count() > MAX_SNIPPET_TRIGGER_CHARS
+            || snippet.text.chars().count() > MAX_SNIPPET_TEXT_CHARS
+        {
+            continue;
+        }
+        if existing
+            .iter()
+            .any(|current| current.trigger.trim().eq_ignore_ascii_case(trigger))
+        {
+            continue;
+        }
+        existing.push(Snippet {
+            trigger: trigger.to_string(),
+            text: snippet.text.clone(),
+        });
+        added += 1;
+    }
+    added
+}
+
+/// Merge backup replacement rules the same way: an existing `from` wins, and
+/// a rule that cannot be used is skipped instead of failing the restore.
+pub fn merge_replacements(existing: &mut Vec<Replacement>, incoming: &[Replacement]) -> u64 {
+    let mut added = 0;
+    for rule in incoming {
+        if existing.len() >= MAX_REPLACEMENTS {
+            break;
+        }
+        let from = rule.from.trim();
+        if from.is_empty()
+            || from.chars().count() > MAX_REPLACEMENT_FROM_CHARS
+            || rule.to.chars().count() > MAX_REPLACEMENT_TO_CHARS
+        {
+            continue;
+        }
+        if existing
+            .iter()
+            .any(|current| current.from.trim().eq_ignore_ascii_case(from))
+        {
+            continue;
+        }
+        existing.push(Replacement {
+            from: from.to_string(),
+            to: rule.to.clone(),
+        });
+        added += 1;
+    }
+    added
+}
+
 impl Default for DictationSettings {
     fn default() -> Self {
         Self {
@@ -1594,6 +1655,61 @@ mod tests {
             settings.dictation.translate_target_for_app(Some("WeChat")),
             "English"
         );
+    }
+
+    #[test]
+    fn backup_merge_keeps_existing_snippets_and_rules() {
+        let mut snippets = vec![Snippet {
+            trigger: "my email".into(),
+            text: "me@example.com".into(),
+        }];
+        let added = merge_snippets(
+            &mut snippets,
+            &[
+                Snippet {
+                    trigger: "My Email".into(),
+                    text: "other@example.com".into(),
+                },
+                Snippet {
+                    trigger: "   ".into(),
+                    text: "ignored".into(),
+                },
+                Snippet {
+                    trigger: "office".into(),
+                    text: "1 Main St".into(),
+                },
+            ],
+        );
+        assert_eq!(added, 1);
+        assert_eq!(snippets.len(), 2);
+        // The local cue keeps its own text.
+        assert_eq!(snippets[0].text, "me@example.com");
+        assert_eq!(snippets[1].trigger, "office");
+
+        let mut replacements = vec![Replacement {
+            from: "cube cronets".into(),
+            to: "Kubernetes".into(),
+        }];
+        let added = merge_replacements(
+            &mut replacements,
+            &[
+                Replacement {
+                    from: "Cube Cronets".into(),
+                    to: "Other".into(),
+                },
+                Replacement {
+                    from: "".into(),
+                    to: "ignored".into(),
+                },
+                Replacement {
+                    from: "my company".into(),
+                    to: "Acme".into(),
+                },
+            ],
+        );
+        assert_eq!(added, 1);
+        assert_eq!(replacements[0].to, "Kubernetes");
+        assert_eq!(replacements[1].from, "my company");
     }
 
     #[test]
