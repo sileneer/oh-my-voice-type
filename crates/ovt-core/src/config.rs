@@ -324,6 +324,11 @@ pub struct AppTone {
     /// terminal where rewriting is unwanted. `None` follows the global setting.
     #[serde(default)]
     pub skip_cleanup: Option<bool>,
+    /// `Some(true)` puts the result on the clipboard instead of typing it for
+    /// this app (a remote desktop, a field that blocks synthetic keystrokes).
+    /// `None` follows the global clipboard-only setting.
+    #[serde(default)]
+    pub copy_only: Option<bool>,
     /// Output formatting for this app; `None` follows the global setting. A
     /// chat app usually wants no final full stop, while a document wants one.
     #[serde(default)]
@@ -372,6 +377,13 @@ impl DictationSettings {
     pub fn skips_cleanup_for_app(&self, app_name: Option<&str>) -> bool {
         self.rule_for_app(app_name)
             .is_some_and(|tone| tone.skip_cleanup == Some(true))
+    }
+
+    /// Whether clipboard-only delivery applies for this app.
+    pub fn copy_only_for_app(&self, app_name: Option<&str>) -> bool {
+        self.rule_for_app(app_name)
+            .and_then(|tone| tone.copy_only)
+            .unwrap_or(self.copy_only)
     }
 
     /// Settings used by [`crate::postprocess::format_output`] for one target
@@ -1471,6 +1483,7 @@ mod tests {
             app: "Slack".into(),
             style: "brief".into(),
             skip_cleanup: None,
+            copy_only: None,
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
@@ -1482,6 +1495,7 @@ mod tests {
             app: "slack".into(),
             style: "other".into(),
             skip_cleanup: None,
+            copy_only: None,
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
@@ -1528,6 +1542,7 @@ mod tests {
             app: "slack".into(),
             style: "friendly".into(),
             skip_cleanup: None,
+            copy_only: None,
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
@@ -1545,6 +1560,7 @@ mod tests {
                 app: " Code ".into(),
                 style: "technical".into(),
                 skip_cleanup: None,
+                copy_only: None,
                 cjk_spacing: None,
                 drop_trailing_period: None,
                 language: None,
@@ -1556,6 +1572,7 @@ mod tests {
                 app: "notepad".into(),
                 style: "  ".into(),
                 skip_cleanup: Some(true),
+                copy_only: None,
                 cjk_spacing: None,
                 drop_trailing_period: None,
                 language: None,
@@ -1592,6 +1609,7 @@ mod tests {
             app: "slack".into(),
             style: String::new(),
             skip_cleanup: None,
+            copy_only: None,
             cjk_spacing: Some(false),
             drop_trailing_period: Some(true),
             language: None,
@@ -1627,6 +1645,7 @@ mod tests {
             app: "wechat".into(),
             style: String::new(),
             skip_cleanup: None,
+            copy_only: None,
             cjk_spacing: None,
             drop_trailing_period: None,
             language: Some("zh-CN".into()),
@@ -1668,6 +1687,7 @@ mod tests {
             app: "wechat".into(),
             style: String::new(),
             skip_cleanup: None,
+            copy_only: None,
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
@@ -1695,6 +1715,7 @@ mod tests {
             app: "obsidian".into(),
             style: String::new(),
             skip_cleanup: None,
+            copy_only: None,
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,
@@ -1731,6 +1752,32 @@ mod tests {
         // A rule without a mode keeps following the Home picker.
         settings.dictation.app_tones[0].mode = None;
         assert_eq!(settings.dictation.mode_for_app(Some("Obsidian")), None);
+    }
+
+    #[test]
+    fn app_rule_overrides_clipboard_only_delivery() {
+        let mut settings = Settings::default();
+        assert!(!settings.dictation.copy_only_for_app(Some("Slack")));
+        settings.dictation.copy_only = true;
+        assert!(settings.dictation.copy_only_for_app(None));
+        settings.dictation.app_tones = vec![AppTone {
+            app: "slack".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            copy_only: Some(false),
+            cjk_spacing: None,
+            drop_trailing_period: None,
+            language: None,
+            punctuation_style: None,
+            translate_target: None,
+            mode: None,
+        }];
+        // The rule turns typing back on for one app while everything else
+        // stays on the clipboard.
+        assert!(!settings.dictation.copy_only_for_app(Some("Slack")));
+        assert!(settings.dictation.copy_only_for_app(Some("Notepad")));
+        settings.dictation.app_tones[0].copy_only = Some(true);
+        assert!(settings.dictation.copy_only_for_app(Some("Slack")));
     }
 
     #[test]
@@ -1835,6 +1882,7 @@ mod tests {
             app: "slack".into(),
             style: "concise".into(),
             skip_cleanup: None,
+            copy_only: None,
             cjk_spacing: None,
             drop_trailing_period: None,
             language: None,

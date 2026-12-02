@@ -288,7 +288,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
           {dictation.app_tones.map((tone, index) => (
             <div key={index} className="space-y-2 rounded-md border border-border p-3">
               <div className="flex flex-wrap items-end gap-2">
-                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null || tone.mode != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
+                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.copy_only != null || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null || tone.mode != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
                 <Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field>
                 <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm">
                   <Checkbox checked={tone.skip_cleanup === true} onCheckedChange={(checked) => updateTone(index, { skip_cleanup: checked === true })} aria-label={t("settings.appToneSkipCleanup")} />
@@ -328,6 +328,16 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
                       <SelectItem value="keep">{t("settings.punctuation.keep")}</SelectItem>
                       <SelectItem value="cjk_full_width">{t("settings.punctuation.cjkFull")}</SelectItem>
                       <SelectItem value="half_width">{t("settings.punctuation.half")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label={t("settings.appToneDelivery")}>
+                  <Select value={triState(tone.copy_only)} onValueChange={(value) => updateTone(index, { copy_only: value === "follow" ? null : value === "on" })}>
+                    <SelectTrigger className="w-44" aria-label={t("settings.appToneDelivery")}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="follow">{t("settings.appToneFollowGlobal")}</SelectItem>
+                      <SelectItem value="on">{t("settings.appToneDelivery.copy")}</SelectItem>
+                      <SelectItem value="off">{t("settings.appToneDelivery.type")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>

@@ -9,6 +9,8 @@ export interface AppTone {
   style: string;
   /** Insert the raw transcript for this app instead of running AI cleanup. */
   skip_cleanup?: boolean | null;
+  /** Put the result on the clipboard for this app instead of typing it; null follows the global setting. */
+  copy_only?: boolean | null;
   /** Output formatting for this app; null or missing follows the global setting. */
   cjk_spacing?: boolean | null;
   drop_trailing_period?: boolean | null;

@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Reprocess a transcript as something else**: history details can now clean a stored transcript up again, turn it into structured notes, or translate it to a chosen language without recording again. The result is saved as a new entry and the original is kept, so both can be compared. Cleaning up again also works when AI cleanup is switched off globally.
 - **Insert a waiting result by hand**: sessions that were interrupted or could not be delivered now have *Insert now* on the recovery list, so the recovered text can be typed into the previous app without re-running the take. The row is only removed once the insertion succeeded, and its history entry switches from *needs review* to *inserted*.
 - **A mode per app** (Settings → Personalization → Tone by app): a rule can pin the main dictation action to notes, translation or ask for one application, so a notes app always gets structured notes and a chat window can translate without touching the picker. Only the primary action is redirected: a mode started on purpose (its own hotkey or the Home picker) wins.
+- **Clipboard-only per app**: the same app rules can now choose the delivery method, so a remote desktop can always receive the text on the clipboard while every other app is typed normally. Rules follow the global *clipboard-only* switch unless they set it.
 
 ## [0.1.5] - 2026-12-02
 

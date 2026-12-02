@@ -734,13 +734,18 @@ async fn run_session_inner(
     let expected_target = target.clone();
     let token_for_insert = token.clone();
     let edit_last_for_insert = edit_last;
+    // An app rule can force clipboard-only delivery (a remote desktop, a
+    // field that blocks synthetic keystrokes) while typing elsewhere works.
+    let copy_only = settings
+        .dictation
+        .copy_only_for_app(expected_target.app_name.as_deref());
     let insert = move |text: &str| {
         if token_for_insert.is_cancelled() {
             return Err(ovt_core::Error::Cancelled);
         }
         // Clipboard-only mode: skip insertion entirely; the normal fallback
         // copies the final text and tells the user to paste it.
-        if settings.dictation.copy_only {
+        if copy_only {
             return Err(ovt_core::Error::DeliverySkipped);
         }
         let state = app_for_insert.state::<commands::AppState>();
@@ -921,7 +926,7 @@ async fn run_session_inner(
             ovt_core::dictation::unix_now_ms(),
         )?;
         // Clipboard-only mode is deliberate, so it does not warn every time.
-        if !settings.dictation.copy_only {
+        if !copy_only {
             outcome
                 .warnings
                 .push("The text was copied to the clipboard — paste it manually.".into());

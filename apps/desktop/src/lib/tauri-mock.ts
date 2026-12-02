@@ -21,7 +21,7 @@ export const mockSettings: Settings = {
   hotkey: { dictate: "right-alt", smart_gestures: true, dictate_alt: "right-opt", translate: "f8", edit_selection: "f9", ask: "f10", translate_selection: "f6", notes: "f7", undo: "" },
   dictation: {
     language: null, cleanup_enabled: true, preserve_wording: true, no_list_formatting: false,
-    app_tones: [{ app: "Slack", style: " concise and friendly" }, { app: "Visual Studio Code", style: "", skip_cleanup: true }], translate_target: "English",
+    app_tones: [{ app: "Slack", style: " concise and friendly" }, { app: "Visual Studio Code", style: "", skip_cleanup: true }, { app: "Remote Desktop", style: "", copy_only: true }], translate_target: "English",
     default_mode: "dictate", default_tone: "Clear and natural",
     snippets: [{ trigger: "my email", text: "me@example.com" }, { trigger: "today", text: "{date}" }],
     replacements: [{ from: "my company", to: "Acme Inc." }],
