@@ -3036,7 +3036,7 @@ dependencies = [
 
 [[package]]
 name = "ovt-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3052,7 +3052,7 @@ dependencies = [
 
 [[package]]
 name = "ovt-desktop"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "arboard",
  "core-foundation 0.10.1",
