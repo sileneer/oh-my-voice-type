@@ -1308,14 +1308,26 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         )?;
         slot.push(handle);
     }
-    // One-shot action key: no session, no latch. Its listener always uses
+    // One-shot action keys: no session, no latch. Their listeners always use
     // hold semantics so a tap produces Start then Stop on release, while a
     // chord produces PassThrough and never fires the action.
     let action_key = settings.hotkey.translate_selection.trim();
     if !action_key.is_empty() {
-        let events = spawn_action_worker(app.clone())?;
+        let events = spawn_action_worker(app.clone(), HotkeyAction::TranslateSelection)?;
         let handle = listener.start(
             action_key,
+            false,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        )?;
+        slot.push(handle);
+    }
+    let undo_key = settings.hotkey.undo.trim();
+    if !undo_key.is_empty() {
+        let events = spawn_action_worker(app.clone(), HotkeyAction::UndoLastInsertion)?;
+        let handle = listener.start(
+            undo_key,
             false,
             Box::new(move |event| {
                 let _ = events.send(event);
@@ -1326,9 +1338,16 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
     Ok(())
 }
 
-/// Fires the translate-selection action when the key gesture completes.
+#[derive(Clone, Copy)]
+enum HotkeyAction {
+    TranslateSelection,
+    UndoLastInsertion,
+}
+
+/// Fires a one-shot action when the key gesture completes.
 fn spawn_action_worker(
     app: AppHandle,
+    action: HotkeyAction,
 ) -> ovt_core::Result<std::sync::mpsc::Sender<ovt_core::hotkey::HotkeyEvent>> {
     use ovt_core::hotkey::HotkeyEvent;
     let (tx, rx) = std::sync::mpsc::channel::<HotkeyEvent>();
@@ -1340,11 +1359,32 @@ fn spawn_action_worker(
                     continue;
                 }
                 let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = translate_selection(&app).await {
-                        report_start_error(&app, &error.to_string());
+                match action {
+                    HotkeyAction::TranslateSelection => {
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(error) = translate_selection(&app).await {
+                                report_start_error(&app, &error.to_string());
+                            }
+                        });
                     }
-                });
+                    HotkeyAction::UndoLastInsertion => {
+                        // Nothing to take back, or a take is running: the key
+                        // quietly does nothing rather than deleting text.
+                        if is_active() || !has_undoable_insertion() {
+                            continue;
+                        }
+                        // Focus hand-back and Backspaces block; keep them off
+                        // the async runtime and the hook thread.
+                        tauri::async_runtime::spawn_blocking(move || {
+                            if let Err(error) = undo_last_insertion(&app) {
+                                let _ = app.emit(
+                                    "session:error",
+                                    serde_json::json!({ "message": error.to_string() }),
+                                );
+                            }
+                        });
+                    }
+                }
             }
         })
         .map_err(|error| {

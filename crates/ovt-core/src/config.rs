@@ -63,6 +63,8 @@ pub struct HotkeySettings {
     pub translate_selection: String,
     /// Structured notes; empty means unbound.
     pub notes: String,
+    /// Undo the last insertion without opening the tray; empty means unbound.
+    pub undo: String,
 }
 
 impl Default for HotkeySettings {
@@ -76,6 +78,7 @@ impl Default for HotkeySettings {
             ask: String::new(),
             translate_selection: String::new(),
             notes: String::new(),
+            undo: String::new(),
         }
     }
 }

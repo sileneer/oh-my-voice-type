@@ -196,6 +196,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
         <HotkeyField label={t("settings.askHotkey")} value={hotkey.ask || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.ask ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, ask: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.notesHotkey")} value={hotkey.notes || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.notes ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, notes: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.translateSelectionHotkey")} value={hotkey.translate_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.translate_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, translate_selection: value === NONE ? "" : value })} optional />
+        <HotkeyField label={t("settings.undoHotkey")} value={hotkey.undo || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.undo ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, undo: value === NONE ? "" : value })} optional />
       </div>
       <ToggleRow label={t("hotkey.smart")} description={t("hotkey.hint.smart")} checked={hotkey.smart_gestures} onChange={(checked) => setHotkey({ ...hotkey, smart_gestures: checked })} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -470,7 +471,7 @@ function HotkeyField({ label, value, locale, t, onChange, optional = false, erro
 
 /** The same key bound to two modes makes both hooks fire, so one start always fails. */
 function duplicateHotkey(hotkey: Settings["hotkey"]): string | null {
-  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection, hotkey.ask, hotkey.translate_selection, hotkey.notes]
+  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection, hotkey.ask, hotkey.translate_selection, hotkey.notes, hotkey.undo]
     .filter((key): key is string => typeof key === "string" && key.trim() !== "");
   return bound.find((key, index) => bound.indexOf(key) !== index) ?? null;
 }

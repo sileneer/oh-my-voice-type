@@ -147,6 +147,7 @@ export interface Settings {
     ask?: string | null;
     translate_selection?: string | null;
     notes?: string | null;
+    undo?: string | null;
   };
   dictation: {
     language: string | null;

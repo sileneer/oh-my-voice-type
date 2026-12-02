@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - **Retry all interrupted sessions**: the recovery list on History can retry every waiting session in one go instead of one by one after an outage.
+- **Undo hotkey** (Settings → Modes and hotkeys, unbound by default): press a global key to take back the last insertion without opening the tray. It does nothing when there is nothing recent to undo or a take is running, and uses the same safety checks as the tray action.
 
 ## [0.1.5] - 2026-12-02
 
