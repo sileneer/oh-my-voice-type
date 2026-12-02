@@ -125,6 +125,7 @@ fn u2_like_asr(text: &str) -> Arc<MockAsr> {
             },
             max_context_chars: Some(500),
             languages: &[("en-US", "English (US)"), ("zh-CN", "Chinese (Mandarin)")],
+            max_audio_bytes: None,
         },
     })
 }
@@ -1185,6 +1186,39 @@ impl LlmProvider for FlakyLlm {
         }
         Ok("Hello.".into())
     }
+}
+
+#[tokio::test]
+async fn long_audio_is_transcribed_in_parts() {
+    let samples: Vec<f32> = (0..64_000)
+        .map(|i| ((i as f32) * 0.05).sin() * 0.25)
+        .collect();
+    let long = wav::encode_wav_16k_mono(&samples, TARGET_SAMPLE_RATE).unwrap();
+    let asr = Arc::new(MockAsr {
+        text: "hello world".into(),
+        calls: AtomicUsize::new(0),
+        capture: Mutex::new(AsrCapture::default()),
+        caps: AsrCapabilities {
+            hotwords: HotwordRules::PromptField { max_chars: 400 },
+            max_context_chars: None,
+            languages: &[],
+            max_audio_bytes: Some(60_000),
+        },
+    });
+    let engine = DictationEngine::new(
+        Some(asr.clone()),
+        Some(mock_llm("Hello.") as Arc<dyn LlmProvider>),
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
+    let outcome = engine
+        .process(DictationInput::new(long, Mode::Dictate), |_| Ok(()))
+        .await
+        .unwrap();
+    assert!(asr.calls.load(Ordering::SeqCst) > 1);
+    assert_eq!(outcome.raw_text, "hello world hello world hello world");
+    assert_eq!(outcome.final_text, "Hello.");
 }
 
 #[tokio::test]

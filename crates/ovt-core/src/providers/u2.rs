@@ -83,6 +83,8 @@ impl U2Asr {
             },
             max_context_chars: Some(u2_wire::MAX_CONTEXT_CHARS),
             languages: u2_wire::LANGUAGES,
+            // The async U2 API does not publish an upload ceiling.
+            max_audio_bytes: None,
         }
     }
 

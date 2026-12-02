@@ -83,6 +83,8 @@ pub fn default_capabilities() -> AsrCapabilities {
         },
         max_context_chars: None,
         languages: &[],
+        // The OpenAI transcription endpoint rejects uploads above 25 MB.
+        max_audio_bytes: Some(24 * 1024 * 1024),
     }
 }
 

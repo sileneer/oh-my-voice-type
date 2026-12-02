@@ -67,6 +67,9 @@ pub struct AsrCapabilities {
     /// Accepted provider-native language codes with English labels.
     /// Empty = accepts ISO-639-1 primary subtags.
     pub languages: &'static [(&'static str, &'static str)],
+    /// Largest upload the provider accepts. Longer audio is transcribed in
+    /// parts instead of being rejected; `None` when the limit is unknown.
+    pub max_audio_bytes: Option<usize>,
 }
 
 impl AsrCapabilities {
@@ -121,6 +124,7 @@ mod tests {
             ("zh-CN", "Chinese"),
             ("ja-JP", "Japanese"),
         ],
+        max_audio_bytes: None,
     };
 
     #[test]
@@ -187,6 +191,7 @@ mod tests {
             hotwords: HotwordRules::PromptField { max_chars: 800 },
             max_context_chars: None,
             languages: &[],
+            max_audio_bytes: None,
         };
         assert_eq!(caps.resolve_language(Some("en-US")), Some("en".to_string()));
         assert_eq!(caps.resolve_language(Some("zh-CN")), Some("zh".to_string()));

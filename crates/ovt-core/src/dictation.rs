@@ -206,27 +206,45 @@ impl DictationEngine {
             overflow = vocab.overflow.len(),
             "asr start"
         );
-        let request = TranscribeRequest {
-            audio: input.wav.clone(),
-            language,
-            hotwords: vocab.hotwords.clone(),
-            context: vocab.context.clone(),
+        // Providers with a documented upload ceiling get long takes in parts
+        // instead of a rejected request; each part keeps the same language and
+        // vocabulary, and a transient failure retries only that part.
+        let parts = match asr.capabilities().max_audio_bytes {
+            Some(max) if input.wav.len() > max => crate::wav::split_wav_chunks(&input.wav, max)?,
+            _ => vec![input.wav.clone()],
         };
-        // One quick retry keeps a dropped connection from turning a finished
-        // take into a recovery-queue item.
-        let transcript = match asr.transcribe(request.clone()).await {
-            Ok(transcript) => transcript,
-            Err(error) if is_transient(&error) => {
-                debug!(error = %error, "asr failed transiently; retrying once");
-                tokio::time::sleep(Duration::from_millis(600)).await;
-                asr.transcribe(request).await?
-            }
-            Err(error) => return Err(error),
-        };
+        let total_parts = parts.len();
+        let mut transcripts = Vec::with_capacity(total_parts);
+        for (index, audio) in parts.into_iter().enumerate() {
+            let part = TranscribeRequest {
+                audio,
+                language: language.clone(),
+                hotwords: vocab.hotwords.clone(),
+                context: vocab.context.clone(),
+            };
+            // One quick retry keeps a dropped connection from turning a
+            // finished take into a recovery-queue item.
+            let transcript = match asr.transcribe(part.clone()).await {
+                Ok(transcript) => transcript,
+                Err(error) if is_transient(&error) => {
+                    debug!(
+                        error = %error,
+                        part = index + 1,
+                        parts = total_parts,
+                        "asr failed transiently; retrying once"
+                    );
+                    tokio::time::sleep(Duration::from_millis(600)).await;
+                    asr.transcribe(part).await?
+                }
+                Err(error) => return Err(error),
+            };
+            transcripts.push(transcript.text);
+        }
         let asr_ms = asr_start.elapsed().as_millis() as u64;
+        let text = crate::postprocess::join_transcript_parts(&transcripts);
         self.finish(
             id,
-            transcript.text.trim().to_string(),
+            text.trim().to_string(),
             input,
             started,
             Some(asr_ms),

@@ -528,6 +528,39 @@ pub fn is_cjk(c: char) -> bool {
         | 0x20000..=0x2FA1F)
 }
 
+/// CJK text, plus its punctuation and full-width forms: both sides of a part
+/// boundary already carry their own spacing rules.
+fn is_cjk_like(c: char) -> bool {
+    is_cjk(c) || matches!(c as u32, 0x3000..=0x303F | 0xFF00..=0xFFEF)
+}
+
+/// Join the transcripts of consecutive audio parts the way a person would
+/// write them: a space between Latin words, nothing around CJK text.
+pub fn join_transcript_parts(parts: &[String]) -> String {
+    let mut out = String::new();
+    for part in parts {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let space = match (out.chars().last(), part.chars().next()) {
+            (Some(prev), Some(next)) if !is_cjk_like(prev) && !is_cjk_like(next) => {
+                !matches!(prev, '(' | '[' | '{' | '“' | '‘')
+                    && !matches!(
+                        next,
+                        ',' | '.' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '%' | '”' | '’'
+                    )
+            }
+            _ => false,
+        };
+        if space && !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(part);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -737,6 +770,27 @@ mod tests {
         assert_eq!(apply_spoken_punctuation("自动句号处理"), "自动句号处理");
         // English names stay words; recognition already punctuates English.
         assert_eq!(apply_spoken_punctuation("a period, then"), "a period, then");
+    }
+
+    #[test]
+    fn transcript_parts_join_like_written_text() {
+        assert_eq!(
+            join_transcript_parts(&["Hello.".into(), "Next part.".into()]),
+            "Hello. Next part."
+        );
+        assert_eq!(
+            join_transcript_parts(&["你好。".into(), "我们继续。".into()]),
+            "你好。我们继续。"
+        );
+        assert_eq!(
+            join_transcript_parts(&["Hello".into(), "，然后".into()]),
+            "Hello，然后"
+        );
+        assert_eq!(
+            join_transcript_parts(&["你好。".into(), "Next".into()]),
+            "你好。Next"
+        );
+        assert_eq!(join_transcript_parts(&["  ".into(), "Only".into()]), "Only");
     }
 
     #[test]

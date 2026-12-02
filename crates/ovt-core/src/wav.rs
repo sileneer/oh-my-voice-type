@@ -124,6 +124,55 @@ pub fn decode_pcm16_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32)> {
     Err(invalid("missing data chunk"))
 }
 
+/// Split a 16-bit mono WAV into parts no larger than `max_bytes`, header
+/// included. Each cut lands on the quietest 200 ms window before the limit, so
+/// a word is rarely cut in half when a provider rejects long uploads.
+pub fn split_wav_chunks(wav: &[u8], max_bytes: usize) -> Result<Vec<Vec<u8>>> {
+    if max_bytes == 0 || wav.len() <= max_bytes {
+        return Ok(vec![wav.to_vec()]);
+    }
+    let (samples, rate) = decode_pcm16_wav(wav)?;
+    let max_samples = max_bytes.saturating_sub(44) / 2;
+    if max_samples == 0 || samples.is_empty() {
+        return Ok(vec![wav.to_vec()]);
+    }
+    let window = (rate as usize / 5).max(1);
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    while start < samples.len() {
+        let mut end = (start + max_samples).min(samples.len());
+        if end < samples.len() {
+            let search_from = start + max_samples / 4 * 3;
+            let cut = quietest_window(&samples, search_from, end, window);
+            // Never cut so early that the next part is mostly the remainder.
+            if cut > start + max_samples / 2 {
+                end = cut;
+            }
+        }
+        chunks.push(encode_wav_mono(&samples[start..end], rate));
+        start = end;
+    }
+    Ok(chunks)
+}
+
+/// Centre of the quietest window in `samples[from..to]`, or `to` when there is
+/// nothing to search.
+fn quietest_window(samples: &[f32], from: usize, to: usize, window: usize) -> usize {
+    if window == 0 || to <= from + window {
+        return to;
+    }
+    let mut best = (f32::INFINITY, to);
+    let mut start = from;
+    while start + window <= to {
+        let energy: f32 = samples[start..start + window].iter().map(|s| s * s).sum();
+        if energy < best.0 {
+            best = (energy, start + window / 2);
+        }
+        start += window / 2 + 1;
+    }
+    best.1
+}
+
 /// RMS in dBFS over a window, used by the silence watchdog.
 pub fn peak_dbfs(samples: &[f32]) -> f32 {
     if samples.is_empty() {
@@ -323,6 +372,26 @@ mod tests {
         assert_eq!(&wav[8..12], b"WAVE");
         assert_eq!(&wav[36..40], b"data");
         assert_eq!(wav.len(), 44 + 3200);
+    }
+
+    #[test]
+    fn long_audio_is_split_into_parts_under_the_limit() {
+        let samples: Vec<f32> = (0..32_000)
+            .map(|i| ((i as f32) * 0.05).sin() * 0.25)
+            .collect();
+        let wav = encode_wav_mono(&samples, 16_000);
+        let parts = split_wav_chunks(&wav, 30_000).unwrap();
+        assert!(parts.len() > 1);
+        let mut total = 0;
+        for part in &parts {
+            assert!(part.len() <= 30_000, "part of {} bytes", part.len());
+            let (samples, rate) = decode_pcm16_wav(part).unwrap();
+            assert_eq!(rate, 16_000);
+            total += samples.len();
+        }
+        assert_eq!(total, 32_000);
+        // Audio that already fits stays in one piece.
+        assert_eq!(split_wav_chunks(&wav, wav.len()).unwrap().len(), 1);
     }
 
     #[test]
