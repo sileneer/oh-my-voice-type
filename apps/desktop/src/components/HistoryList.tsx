@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, FileText, History as HistoryIcon,
-  Languages, LoaderCircle, PencilLine, Pin, Replace, RotateCcw, Search, TextCursorInput, Trash2, TriangleAlert,
+  Languages, LoaderCircle, PencilLine, Pin, Replace, RotateCcw, Search, Sparkles, TextCursorInput, Trash2, TriangleAlert,
   Upload, X,
 } from "lucide-react";
 import {
@@ -26,6 +26,14 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { PageHeader } from "./app/PageHeader";
 import { EmptyState } from "./app/EmptyState";
+
+/** Tone choices for "rewrite this entry"; the label is also the instruction. */
+const REWRITE_TONES: MessageKey[] = [
+  "settings.tonePreset.professional",
+  "settings.tonePreset.friendly",
+  "settings.tonePreset.direct",
+  "settings.tonePreset.detailed",
+];
 
 const PAGE_SIZE = 50;
 
@@ -196,9 +204,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   };
   // Reprocess keeps the entry: the result is a new row, so the user can
   // compare the two and delete whichever they do not need.
-  const reprocess = async (entry: HistoryEntry, nextMode: Mode, targetLanguage?: string | null) => {
+  const reprocess = async (entry: HistoryEntry, nextMode: Mode, targetLanguage?: string | null, tone?: string | null) => {
     try {
-      const created = await api.historyReprocess(entry.id, nextMode, targetLanguage ?? null);
+      const created = await api.historyReprocess(entry.id, nextMode, targetLanguage ?? null, tone ?? null);
       setSelected(created);
       await load();
       notify.success(t("history.reprocessed"));
@@ -516,7 +524,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
         onDelete={(entry) => setDeleteTarget(entry)}
         onReinsert={(entry) => void reinsert(entry)}
         onUpdateText={updateText}
-        onReprocess={(entry, nextMode, targetLanguage) => void reprocess(entry, nextMode, targetLanguage)}
+        onReprocess={(entry, nextMode, targetLanguage, tone) => void reprocess(entry, nextMode, targetLanguage, tone)}
         defaultTarget={defaultTarget}
         onExportAudio={(id) => void exportAudio(id)}
         onAddDictionary={openDictionary}
@@ -566,7 +574,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   onDelete: (entry: HistoryEntry) => void;
   onReinsert: (entry: HistoryEntry) => void;
   onUpdateText: (entry: HistoryEntry, text: string) => Promise<boolean>;
-  onReprocess: (entry: HistoryEntry, mode: Mode, targetLanguage?: string | null) => void;
+  onReprocess: (entry: HistoryEntry, mode: Mode, targetLanguage?: string | null, tone?: string | null) => void;
   defaultTarget?: string;
   onExportAudio: (id: string) => void;
   onAddDictionary: () => void;
@@ -581,6 +589,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   const [saving, setSaving] = useState(false);
   const [reprocessing, setReprocessing] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
+  const [toneOpen, setToneOpen] = useState(false);
   const [translateTarget, setTranslateTarget] = useState("English");
   // Word-level diff so the sheet can show what AI cleanup changed.
   const diff = useMemo(
@@ -594,6 +603,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
     setDraft("");
     setSaving(false);
     setTranslateOpen(false);
+    setToneOpen(false);
     setReprocessing(false);
     setTranslateTarget(entry?.target_language || defaultTarget || "English");
   }, [entry?.id, entry?.target_language, defaultTarget]);
@@ -603,12 +613,13 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
     setEditing(true);
   };
   const entryMode: Mode = entry?.mode === "translate" || entry?.mode === "ask" || entry?.mode === "notes" ? entry.mode : "dictate";
-  const runReprocess = async (mode: Mode, targetLanguage?: string | null) => {
+  const runReprocess = async (mode: Mode, targetLanguage?: string | null, tone?: string | null) => {
     if (!entry) return;
     setReprocessing(true);
     try {
-      await onReprocess(entry, mode, targetLanguage);
+      await onReprocess(entry, mode, targetLanguage, tone);
       setTranslateOpen(false);
+      setToneOpen(false);
     } finally {
       setReprocessing(false);
     }
@@ -700,6 +711,9 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
                 <DropdownMenuItem disabled={reprocessing} onSelect={() => setTranslateOpen(true)}>
                   <Languages aria-hidden="true" />{t("history.reprocessTranslate")}
                 </DropdownMenuItem>
+                <DropdownMenuItem disabled={reprocessing} onSelect={() => setToneOpen(true)}>
+                  <Sparkles aria-hidden="true" />{t("history.reprocessTone")}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <Button type="button" variant="outline" size="sm" onClick={onAddDictionary}><BookPlus className="size-4" aria-hidden="true" />{t("history.addDictionary")}</Button>
@@ -724,6 +738,26 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
                 <Button type="button" size="sm" onClick={() => void runReprocess("translate", translateTarget)} disabled={reprocessing}>
                   {reprocessing && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{t("history.translateAction")}
                 </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
+        {entry && (
+          <Dialog open={toneOpen} onOpenChange={setToneOpen}>
+            <DialogContent className="sm:max-w-sm">
+              <DialogHeader>
+                <DialogTitle>{t("history.reprocessTone")}</DialogTitle>
+                <DialogDescription>{t("history.reprocessToneHint")}</DialogDescription>
+              </DialogHeader>
+              <div className="grid grid-cols-2 gap-2">
+                {REWRITE_TONES.map((key) => (
+                  <Button key={key} type="button" variant="outline" size="sm" disabled={reprocessing} onClick={() => void runReprocess(entryMode, null, t(key))}>
+                    {t(key)}
+                  </Button>
+                ))}
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" size="sm" onClick={() => setToneOpen(false)} disabled={reprocessing}>{t("common.cancel")}</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>

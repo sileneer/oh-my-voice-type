@@ -226,6 +226,7 @@ export function installTauriMock() {
         if (!entry) throw new Error("history entry not found");
         const mode = typeof args.mode === "string" ? args.mode : entry.mode;
         const target = typeof args.targetLanguage === "string" ? args.targetLanguage : null;
+        const tone = typeof args.tone === "string" ? args.tone : null;
         // Like the backend: a new row is appended and the original is kept.
         const created: HistoryEntry = {
           ...structuredClone(entry),
@@ -233,9 +234,11 @@ export function installTauriMock() {
           created_at_ms: Date.now(),
           mode,
           target_language: mode === "translate" ? (target ?? "English") : null,
-          final_text: mode === "notes"
-            ? `- ${entry.raw_text}`
-            : mode === "translate" ? `[${target ?? "English"}] ${entry.raw_text}` : `${entry.final_text} (reprocessed)`,
+          final_text: tone
+            ? `${entry.final_text} [${tone}]`
+            : mode === "notes"
+              ? `- ${entry.raw_text}`
+              : mode === "translate" ? `[${target ?? "English"}] ${entry.raw_text}` : `${entry.final_text} (reprocessed)`,
           pinned: false,
           delivery_status: "needs_review",
         };

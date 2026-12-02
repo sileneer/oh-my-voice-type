@@ -1846,6 +1846,7 @@ pub async fn reprocess_history(
     id: String,
     requested_mode: Option<String>,
     requested_target: Option<String>,
+    requested_tone: Option<String>,
 ) -> ovt_core::Result<HistoryEntry> {
     let state = app.state::<commands::AppState>();
     let history = state
@@ -1855,6 +1856,14 @@ pub async fn reprocess_history(
     let entry = history
         .get(&id)?
         .ok_or_else(|| ovt_core::Error::Db("history entry not found".into()))?;
+    // A tone rewrite works from the stored text itself, not from a mode prompt.
+    if let Some(tone) = requested_tone
+        .as_deref()
+        .map(str::trim)
+        .filter(|tone| !tone.is_empty())
+    {
+        return rewrite_in_tone(&state, &entry, tone).await;
+    }
     let mode = match requested_mode.as_deref() {
         Some(value) => SessionMode::parse(value)
             .ok_or_else(|| ovt_core::Error::Config("unknown history mode".into()))?,
@@ -1904,6 +1913,73 @@ pub async fn reprocess_history(
     history
         .get(&outcome.id)?
         .ok_or_else(|| ovt_core::Error::Db("new history entry was not saved".into()))
+}
+
+/// Rewrite a stored entry in a requested tone. The stored text (which the user
+/// may have edited by hand) is the source, and the result is a new entry so
+/// both versions stay comparable.
+async fn rewrite_in_tone(
+    state: &commands::AppState,
+    entry: &HistoryEntry,
+    tone: &str,
+) -> ovt_core::Result<HistoryEntry> {
+    let history = state
+        .history
+        .as_ref()
+        .ok_or_else(|| ovt_core::Error::Db("history unavailable".into()))?;
+    let settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
+    let llm = build_active_llm(&settings).map_err(ovt_core::Error::Config)?;
+    let source = if entry.final_text.trim().is_empty() {
+        entry.raw_text.clone()
+    } else {
+        entry.final_text.clone()
+    };
+    let ctx = ovt_core::prompt::PromptContext {
+        app_name: entry.app_name.clone(),
+        selection: Some(source.clone()),
+        dictionary: state.dictionary.snapshot().prompt_terms(),
+        ..Default::default()
+    };
+    let (system, mut user) = ovt_core::prompt::build_edit_prompt(entry.app_name.as_deref(), &ctx);
+    user.push_str(&ovt_core::prompt::tone_instruction(tone));
+    let started = Instant::now();
+    let rewritten = llm
+        .complete(ovt_core::providers::CleanupRequest {
+            system,
+            user,
+            max_tokens: settings.cleanup.max_tokens,
+            temperature: settings.cleanup.temperature,
+        })
+        .await
+        .map(|text| ovt_core::dictation::strip_reasoning(&text))?;
+    let cleanup_ms = started.elapsed().as_millis() as u64;
+    let final_text = ovt_core::postprocess::format_output(&settings.dictation, rewritten.trim());
+    if final_text.trim().is_empty() || final_text.trim() == ovt_core::prompt::EMPTY_SENTINEL {
+        return Err(ovt_core::Error::ProviderResponse(
+            "the rewrite came back empty".into(),
+        ));
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    history.insert(&HistoryEntry {
+        id: id.clone(),
+        created_at_ms: ovt_core::dictation::unix_now_ms(),
+        mode: entry.mode.clone(),
+        app_name: entry.app_name.clone(),
+        raw_text: source,
+        final_text,
+        asr_ms: None,
+        cleanup_ms: Some(cleanup_ms),
+        insert_ok: false,
+        pinned: false,
+        target_language: entry.target_language.clone(),
+        audio_path: None,
+        delivery_status: "needs_review".into(),
+        warnings_json: "[]".into(),
+        source_pending_id: None,
+    })?;
+    history
+        .get(&id)?
+        .ok_or_else(|| ovt_core::Error::Db("the rewritten entry was not saved".into()))
 }
 
 /// The active LLM, without requiring an ASR profile: selection translation

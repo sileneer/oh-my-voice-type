@@ -576,8 +576,9 @@ pub async fn history_reprocess(
     id: String,
     mode: Option<String>,
     target_language: Option<String>,
+    tone: Option<String>,
 ) -> Result<ovt_core::history::HistoryEntry, String> {
-    dictation::reprocess_history(&app, id, mode, target_language)
+    dictation::reprocess_history(&app, id, mode, target_language, tone)
         .await
         .map_err(|e| e.to_string())
 }

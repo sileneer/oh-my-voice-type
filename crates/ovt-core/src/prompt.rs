@@ -220,6 +220,17 @@ pub fn build_notes_prompt(ctx: &PromptContext) -> (String, String) {
     (system, user)
 }
 
+/// Instruction for rewriting stored text in a requested tone. Pairs with
+/// [`build_edit_prompt`]: the stored entry is the selection, this is the
+/// instruction. Facts and names must survive a pure style change.
+pub fn tone_instruction(tone: &str) -> String {
+    format!(
+        "Rewrite the selected text in this style: {tone}. Change only the tone and wording; \
+         keep every fact, name, number and the language it is written in. Never add or remove \
+         information, and do not explain the change."
+    )
+}
+
 pub fn build_edit_prompt(instruction_app: Option<&str>, ctx: &PromptContext) -> (String, String) {
     let mut system = String::from(
         "You are a text editor. The user provides: (1) the selected text, (2) a spoken instruction. \
@@ -381,5 +392,14 @@ mod tests {
         let (system, user) = build_edit_prompt(Some("Slack"), &ctx);
         assert!(system.contains("replacement"));
         assert!(user.contains("this is draft"));
+    }
+
+    #[test]
+    fn tone_instruction_keeps_facts_and_language() {
+        let instruction = tone_instruction("Professional");
+        assert!(instruction.contains("Professional"));
+        assert!(instruction.contains("keep every fact, name, number"));
+        assert!(instruction.contains("the language it is written in"));
+        assert!(instruction.contains("do not explain"));
     }
 }

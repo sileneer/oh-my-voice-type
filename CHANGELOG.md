@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Rewrite a saved dictation in another tone** (History → details → *Reprocess transcript* → *Rewrite tone*): pick Professional, Friendly, Direct or Detailed and the stored text is rewritten into a new entry, so both versions can be compared. Only wording and tone change — facts, names and numbers stay — and the original entry is kept.
 - **See where you dictate most** (Home → Your dictation): the usage card now lists the apps and modes used over the last 30 days with session counts, next to the existing totals and the seven-day chart.
 - **Spoken punctuation** (Settings → Modes and hotkeys, off by default): say “逗号”, “句号”, “问号”, “感叹号”, “分号”, “冒号”, “顿号”, “省略号” or “破折号” on its own and the mark is inserted. It runs before AI cleanup, so the model sees normal punctuation, and a name only counts when it is set off by a pause — a sentence that merely mentions punctuation keeps its words.
 - **Pause dictation everywhere** (tray menu): switch voice input off for a meeting, a call or a game and back on with one click. While paused the hotkeys and the Start button stay quiet, the tray item reads *Resume dictation*, and Home shows a banner with a Resume button. The pause is not saved, so restarting the app starts fresh.

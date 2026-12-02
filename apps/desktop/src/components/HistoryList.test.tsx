@@ -119,6 +119,22 @@ describe("HistoryList", () => {
     expect(sheet.textContent).toContain("· Notes");
   });
 
+  it("rewrites a stored transcript in another tone", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.click(screen.getAllByRole("button", { name: "Details" })[0]);
+    const sheet = await screen.findByRole("dialog");
+    await user.click(within(sheet).getByRole("button", { name: "Reprocess transcript" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rewrite tone" }));
+    await user.click(await screen.findByRole("button", { name: "Professional" }));
+
+    await waitFor(() => expect(screen.getByText("56 dictations stored locally")).toBeInTheDocument());
+    expect(screen.getByRole("dialog").textContent).toContain("[Professional]");
+  });
+
   it("saves a stored transcript as a voice snippet", async () => {
     installTauriMock();
     const user = userEvent.setup();
