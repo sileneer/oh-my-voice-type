@@ -1222,6 +1222,49 @@ async fn long_audio_is_transcribed_in_parts() {
 }
 
 #[tokio::test]
+async fn chunked_transcription_reports_part_progress() {
+    let samples: Vec<f32> = (0..64_000)
+        .map(|i| ((i as f32) * 0.05).sin() * 0.25)
+        .collect();
+    let long = wav::encode_wav_16k_mono(&samples, TARGET_SAMPLE_RATE).unwrap();
+    let asr = Arc::new(MockAsr {
+        text: "hello world".into(),
+        calls: AtomicUsize::new(0),
+        capture: Mutex::new(AsrCapture::default()),
+        caps: AsrCapabilities {
+            hotwords: HotwordRules::PromptField { max_chars: 400 },
+            max_context_chars: None,
+            languages: &[],
+            max_audio_bytes: Some(60_000),
+        },
+    });
+    let engine = DictationEngine::new(
+        Some(asr),
+        Some(mock_llm("Hello.") as Arc<dyn LlmProvider>),
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
+    let seen = Arc::new(Mutex::new(Vec::<(u32, u32)>::new()));
+    let sink = seen.clone();
+    engine
+        .process_with_progress(
+            DictationInput::new(long, Mode::Dictate),
+            |_| Ok(()),
+            |_| {},
+            move |part, parts| sink.lock().unwrap().push((part, parts)),
+        )
+        .await
+        .unwrap();
+    let seen = seen.lock().unwrap();
+    assert!(seen.len() > 1, "expected several parts, got {seen:?}");
+    let total = seen.len() as u32;
+    for (index, (part, parts)) in seen.iter().enumerate() {
+        assert_eq!((*part, *parts), (index as u32 + 1, total));
+    }
+}
+
+#[tokio::test]
 async fn transient_cleanup_failure_is_retried_once() {
     let llm = Arc::new(FlakyLlm {
         remaining_failures: AtomicUsize::new(1),

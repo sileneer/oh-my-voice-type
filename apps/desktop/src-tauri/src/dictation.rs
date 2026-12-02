@@ -942,21 +942,37 @@ async fn run_session_inner(
     let pending_for_stage = pending.clone();
     let app_for_stage = app.clone();
     let pending_id_for_stage = meta.pending_id.clone();
-    let process = engine.process_observed(input, insert, move |stage| {
-        let status = match stage {
-            "rewriting" => PendingStatus::Rewriting,
-            "needs_delivery" => PendingStatus::NeedsDelivery,
-            _ => return,
-        };
-        if let Err(error) = pending_for_stage.transition(
-            &pending_id_for_stage,
-            status,
-            ovt_core::dictation::unix_now_ms(),
-        ) {
-            eprintln!("pending stage transition failed: {error}");
-        }
-        notify_pending(&app_for_stage);
-    });
+    let app_for_parts = app.clone();
+    let meta_for_parts = meta.clone();
+    let process = engine.process_with_progress(
+        input,
+        insert,
+        move |stage| {
+            let status = match stage {
+                "rewriting" => PendingStatus::Rewriting,
+                "needs_delivery" => PendingStatus::NeedsDelivery,
+                _ => return,
+            };
+            if let Err(error) = pending_for_stage.transition(
+                &pending_id_for_stage,
+                status,
+                ovt_core::dictation::unix_now_ms(),
+            ) {
+                eprintln!("pending stage transition failed: {error}");
+            }
+            notify_pending(&app_for_stage);
+        },
+        move |part, parts| {
+            // Only long takes are split, and only they need a "2 of 3".
+            if parts < 2 {
+                return;
+            }
+            let mut payload = meta_for_parts.payload("processing");
+            payload["part"] = serde_json::json!(part);
+            payload["parts"] = serde_json::json!(parts);
+            let _ = app_for_parts.emit("session:state", payload);
+        },
+    );
     let mut process = std::pin::pin!(process);
     let outcome = loop {
         tokio::select! {

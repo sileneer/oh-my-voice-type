@@ -9,7 +9,7 @@ import { localizeMessage } from "./lib/messages";
 
 type Phase =
   | { kind: "idle" }
-  | { kind: "starting" | "recording" | "processing" | "cancelling"; mode: Mode; level: number }
+  | { kind: "starting" | "recording" | "processing" | "cancelling"; mode: Mode; level: number; part?: number; parts?: number }
   | { kind: "error" | "done"; mode: Mode; message: string };
 
 const modeIcons = { dictate: Mic, translate: Languages, edit_selection: PencilLine, ask: Sparkles, notes: NotebookPen };
@@ -45,7 +45,7 @@ export default function Pill() {
       }
       const mode = event.mode ?? "dictate";
       if (event.state === "starting" || event.state === "recording" || event.state === "processing" || event.state === "cancelling") {
-        setPhase({ kind: event.state, mode, level: 0 });
+        setPhase({ kind: event.state, mode, level: 0, part: event.part, parts: event.parts });
       } else if (event.state === "error") {
         setPhase({ kind: "error", mode, message: event.message ?? "Unknown error" });
       } else if (event.state === "idle") {
@@ -90,7 +90,9 @@ export default function Pill() {
       case "idle": return t("pill.idle");
       case "starting": return t("pill.starting");
       case "recording": return t("pill.listening");
-      case "processing": return t("pill.processing");
+      case "processing": return phase.parts && phase.parts > 1
+        ? t("pill.processingParts", { part: phase.part ?? 1, parts: phase.parts })
+        : t("pill.processing");
       case "cancelling": return t("common.cancel");
       case "done": return t("pill.done");
       case "error": return localizeMessage(phase.message, locale, t);

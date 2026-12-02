@@ -179,6 +179,19 @@ impl DictationEngine {
         insert: impl FnOnce(&str) -> Result<()>,
         on_stage: impl Fn(&'static str),
     ) -> Result<DictationOutcome> {
+        self.process_with_progress(input, insert, on_stage, |_, _| {})
+            .await
+    }
+
+    /// Same pipeline, plus `(part, total)` before each speech-recognition
+    /// upload so a long take can show *2 of 3* instead of a blank spinner.
+    pub async fn process_with_progress(
+        &self,
+        input: DictationInput,
+        insert: impl FnOnce(&str) -> Result<()>,
+        on_stage: impl Fn(&'static str),
+        on_part: impl Fn(u32, u32),
+    ) -> Result<DictationOutcome> {
         let started = std::time::Instant::now();
         let id = Uuid::new_v4().to_string();
         let asr = self.asr.as_deref().ok_or_else(|| {
@@ -216,6 +229,7 @@ impl DictationEngine {
         let total_parts = parts.len();
         let mut transcripts = Vec::with_capacity(total_parts);
         for (index, audio) in parts.into_iter().enumerate() {
+            on_part(index as u32 + 1, total_parts as u32);
             let part = TranscribeRequest {
                 audio,
                 language: language.clone(),

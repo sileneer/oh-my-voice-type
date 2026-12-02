@@ -258,6 +258,9 @@ export interface SessionStateEvent {
   mode?: Mode;
   elapsed_ms?: number;
   pending_id?: string | null;
+  /** Long takes are transcribed in parts; 1-based part number. */
+  part?: number;
+  parts?: number;
 }
 
 export interface PendingRecord {
@@ -462,7 +465,11 @@ export function decodeSessionState(payload: unknown): SessionStateEvent {
     "pending_id" in payload && typeof payload.pending_id === "string"
       ? payload.pending_id
       : null;
-  return { state, message, session_id: sessionId, mode, elapsed_ms: elapsed, pending_id: pendingId };
+  const part =
+    "part" in payload && typeof payload.part === "number" ? payload.part : undefined;
+  const parts =
+    "parts" in payload && typeof payload.parts === "number" ? payload.parts : undefined;
+  return { state, message, session_id: sessionId, mode, elapsed_ms: elapsed, pending_id: pendingId, part, parts };
 }
 
 export function decodeLevel(payload: unknown): number {

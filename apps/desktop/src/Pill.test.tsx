@@ -53,4 +53,13 @@ describe("Pill", () => {
     expect(screen.getByText(/00:10/)).toBeInTheDocument();
     expect(screen.queryByText(/left/)).not.toBeInTheDocument();
   });
+
+  it("shows which part of a long take is being transcribed", async () => {
+    render(<Pill />);
+    await act(async () => {});
+
+    emitState("processing", { part: 2, parts: 3 });
+
+    expect(screen.getByText(/Transcribing part 2 of 3/)).toBeInTheDocument();
+  });
 });
