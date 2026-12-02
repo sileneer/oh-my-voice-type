@@ -20,3 +20,33 @@ export function hotkeyOptions(...current: Array<string | null | undefined>): str
   const extra = current.filter((key): key is string => !!key && key !== "__none__" && !base.includes(key));
   return [...base, ...new Set(extra)];
 }
+
+export interface HotkeyBindings {
+  dictate?: string | null;
+  dictate_alt?: string | null;
+  translate?: string | null;
+  edit_selection?: string | null;
+  ask?: string | null;
+  notes?: string | null;
+  translate_selection?: string | null;
+  undo?: string | null;
+}
+
+/**
+ * The same key bound to two actions makes both hooks fire, so one start always
+ * fails. Blank bindings are ignored, and the secondary dictation key counts
+ * like any other.
+ */
+export function duplicateHotkey(hotkey: HotkeyBindings): string | null {
+  const bound = [
+    hotkey.dictate,
+    hotkey.dictate_alt,
+    hotkey.translate,
+    hotkey.edit_selection,
+    hotkey.ask,
+    hotkey.notes,
+    hotkey.translate_selection,
+    hotkey.undo,
+  ].filter((key): key is string => typeof key === "string" && key.trim() !== "");
+  return bound.find((key, index) => bound.indexOf(key) !== index) ?? null;
+}

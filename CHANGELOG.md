@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Secondary dictation key** (Settings → Modes and hotkeys): bind a second key — Right Option next to Fn on a MacBook, for example — and either key starts and stops the same dictation. It counts as a binding for duplicate detection, and a settings file with the same key twice no longer breaks hotkey installation.
 - **Search every setting** (Settings): a search box above the sections finds a control by its label or hint — in the interface language — and jumps straight to it with a brief highlight, so options such as the microphone test or a per-app rule no longer need hunting through six tabs.
 - **Rewrite a saved dictation in another tone** (History → details → *Reprocess transcript* → *Rewrite tone*): pick Professional, Friendly, Direct or Detailed and the stored text is rewritten into a new entry, so both versions can be compared. Only wording and tone change — facts, names and numbers stay — and the original entry is kept.
 - **See where you dictate most** (Home → Your dictation): the usage card now lists the apps and modes used over the last 30 days with session counts, next to the existing totals and the seven-day chart.

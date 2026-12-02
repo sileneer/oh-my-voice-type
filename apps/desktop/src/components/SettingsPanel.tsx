@@ -11,7 +11,7 @@ import { Textarea } from "./ui/textarea";
 import { notify } from "../lib/notify";
 import { localeOptions, localizeHotkey, translationTargets, dictationLanguages, type Locale, type MessageKey, type TFunc } from "../i18n";
 import { normalizeThemePreference, themeOptions, useTheme } from "../lib/theme";
-import { hotkeyOptions } from "../lib/hotkeys";
+import { duplicateHotkey, hotkeyOptions } from "../lib/hotkeys";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Switch } from "./ui/switch";
@@ -292,6 +292,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <HotkeyField label={t("hotkey.title")} value={hotkey.dictate} locale={locale} t={t} error={duplicate === hotkey.dictate ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, dictate: value })} />
+        <HotkeyField label={t("settings.dictateAltHotkey")} value={hotkey.dictate_alt ?? NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.dictate_alt ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, dictate_alt: value === NONE ? null : value })} optional />
         <HotkeyField label={t("settings.translateHotkey")} value={hotkey.translate || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.translate ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, translate: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.editHotkey")} value={hotkey.edit_selection || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.edit_selection ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, edit_selection: value === NONE ? "" : value })} optional />
         <HotkeyField label={t("settings.askHotkey")} value={hotkey.ask || NONE} locale={locale} t={t} error={duplicate && duplicate === hotkey.ask ? duplicateError : undefined} onChange={(value) => setHotkey({ ...hotkey, ask: value === NONE ? "" : value })} optional />
@@ -604,13 +605,6 @@ function AboutSettings({ settings, locale, t, onSave, onError }: Pick<Props, "se
 
 function HotkeyField({ label, value, locale, t, onChange, optional = false, error }: { label: string; value: string; locale: Locale; t: TFunc; onChange: (value: string) => void; optional?: boolean; error?: string }) {
   return <Field label={label}><Select value={value} onValueChange={onChange}><SelectTrigger aria-invalid={error ? true : undefined} className={error ? "border-destructive" : undefined}><SelectValue /></SelectTrigger><SelectContent>{optional && <SelectItem value={NONE}>{t("common.none")}</SelectItem>}{hotkeyOptions(value).map((key) => <SelectItem key={key} value={key}>{localizeHotkey(locale, key)}</SelectItem>)}</SelectContent></Select>{error && <span className="mt-1.5 block text-xs leading-relaxed text-destructive" role="alert">{error}</span>}</Field>;
-}
-
-/** The same key bound to two modes makes both hooks fire, so one start always fails. */
-function duplicateHotkey(hotkey: Settings["hotkey"]): string | null {
-  const bound = [hotkey.dictate, hotkey.translate, hotkey.edit_selection, hotkey.ask, hotkey.translate_selection, hotkey.notes, hotkey.undo]
-    .filter((key): key is string => typeof key === "string" && key.trim() !== "");
-  return bound.find((key, index) => bound.indexOf(key) !== index) ?? null;
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {

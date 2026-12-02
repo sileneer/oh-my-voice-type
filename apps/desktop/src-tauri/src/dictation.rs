@@ -1325,6 +1325,10 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         old.stop();
     }
     let listener = platform::hotkey_listener();
+    // Keys already bound by this install pass. A settings file edited by hand
+    // can name the same key twice; binding it twice would fail the whole
+    // install and leave the app without any hotkey.
+    let mut bound: Vec<String> = Vec::new();
     for (key, mode) in [
         (settings.hotkey.dictate.clone(), SessionMode::Dictate),
         (settings.hotkey.translate.clone(), SessionMode::Translate),
@@ -1335,7 +1339,8 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         (settings.hotkey.ask.clone(), SessionMode::Ask),
         (settings.hotkey.notes.clone(), SessionMode::Notes),
     ] {
-        if key.trim().is_empty() {
+        let key = key.trim();
+        if key.is_empty() || bound.iter().any(|other| other == key) {
             continue;
         }
         let events = spawn_hotkey_worker(
@@ -1344,19 +1349,20 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
             settings.dictation.translate_target.clone(),
         )?;
         let handle = listener.start(
-            &key,
+            key,
             settings.hotkey.smart_gestures,
             Box::new(move |event| {
                 let _ = events.send(event);
             }),
         )?;
         slot.push(handle);
+        bound.push(key.to_string());
     }
     // One-shot action keys: no session, no latch. Their listeners always use
     // hold semantics so a tap produces Start then Stop on release, while a
     // chord produces PassThrough and never fires the action.
     let action_key = settings.hotkey.translate_selection.trim();
-    if !action_key.is_empty() {
+    if !action_key.is_empty() && !bound.iter().any(|other| other == action_key) {
         let events = spawn_action_worker(app.clone(), HotkeyAction::TranslateSelection)?;
         let handle = listener.start(
             action_key,
@@ -1366,13 +1372,34 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
             }),
         )?;
         slot.push(handle);
+        bound.push(action_key.to_string());
     }
     let undo_key = settings.hotkey.undo.trim();
-    if !undo_key.is_empty() {
+    if !undo_key.is_empty() && !bound.iter().any(|other| other == undo_key) {
         let events = spawn_action_worker(app.clone(), HotkeyAction::UndoLastInsertion)?;
         let handle = listener.start(
             undo_key,
             false,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        )?;
+        slot.push(handle);
+        bound.push(undo_key.to_string());
+    }
+    // Optional second key for the same Dictate take (for example Right Option
+    // next to Fn). Ownership is per mode, so either key can stop the take the
+    // other one started.
+    let alt_key = settings.hotkey.dictate_alt.as_deref().unwrap_or("").trim();
+    if !alt_key.is_empty() && !bound.iter().any(|other| other == alt_key) {
+        let events = spawn_hotkey_worker(
+            app.clone(),
+            SessionMode::Dictate,
+            settings.dictation.translate_target.clone(),
+        )?;
+        let handle = listener.start(
+            alt_key,
+            settings.hotkey.smart_gestures,
             Box::new(move |event| {
                 let _ = events.send(event);
             }),
