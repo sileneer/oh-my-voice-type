@@ -71,6 +71,13 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const [transcribing, setTranscribing] = useState(false);
   const requestId = useRef(0);
   const entriesRef = useRef(0);
+  // Arrow keys move between the row buttons; the search box is the way back.
+  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusRow = (index: number) => {
+    const clamped = Math.max(0, Math.min(index, entries.length - 1));
+    rowRefs.current[clamped]?.focus();
+  };
   useEffect(() => { entriesRef.current = entries.length; }, [entries.length]);
   // A review link can arrive while History is already open; the object changes
   // on every request, so the new filter applies without remounting the page.
@@ -504,7 +511,13 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("history.searchPlaceholder")} className="pl-9" aria-label={t("history.searchPlaceholder")} />
+            <Input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+              // Down from the search box enters the list, like a command palette.
+              if (event.key === "ArrowDown" && entries.length > 0) {
+                event.preventDefault();
+                focusRow(0);
+              }
+            }} placeholder={t("history.searchPlaceholder")} className="pl-9" aria-label={t("history.searchPlaceholder")} />
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <FilterSelect value={mode} onChange={(value) => setMode(value as typeof mode)} label={t("history.filter.all")} options={[
@@ -599,10 +612,24 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
             ? <EmptyState icon={Search} title={t("history.emptyFiltered")} description={t("history.emptyFilteredHint")} action={<Button type="button" variant="outline" size="sm" onClick={clearFilters}>{t("common.clearFilters")}</Button>} />
             : <EmptyState icon={HistoryIcon} title={t("history.emptyTitle")} description={t("history.empty", { hotkey: localizeHotkey(locale, hotkey) })} />
         ) : (
-          <ul className="flex flex-col gap-2">
-            {entries.map((entry) => (
+          <ul className="flex flex-col gap-2" aria-label={t("history.title")}>
+            {entries.map((entry, index) => (
               <li key={entry.id} className={cn("rounded-lg border bg-card p-4 transition-colors hover:border-input", entry.pinned ? "border-primary/30" : "border-border")}>
-                <Button type="button" variant="ghost" onClick={() => setSelected(entry)} className="block h-auto w-full whitespace-normal rounded-none p-0 text-left font-normal hover:bg-transparent">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-history-row={index}
+                  ref={(node) => { rowRefs.current[index] = node; }}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowDown") { event.preventDefault(); focusRow(index + 1); }
+                    else if (event.key === "ArrowUp") { event.preventDefault(); if (index === 0) searchRef.current?.focus(); else focusRow(index - 1); }
+                    else if (event.key === "Home") { event.preventDefault(); focusRow(0); }
+                    else if (event.key === "End") { event.preventDefault(); focusRow(entries.length - 1); }
+                    else if (event.key === "Escape") { event.preventDefault(); searchRef.current?.focus(); }
+                  }}
+                  onClick={() => setSelected(entry)}
+                  className="block h-auto w-full whitespace-normal rounded-none p-0 text-left font-normal hover:bg-transparent"
+                >
                   <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-secondary-foreground"><HighlightedText text={entry.final_text || entry.raw_text} query={query} /></p>
                 </Button>
                 <div className="mt-3 flex flex-wrap items-center gap-2">

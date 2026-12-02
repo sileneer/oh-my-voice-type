@@ -101,6 +101,30 @@ describe("HistoryList", () => {
     expect(await screen.findByText("0 dictations stored locally")).toBeInTheDocument();
   });
 
+  it("moves through the results with the arrow keys", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    const search = await screen.findByRole("textbox", { name: "Search history…" });
+    await screen.findByText("55 dictations stored locally");
+    await user.click(search);
+
+    // Down from the search box enters the list; Escape returns to it.
+    await user.keyboard("{ArrowDown}");
+    const rows = document.querySelectorAll<HTMLButtonElement>("[data-history-row]");
+    expect(rows.length).toBeGreaterThan(1);
+    expect(document.activeElement).toBe(rows[0]);
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(rows[1]);
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(rows[0]);
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(search);
+    await user.keyboard("{ArrowDown}{Escape}");
+    expect(document.activeElement).toBe(search);
+  });
+
   it("highlights the search term in the list", async () => {
     installTauriMock();
     const user = userEvent.setup();

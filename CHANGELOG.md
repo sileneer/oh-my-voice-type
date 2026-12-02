@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Keyboard navigation in History**: ↓ from the search box drops into the results, ↑/↓ move between entries, Home/End jump to the first or last, and Escape returns to search. Enter still opens the entry, and every action button keeps its normal Tab order.
 - **Pause dictation from a hotkey** (Settings → Modes and hotkeys → *Pause dictation hotkey*, unbound by default): one key switches voice input off and back on, exactly like the tray item and the Home banner, so a meeting can be paused without opening a menu. The pause is still not saved, so restarting the app starts dictating again.
 
 ## [0.1.5] - 2026-12-02
