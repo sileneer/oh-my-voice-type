@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AudioLines, BookOpen, Check, ExternalLink, Info, Languages, LoaderCircle, Mic,
-  Palette, Plus, ShieldCheck, Trash2, X,
+  Palette, Plus, Search, ShieldCheck, Trash2, X,
 } from "lucide-react";
 import packageJson from "../../package.json";
 import {
@@ -24,6 +24,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { PageHeader } from "./app/PageHeader";
 import ProviderProfiles from "./ProviderProfiles";
 import { UpdatePanel } from "./UpdatePanel";
+import { searchSettings, type SettingsSearchItem } from "../lib/settings-search";
+
+type SearchIndexEntry = SettingsSearchItem & { element: HTMLElement };
 
 interface Props {
   settings: Settings;
@@ -66,10 +69,81 @@ export default function SettingsPanel({ settings, apiStatus, t, locale, onSave, 
     { id: "privacy", label: t("settings.privacy"), icon: ShieldCheck },
     { id: "about", label: t("settings.about"), icon: Info },
   ];
+  // Search reads the mounted panels instead of a hand-kept list, so a new
+  // setting is discoverable as soon as it renders. Panels stay mounted, which
+  // keeps the indexed elements alive while results are on screen.
+  const [query, setQuery] = useState("");
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState<SearchIndexEntry[]>([]);
+  const buildIndex = useCallback(() => {
+    const root = panelRef.current;
+    if (!root) return;
+    const seen = new Set<string>();
+    const next: SearchIndexEntry[] = [];
+    root.querySelectorAll<HTMLElement>("[data-setting]").forEach((element) => {
+      const sectionId = element.closest<HTMLElement>("[data-section]")?.dataset.section ?? "general";
+      const label = element.querySelector<HTMLElement>("[data-setting-label]")?.textContent?.trim() ?? "";
+      const detail = element.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      if (!label || seen.has(`${sectionId}:${label}`)) return;
+      seen.add(`${sectionId}:${label}`);
+      next.push({ id: `${sectionId}:${label}`, label, detail, section: sectionId, element });
+    });
+    setIndex(next);
+  }, []);
+  useEffect(() => { buildIndex(); }, [buildIndex, settings]);
+  useEffect(() => { if (query.trim()) buildIndex(); }, [buildIndex, query]);
+  const results = useMemo(() => searchSettings(index, query), [index, query]);
+  const jumpTo = (entry: SearchIndexEntry) => {
+    setQuery("");
+    setTab(entry.section);
+    window.setTimeout(() => {
+      entry.element.scrollIntoView({ block: "center", behavior: "smooth" });
+      entry.element.classList.add("rounded-md", "ring-2", "ring-primary/40");
+      window.setTimeout(() => entry.element.classList.remove("rounded-md", "ring-2", "ring-primary/40"), 1600);
+    }, 80);
+  };
 
   return (
     <>
       <PageHeader title={t("tab.settings")} />
+      <div className="relative mb-4">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            const first = results[0];
+            if (event.key === "Enter" && first) { event.preventDefault(); jumpTo(first.item); }
+            if (event.key === "Escape") setQuery("");
+          }}
+          placeholder={t("settings.searchPlaceholder")}
+          aria-label={t("settings.search")}
+          className="pl-9"
+        />
+      </div>
+      {query.trim() !== "" && (
+        <div className="mb-4 rounded-md border border-border bg-card p-2 shadow-sm" role="region" aria-label={t("settings.search")}>
+          {results.length === 0 ? (
+            <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("settings.searchEmpty", { query: query.trim() })}</p>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto">
+              {results.map(({ item }) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                    onClick={() => jumpTo(item)}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{sections.find((entry) => entry.id === item.section)?.label ?? ""}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div ref={panelRef}>
       <Tabs value={tab} onValueChange={setTab} orientation="vertical" className="flex flex-col gap-6 md:flex-row">
         <TabsList className="flex h-auto w-full flex-row flex-wrap justify-start gap-1 bg-transparent p-0 md:w-44 md:flex-col md:items-stretch" aria-label={t("tab.settings")}>
           {sections.map(({ id, label, icon: Icon }) => (
@@ -80,16 +154,17 @@ export default function SettingsPanel({ settings, apiStatus, t, locale, onSave, 
         </TabsList>
         <div className="min-w-0 flex-1">
           {/* Panels stay mounted so unsaved edits survive switching tabs. */}
-          <TabsContent forceMount className={KEEP_ALIVE} value="general"><GeneralSettings settings={settings} t={t} onSave={save} onError={onError} /></TabsContent>
-          <TabsContent forceMount className={KEEP_ALIVE} value="modes"><ModeSettings settings={settings} locale={locale} t={t} onSave={save} onError={onError} /></TabsContent>
+          <TabsContent forceMount className={KEEP_ALIVE} value="general"><div data-section="general"><GeneralSettings settings={settings} t={t} onSave={save} onError={onError} /></div></TabsContent>
+          <TabsContent forceMount className={KEEP_ALIVE} value="modes"><div data-section="modes"><ModeSettings settings={settings} locale={locale} t={t} onSave={save} onError={onError} /></div></TabsContent>
           <TabsContent forceMount className={`${KEEP_ALIVE} space-y-5`} value="providers">
-            <ProviderProfiles settings={settings} apiStatus={apiStatus} t={t} onChanged={configurationChanged} onError={onError} />
+            <div data-section="providers"><ProviderProfiles settings={settings} apiStatus={apiStatus} t={t} onChanged={configurationChanged} onError={onError} /></div>
           </TabsContent>
-          <TabsContent forceMount className={KEEP_ALIVE} value="personalization"><PersonalizationSettings settings={settings} t={t} onSave={save} onError={onError} /></TabsContent>
-          <TabsContent forceMount className={KEEP_ALIVE} value="privacy"><PrivacySettings settings={settings} t={t} onSave={save} onError={onError} /></TabsContent>
-          <TabsContent forceMount className={KEEP_ALIVE} value="about"><AboutSettings settings={settings} locale={locale} t={t} onSave={onSave} onError={onError} /></TabsContent>
+          <TabsContent forceMount className={KEEP_ALIVE} value="personalization"><div data-section="personalization"><PersonalizationSettings settings={settings} t={t} onSave={save} onError={onError} /></div></TabsContent>
+          <TabsContent forceMount className={KEEP_ALIVE} value="privacy"><div data-section="privacy"><PrivacySettings settings={settings} t={t} onSave={save} onError={onError} /></div></TabsContent>
+          <TabsContent forceMount className={KEEP_ALIVE} value="about"><div data-section="about"><AboutSettings settings={settings} locale={locale} t={t} onSave={onSave} onError={onError} /></div></TabsContent>
         </div>
       </Tabs>
+      </div>
     </>
   );
 }
@@ -151,9 +226,9 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
             <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__default__">{t("settings.audio.systemDefault")}</SelectItem>{mics.map((mic) => <SelectItem key={mic} value={mic}>{mic}</SelectItem>)}</SelectContent>
           </Select>
         </Field>
-        <div className="space-y-1.5">
+        <div className="space-y-1.5" data-setting>
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="outline" size="sm" onClick={() => void testMic()} disabled={testingMic}>
+            <Button type="button" variant="outline" size="sm" data-setting-label onClick={() => void testMic()} disabled={testingMic}>
               {testingMic ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
               {testingMic ? t("settings.micTestRunning") : t("settings.micTest")}
             </Button>
@@ -539,11 +614,11 @@ function duplicateHotkey(hotkey: Settings["hotkey"]): string | null {
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return <label className="block min-w-0 flex-1"><span className="mb-1.5 block text-xs font-medium text-secondary-foreground">{label}</span>{children}{hint && <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground">{hint}</span>}</label>;
+  return <label className="block min-w-0 flex-1" data-setting><span className="mb-1.5 block text-xs font-medium text-secondary-foreground" data-setting-label>{label}</span>{children}{hint && <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground">{hint}</span>}</label>;
 }
 
 function ToggleRow({ label, description, checked, onChange, disabled = false }: { label: string; description?: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
-  return <div className="flex items-center justify-between gap-4"><div><p className="text-sm font-medium text-secondary-foreground">{label}</p>{description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>}</div><Switch checked={checked} onCheckedChange={onChange} disabled={disabled} aria-label={label} /></div>;
+  return <div className="flex items-center justify-between gap-4" data-setting><div><p className="text-sm font-medium text-secondary-foreground" data-setting-label>{label}</p>{description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>}</div><Switch checked={checked} onCheckedChange={onChange} disabled={disabled} aria-label={label} /></div>;
 }
 
 function SaveBar({ saving, dirty, t, onClick }: { saving: boolean; dirty: boolean; t: TFunc; onClick: () => void }) {

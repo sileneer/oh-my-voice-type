@@ -447,6 +447,9 @@ const en = {
   "history.audioExported": "Audio exported.",
 
   "settings.general": "General",
+  "settings.search": "Search settings",
+  "settings.searchPlaceholder": "Search settings…",
+  "settings.searchEmpty": "No setting matches “{query}”.",
   "settings.group.appearance": "Appearance",
   "settings.group.audio": "Microphone and audio",
   "settings.group.window": "Window",
@@ -1022,6 +1025,9 @@ const zhCN: Record<MessageKey, string> = {
   "history.audioExported": "音频已导出。",
 
   "settings.general": "常规",
+  "settings.search": "搜索设置",
+  "settings.searchPlaceholder": "搜索设置…",
+  "settings.searchEmpty": "没有找到匹配“{query}”的设置。",
   "settings.group.appearance": "外观",
   "settings.group.audio": "麦克风与音频",
   "settings.group.window": "窗口",
