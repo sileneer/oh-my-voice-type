@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, AudioLines, Check, KeyRound, Keyboard, Loader2, LoaderCircle, Mic, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Check, Download, KeyRound, Keyboard, Loader2, LoaderCircle, Mic, ShieldCheck } from "lucide-react";
 import { api, type ApiStatus, type Settings } from "../lib/api";
 import { localizeHotkey, type Locale, type TFunc } from "../i18n";
 import { asrPresets, findAsrPreset, resolvePresetKeyUrl } from "../lib/provider-presets";
@@ -70,6 +70,28 @@ export default function Onboarding({
   const [providerBusy, setProviderBusy] = useState(false);
   const [providerError, setProviderError] = useState<string | null>(null);
   const [providerSaved, setProviderSaved] = useState(false);
+
+  // A returning user can bring history, dictionary, snippets and rules from
+  // the old machine before getting set up again. Provider keys are never part
+  // of a backup, so those still have to be entered.
+  const [restoring, setRestoring] = useState(false);
+  const [restoreNote, setRestoreNote] = useState<string | null>(null);
+  const restoreBackup = async () => {
+    setRestoring(true);
+    setFinishError(null);
+    setRestoreNote(null);
+    try {
+      const summary = await api.importHistoryBackup();
+      if (summary) {
+        setRestoreNote(t("onboarding.restoreDone", { n: summary.imported, terms: summary.terms }));
+        await onChanged();
+      }
+    } catch (error) {
+      setFinishError(String(error));
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   const selectedPreset = findAsrPreset(presetId);
   const effectiveBaseUrl = regionUrl ?? selectedPreset?.baseUrl ?? null;
@@ -360,24 +382,36 @@ export default function Onboarding({
             </div>
           )}
           {current === "welcome" && (
-            <ol className="space-y-3">
-              {([
-                [KeyRound, "onboarding.providerTitle", "onboarding.providerBody"],
-                [ShieldCheck, "onboarding.permissionTitle", "onboarding.permissionBody"],
-                [Mic, "onboarding.soundTitle", "onboarding.soundBody"],
-                [Keyboard, "onboarding.hotkeyTitle", "onboarding.hotkeyBody"],
-              ] as const).map(([StepIcon, stepTitle, stepBody], index) => (
-                <li key={stepTitle} className="flex items-start gap-3">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                    <StepIcon className="size-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-medium">{index + 1}. {t(stepTitle)}</p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t(stepBody)}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <>
+              <ol className="space-y-3">
+                {([
+                  [KeyRound, "onboarding.providerTitle", "onboarding.providerBody"],
+                  [ShieldCheck, "onboarding.permissionTitle", "onboarding.permissionBody"],
+                  [Mic, "onboarding.soundTitle", "onboarding.soundBody"],
+                  [Keyboard, "onboarding.hotkeyTitle", "onboarding.hotkeyBody"],
+                ] as const).map(([StepIcon, stepTitle, stepBody], index) => (
+                  <li key={stepTitle} className="flex items-start gap-3">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                      <StepIcon className="size-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-medium">{index + 1}. {t(stepTitle)}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t(stepBody)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <div className="mt-4 border-t border-border pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">{t("onboarding.restoreHint")}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void restoreBackup()} disabled={restoring || saving || providerBusy}>
+                    {restoring ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+                    {t("onboarding.restoreBackup")}
+                  </Button>
+                </div>
+                {restoreNote && <p className="mt-2 text-xs leading-relaxed text-success" role="status">{restoreNote}</p>}
+              </div>
+            </>
           )}
           {current === "finish" && (
             <div className="flex items-center gap-3 text-sm">

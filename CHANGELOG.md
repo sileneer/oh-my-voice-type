@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Bring your data to a new machine** (first-run setup → *Restore a backup*): the welcome step can import a history backup exported on the old computer, merging transcripts, the personal dictionary, snippets and replacement rules before setup continues. Provider keys are never part of a backup, so the message says they still have to be entered here.
 - **Recent results in the tray**: a *Recent results* submenu lists the five newest transcripts, and clicking one types it into the focused app after handing focus back — no trip through History for a phrase that was dictated a moment ago. The entry id is captured with the label, so a take that finishes while the menu is open cannot change which text gets inserted, and the items are disabled while a recording is running.
 - **See what local data costs** (Settings → Privacy → *Local data*): the panel reports how much disk the history database, kept recordings, interrupted takes and backups use, and refreshes after each cleanup, so *Delete all recordings*, *Clean interrupted sessions* and *Delete backups* have a visible effect.
 - **A missing microphone no longer changes silently**: when the configured device is gone — a headset unplugged, a dock disconnected — the take still records from the system default, and the floating pill and the Settings microphone test say which device was used instead, so a quieter or different-sounding take is explained rather than mysterious.
