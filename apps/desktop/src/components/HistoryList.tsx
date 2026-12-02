@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, FileText, History as HistoryIcon,
+  BookmarkPlus, BookPlus, Check, ChevronDown, ChevronRight, Copy, Download, FileAudio, FileText, History as HistoryIcon,
   Languages, LoaderCircle, PencilLine, Pin, Replace, RotateCcw, Search, Sparkles, TextCursorInput, Trash2, TriangleAlert,
   Upload, X,
 } from "lucide-react";
@@ -65,6 +65,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const [retryingAll, setRetryingAll] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const requestId = useRef(0);
   const entriesRef = useRef(0);
   useEffect(() => { entriesRef.current = entries.length; }, [entries.length]);
@@ -211,6 +212,19 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       await load();
       notify.success(t("history.reprocessed"));
     } catch (cause) { fail(cause); }
+  };
+  // A saved voice memo or meeting clip goes through the same ASR + cleanup
+  // pipeline and lands in history; nothing is typed into another app.
+  const transcribeFile = async () => {
+    setTranscribing(true);
+    try {
+      const created = await api.transcribeAudioFile();
+      if (created) {
+        setSelected(created);
+        await load();
+        notify.success(t("history.transcribed"));
+      }
+    } catch (cause) { fail(cause); } finally { setTranscribing(false); }
   };
   const addDictionary = async () => {
     if (!dictionaryTerm.trim()) return;
@@ -403,6 +417,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
               <DropdownMenuItem disabled={total === 0} onSelect={() => void exportBackup()}>{t("history.exportBackup")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <Button type="button" variant="outline" size="sm" onClick={() => void transcribeFile()} disabled={transcribing} title={t("history.transcribeFileHint")}>
+            {transcribing ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <FileAudio className="size-4" aria-hidden="true" />}{t("history.transcribeFile")}
+          </Button>
           <Button type="button" variant="outline" size="sm" onClick={() => void restoreBackup()} disabled={restoring}>
             {restoring ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Upload className="size-4" aria-hidden="true" />}{t("history.restore")}
           </Button>

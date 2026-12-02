@@ -1657,7 +1657,7 @@ fn llm_key_for(
         .ok_or_else(|| "bound LLM API key is missing".to_string())
 }
 
-fn build_session_providers(
+pub(crate) fn build_session_providers(
     settings: &Settings,
     mode: SessionMode,
     skip_cleanup: bool,

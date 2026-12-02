@@ -246,6 +246,21 @@ export function installTauriMock() {
         return structuredClone(created);
       }
       case "history_export_audio": return false;
+      case "transcribe_audio_file": {
+        const base = activeHistory[0];
+        const created: HistoryEntry = {
+          ...structuredClone(base),
+          id: `history-file-${Date.now()}`,
+          created_at_ms: Date.now(),
+          app_name: null,
+          raw_text: "Imported recording",
+          final_text: "Transcript from the imported audio file.",
+          delivery_status: "needs_review",
+          pinned: false,
+        };
+        activeHistory.unshift(created);
+        return structuredClone(created);
+      }
       case "history_reinsert": {
         const entry = activeHistory.find((item) => item.id === args.id);
         if (!entry) throw new Error("history entry not found");

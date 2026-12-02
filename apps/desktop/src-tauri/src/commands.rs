@@ -550,6 +550,79 @@ fn pending_record(task: ovt_core::pending::PendingTask) -> PendingRecord {
     }
 }
 
+/// Transcribe a saved audio file (voice memo, meeting clip) and keep the
+/// result in history. Nothing is typed: the file is not tied to a target app,
+/// so the entry lands as *needs review* and can be inserted from History.
+#[tauri::command(async)]
+pub async fn transcribe_audio_file(
+    app: AppHandle,
+) -> Result<Option<ovt_core::history::HistoryEntry>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("Audio", &["mp3", "m4a", "wav", "flac", "ogg", "aac"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    let state = app.state::<AppState>();
+    let settings = state.config.snapshot().map_err(|error| error.to_string())?;
+    let providers = dictation::build_session_providers(
+        &settings,
+        ovt_core::config::SessionMode::Dictate,
+        false,
+    )?;
+    // Decoding and resampling are CPU-bound; keep them off the async worker.
+    let (wav, _peak) = tauri::async_runtime::spawn_blocking(move || {
+        let (samples, rate) = crate::audio::decode_audio_file(&path)?;
+        let (wav, peak) = crate::audio::to_wav(&samples, rate);
+        ovt_core::dictation::ensure_has_audio(peak)?;
+        Ok::<_, ovt_core::Error>((wav, peak))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
+    let engine = ovt_core::dictation::DictationEngine::new(
+        Some(providers.0),
+        providers.1,
+        settings,
+        state.dictionary.snapshot(),
+        state.history.clone(),
+    );
+    let input = ovt_core::dictation::DictationInput {
+        wav,
+        sample_rate: ovt_core::wav::TARGET_SAMPLE_RATE,
+        mode: ovt_core::prompt::Mode::Dictate,
+        app_name: None,
+        window_title: None,
+        caret_text: None,
+        selection: None,
+        target_language: None,
+        audio_path: None,
+        source_pending_id: None,
+        apply_app_rules: false,
+        allow_scratch_command: false,
+    };
+    let outcome = engine
+        .process(input, |_| Err(ovt_core::Error::DeliverySkipped))
+        .await
+        .map_err(|error| error.to_string())?;
+    let history = state
+        .history
+        .as_ref()
+        .ok_or_else(|| "history is unavailable".to_string())?;
+    history
+        .set_delivery(&outcome.id, "needs_review")
+        .map_err(|error| error.to_string())?;
+    let entry = history
+        .get(&outcome.id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "the transcript was not saved".to_string())?;
+    Ok(Some(entry))
+}
+
 #[tauri::command]
 pub fn updater_status() -> crate::updater::UpdaterSnapshot {
     crate::updater::status()
