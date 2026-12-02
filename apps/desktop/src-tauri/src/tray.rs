@@ -1,6 +1,7 @@
 use ovt_core::config::SessionMode;
+use ovt_core::history::HistoryFilter;
 use std::sync::Mutex;
-use tauri::menu::{CheckMenuItem, MenuBuilder, MenuItem};
+use tauri::menu::{CheckMenuItem, MenuBuilder, MenuItem, Submenu, SubmenuBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
@@ -23,6 +24,8 @@ struct TrayItems {
     undo: MenuItem<Wry>,
     insert_last: MenuItem<Wry>,
     copy_last: MenuItem<Wry>,
+    recent_menu: Submenu<Wry>,
+    recent: [MenuItem<Wry>; RECENT_SLOTS],
     stop: MenuItem<Wry>,
     recovery: MenuItem<Wry>,
     settings: MenuItem<Wry>,
@@ -32,8 +35,28 @@ struct TrayItems {
 
 static ITEMS: Mutex<Option<TrayItems>> = Mutex::new(None);
 
+/// How many recent results the tray offers, and the entry ids those slots
+/// currently point at. Ids are captured with the labels, so a click always
+/// inserts the text the label showed.
+const RECENT_SLOTS: usize = 5;
+static RECENT_IDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &'static str| MenuItem::with_id(app, id, id, true, None::<&str>);
+    let recent = [
+        item("recent_0")?,
+        item("recent_1")?,
+        item("recent_2")?,
+        item("recent_3")?,
+        item("recent_4")?,
+    ];
+    let recent_menu = SubmenuBuilder::new(app, "Recent results")
+        .item(&recent[0])
+        .item(&recent[1])
+        .item(&recent[2])
+        .item(&recent[3])
+        .item(&recent[4])
+        .build()?;
     let items = TrayItems {
         show: item("show")?,
         pause: CheckMenuItem::with_id(app, "pause", "pause", true, false, None::<&str>)?,
@@ -47,6 +70,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         undo: item("undo")?,
         insert_last: item("insert_last")?,
         copy_last: item("copy_last")?,
+        recent_menu,
+        recent,
         stop: item("stop")?,
         recovery: item("recovery")?,
         settings: item("settings")?,
@@ -68,6 +93,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .item(&items.undo)
         .item(&items.insert_last)
         .item(&items.copy_last)
+        .item(&items.recent_menu)
         .item(&items.stop)
         .separator()
         .item(&items.recovery)
@@ -108,6 +134,25 @@ pub fn update(app: &AppHandle) {
         .and_then(|state| state.config.snapshot().ok())
         .is_some_and(|settings| settings.ui.locale == "zh-CN");
     let paused = crate::commands::is_paused(app);
+    // Newest results with text worth reusing, in the order the submenu shows.
+    let recent_entries = app
+        .try_state::<crate::commands::AppState>()
+        .and_then(|state| {
+            state.history.as_ref().and_then(|history| {
+                history
+                    .list_filtered(&HistoryFilter {
+                        limit: RECENT_SLOTS as u32,
+                        newest_first: true,
+                        ..HistoryFilter::default()
+                    })
+                    .ok()
+            })
+        })
+        .map(|page| page.entries)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| !entry.final_text.trim().is_empty() || !entry.raw_text.trim().is_empty())
+        .collect::<Vec<_>>();
     let tooltip = if active {
         if zh {
             "正在录音或处理…".to_string()
@@ -206,6 +251,32 @@ pub fn update(app: &AppHandle) {
         label("Copy last result", "复制上次结果"),
         !active && crate::dictation::has_recent_result(),
     );
+    let mut ids = Vec::new();
+    for (index, slot) in items.recent.iter().enumerate() {
+        match recent_entries.get(index) {
+            Some(entry) => {
+                ids.push(entry.id.clone());
+                let text = if entry.final_text.trim().is_empty() {
+                    &entry.raw_text
+                } else {
+                    &entry.final_text
+                };
+                set(
+                    slot,
+                    format!("{}. {}", index + 1, recent_preview(text)),
+                    !active,
+                );
+            }
+            None => set(slot, "—".to_string(), false),
+        }
+    }
+    *RECENT_IDS.lock().unwrap_or_else(|error| error.into_inner()) = ids;
+    let _ = items
+        .recent_menu
+        .set_text(label("Recent results", "最近结果"));
+    let _ = items
+        .recent_menu
+        .set_enabled(!active && !recent_entries.is_empty());
     set(
         &items.stop,
         label("Stop and transcribe", "停止并转写"),
@@ -262,6 +333,11 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "undo" => undo_last(app),
         "insert_last" => insert_last(app),
         "copy_last" => copy_last(app),
+        id if id.starts_with("recent_") => {
+            if let Ok(index) = id["recent_".len()..].parse::<usize>() {
+                insert_recent(app, index);
+            }
+        }
         "stop" => {
             let _ = crate::dictation::request_stop(app);
         }
@@ -362,6 +438,73 @@ fn insert_last(app: &AppHandle) {
     });
 }
 
+/// Type one of the recent results shown in the tray submenu. The entry id was
+/// captured with the label, so a take finishing while the menu is open cannot
+/// shift which text lands in the focused app.
+fn insert_recent(app: &AppHandle, index: usize) {
+    let id = RECENT_IDS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(index)
+        .cloned();
+    let Some(id) = id else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<crate::commands::AppState>();
+        let Some(history) = state.history.as_ref() else {
+            return;
+        };
+        let entry = match history.get(&id) {
+            Ok(Some(entry)) => entry,
+            Ok(None) => {
+                let _ = app.emit(
+                    "session:error",
+                    serde_json::json!({
+                        "message": "that recent result is no longer in history"
+                    }),
+                );
+                return;
+            }
+            Err(error) => {
+                let _ = app.emit(
+                    "session:error",
+                    serde_json::json!({ "message": error.to_string() }),
+                );
+                return;
+            }
+        };
+        let text = if entry.final_text.trim().is_empty() {
+            entry.raw_text
+        } else {
+            entry.final_text
+        };
+        if let Err(error) = crate::dictation::insert_stored_text(&app, &text) {
+            let _ = app.emit(
+                "session:error",
+                serde_json::json!({ "message": error.to_string() }),
+            );
+            return;
+        }
+        crate::dictation::remember_result(&text);
+        update(&app);
+    });
+}
+
+/// One-line, length-capped preview for a tray label: a newline or a long
+/// paragraph would make the menu row unreadable.
+fn recent_preview(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = line.chars();
+    let short: String = chars.by_ref().take(44).collect();
+    if chars.next().is_some() {
+        format!("{short}…")
+    } else {
+        short
+    }
+}
+
 /// The clipboard belongs to the OS and can block for a moment; keep it off the
 /// tray handler's thread like the other actions.
 fn copy_last(app: &AppHandle) {
@@ -396,4 +539,19 @@ fn navigate_to(app: &AppHandle, tab: &str, section: Option<&str>) {
         "app:navigate",
         serde_json::json!({ "tab": tab, "section": section }),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::recent_preview;
+
+    #[test]
+    fn previews_collapse_whitespace_and_cap_length() {
+        assert_eq!(recent_preview("hello\n\tworld"), "hello world");
+        assert_eq!(recent_preview("  short  "), "short");
+        let long = "字".repeat(60);
+        let preview = recent_preview(&long);
+        assert_eq!(preview.chars().count(), 45);
+        assert!(preview.ends_with('…'));
+    }
 }
