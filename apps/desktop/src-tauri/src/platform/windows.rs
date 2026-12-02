@@ -62,6 +62,21 @@ pub fn set_session_active(active: bool) {
     SESSION_ACTIVE.store(active, Ordering::SeqCst);
 }
 
+/// Two distinct system sounds: a soft chime when recording starts, the plain
+/// notification tone when it ends. `MessageBeep` is asynchronous and never
+/// blocks the session thread.
+pub fn feedback_sound(sound: super::FeedbackSound) {
+    use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONASTERISK, MB_OK};
+    let kind = match sound {
+        super::FeedbackSound::Start => MB_ICONASTERISK,
+        super::FeedbackSound::Stop => MB_OK,
+    };
+    unsafe {
+        let _ = MessageBeep(kind);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Insertion
 // ---------------------------------------------------------------------------

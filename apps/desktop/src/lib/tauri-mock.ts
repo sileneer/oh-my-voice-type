@@ -29,7 +29,7 @@ export const mockSettings: Settings = {
   },
   context: { include_app_context: true, include_caret_context: false, max_caret_chars: 300 },
   history: { retention_days: 30, keep_audio: false, pending_retention_days: 7 },
-  audio: { mic_device: null, mute_output_while_dictating: false, prewarm: true, max_recording_seconds: 540, auto_stop_silence_seconds: null },
+  audio: { mic_device: null, mute_output_while_dictating: false, prewarm: true, max_recording_seconds: 540, auto_stop_silence_seconds: null, feedback_sounds: false },
   ui: { locale: "en", theme: "system", onboarding_completed: true, close_to_tray: true, check_for_updates: true, launch_at_login: false },
 };
 

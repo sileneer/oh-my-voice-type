@@ -763,6 +763,9 @@ pub struct AudioSettings {
     /// Stop a take automatically once the microphone has been quiet for this
     /// many seconds after speech; `None` needs an explicit stop.
     pub auto_stop_silence_seconds: Option<u32>,
+    /// Play a short system sound when recording starts and stops, for the
+    /// times the floating pill is out of sight.
+    pub feedback_sounds: bool,
 }
 
 impl Default for AudioSettings {
@@ -773,6 +776,7 @@ impl Default for AudioSettings {
             prewarm: false,
             max_recording_seconds: 540,
             auto_stop_silence_seconds: None,
+            feedback_sounds: false,
         }
     }
 }

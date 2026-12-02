@@ -623,6 +623,11 @@ async fn run_session_inner(
             _ = token.cancelled() => { cancel_task(app, meta); return Ok(()); }
         }
     }
+    if settings.audio.feedback_sounds {
+        // Before muting: the chime uses the same output device the session is
+        // about to mute.
+        platform::feedback_sound(platform::FeedbackSound::Start);
+    }
     let mut mute_guard = if settings.audio.mute_output_while_dictating {
         match platform::mute_output() {
             Ok(guard) => Some(guard),
@@ -699,6 +704,9 @@ async fn run_session_inner(
                 &format!("Could not restore output mute: {error}"),
             );
         }
+    }
+    if settings.audio.feedback_sounds {
+        platform::feedback_sound(platform::FeedbackSound::Stop);
     }
     if let Some(error) = state.inserters.audio.pending_error() {
         return Err(ovt_core::Error::Audio(error));

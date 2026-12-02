@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Recording chimes** (Settings → General → Microphone and audio, off by default): a short system sound when recording starts and another when it stops, so a take is audible even when the floating pill is out of sight or the screen is busy. The start chime plays before the optional output mute, and the stop chime after it is lifted.
 - **Keep one app out of history** (Settings → Personalization → Tone by app): an app rule can now insert text normally while storing nothing in local history — a journal, a health portal or a shared machine — while every other app keeps its entries. Interrupted-session recovery still works; the finished entry is simply never written.
 - **Secondary dictation key** (Settings → Modes and hotkeys): bind a second key — Right Option next to Fn on a MacBook, for example — and either key starts and stops the same dictation. It counts as a binding for duplicate detection, and a settings file with the same key twice no longer breaks hotkey installation.
 - **Search every setting** (Settings): a search box above the sections finds a control by its label or hint — in the interface language — and jumps straight to it with a brief highlight, so options such as the microphone test or a per-app rule no longer need hunting through six tabs.

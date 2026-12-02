@@ -181,6 +181,30 @@ pub fn hotkey_listener() -> Box<dyn HotkeyListener> {
     }
 }
 
+/// Short system sound for "recording started" / "recording finished".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedbackSound {
+    Start,
+    Stop,
+}
+
+/// Play a feedback sound. Never fails loudly: a missing system sound must not
+/// interrupt a dictation.
+pub fn feedback_sound(sound: FeedbackSound) {
+    #[cfg(target_os = "windows")]
+    {
+        windows::feedback_sound(sound);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::feedback_sound(sound);
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = sound;
+    }
+}
+
 pub fn mute_output() -> Result<OutputMuteGuardHandle> {
     #[cfg(target_os = "windows")]
     {

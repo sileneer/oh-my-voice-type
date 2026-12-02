@@ -205,6 +205,7 @@ export interface Settings {
     prewarm?: boolean;
     max_recording_seconds?: number;
     auto_stop_silence_seconds?: number | null;
+    feedback_sounds?: boolean;
   };
   ui: { locale: string; theme: string; onboarding_completed?: boolean | null; close_to_tray?: boolean; check_for_updates?: boolean; launch_at_login?: boolean };
 }

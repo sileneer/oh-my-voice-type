@@ -36,6 +36,20 @@ pub fn set_session_active(active: bool) {
     SESSION_ACTIVE.store(active, Ordering::SeqCst);
 }
 
+/// Named system sounds ship with every macOS install; a missing one is simply
+/// skipped so a feedback chime can never interrupt a take.
+pub fn feedback_sound(sound: super::FeedbackSound) {
+    use objc2_app_kit::NSSound;
+    use objc2_foundation::NSString;
+    let name = match sound {
+        super::FeedbackSound::Start => "Tink",
+        super::FeedbackSound::Stop => "Pop",
+    };
+    if let Some(sound) = NSSound::soundNamed(&NSString::from_str(name)) {
+        sound.play();
+    }
+}
+
 pub fn is_own_target(target: &TargetInfo) -> bool {
     target.app_name.as_deref() == Some("oh-my-voice-type")
 }

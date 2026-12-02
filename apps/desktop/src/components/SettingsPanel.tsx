@@ -242,6 +242,7 @@ function GeneralSettings({ settings, t, onSave, onError }: Pick<Props, "settings
         </div>
         <ToggleRow label={t("settings.prewarm")} description={t("settings.prewarmHint")} checked={audio.prewarm ?? false} onChange={(checked) => setAudio({ ...audio, prewarm: checked })} />
         <ToggleRow label={t("settings.muteOutput")} description={t("settings.muteOutputHint")} checked={audio.mute_output_while_dictating} onChange={(checked) => setAudio({ ...audio, mute_output_while_dictating: checked })} />
+        <ToggleRow label={t("settings.feedbackSounds")} description={t("settings.feedbackSoundsHint")} checked={audio.feedback_sounds ?? false} onChange={(checked) => setAudio({ ...audio, feedback_sounds: checked })} />
       </Group>
       <Group title={t("settings.group.window")}>
         <ToggleRow label={t("settings.closeToTray")} description={t("settings.closeToTrayHint")} checked={ui.close_to_tray ?? true} onChange={(checked) => setUi({ ...ui, close_to_tray: checked })} />
