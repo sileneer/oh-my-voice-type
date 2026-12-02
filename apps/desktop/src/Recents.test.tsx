@@ -62,8 +62,21 @@ describe("Recents palette", () => {
     render(<Recents />);
 
     await screen.findAllByRole("option");
-    await user.type(screen.getByRole("textbox", { name: "Search recent results…" }), "zzz-no-match");
+    await user.type(screen.getByRole("textbox", { name: "Search all history…" }), "zzz-no-match");
 
-    expect(await screen.findByText("No results yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No takes match “zzz-no-match”.")).toBeInTheDocument();
+  });
+
+  it("finds an older take outside the recent list", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<Recents />);
+
+    await screen.findAllByRole("option");
+    expect(screen.queryByText("Quarterly planning notes for the design team.")).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Search all history…" }), "quarterly");
+
+    expect(await screen.findByText("Quarterly planning notes for the design team.", {}, { timeout: 3000 })).toBeInTheDocument();
   });
 });

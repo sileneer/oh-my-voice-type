@@ -32,6 +32,7 @@ export default function Recents() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [undoVisible, setUndoVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,22 +45,42 @@ export default function Recents() {
   useTheme(theme);
   const t = useMemo(() => makeT(locale), [locale]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // The query the visible list was fetched for, so the debounce below does not
+  // refetch the list the palette just opened with.
+  const loadedQuery = useRef("");
+  const request = useRef(0);
+  // Searching covers the whole history, not just the newest takes: the palette
+  // is a launcher, and limiting it to twenty rows hid older results.
+  const load = useCallback(async (search = "", showSpinner = false) => {
+    const current = ++request.current;
+    const needle = search.trim();
+    loadedQuery.current = needle;
+    setLoading(showSpinner);
+    setSearching(true);
     try {
-      const page = await api.historyList({ limit: LIMIT, offset: 0, newest_first: true });
+      const page = await api.historyList({
+        limit: LIMIT,
+        offset: 0,
+        newest_first: true,
+        query: needle || undefined,
+      });
+      if (current !== request.current) return;
       setEntries(page.entries.filter((entry) => textOf(entry).trim() !== ""));
       setSelected(0);
       setError(null);
     } catch (cause) {
+      if (current !== request.current) return;
       setEntries([]);
       setError(String(cause));
     } finally {
-      setLoading(false);
+      if (current === request.current) {
+        setLoading(false);
+        setSearching(false);
+      }
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load("", true); }, [load]);
   useEffect(() => {
     void api.getSettings().then((settings) => {
       setLocale(resolveLocale(settings.ui.locale));
@@ -76,7 +97,7 @@ export default function Recents() {
       inserting.current = false;
       setQuery("");
       setUndoVisible(false);
-      void load();
+      void load("", true);
       window.setTimeout(() => searchRef.current?.focus(), 30);
     }).then((unsubscribe) => unsubscribers.push(unsubscribe));
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
@@ -105,6 +126,14 @@ export default function Recents() {
     const needle = query.trim().toLowerCase();
     return needle === "" ? entries : entries.filter((entry) => textOf(entry).toLowerCase().includes(needle));
   }, [entries, query]);
+  // Typing searches the whole history once the user pauses, instead of only
+  // filtering the twenty rows that happen to be loaded.
+  useEffect(() => {
+    const needle = query.trim();
+    if (needle === loadedQuery.current) return;
+    const timer = window.setTimeout(() => { void load(needle); }, 150);
+    return () => window.clearTimeout(timer);
+  }, [query, load]);
   const current = Math.min(selected, Math.max(0, filtered.length - 1));
   useEffect(() => {
     setSelected((value) => Math.min(value, Math.max(0, filtered.length - 1)));
@@ -225,7 +254,11 @@ export default function Recents() {
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{t("common.loading")}</div>
         ) : filtered.length === 0 ? (
-          <p className="px-2 py-10 text-center text-sm text-muted-foreground">{t("recents.empty")}</p>
+          searching ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{t("recents.searching")}</div>
+          ) : (
+            <p className="px-2 py-10 text-center text-sm text-muted-foreground">{query.trim() ? t("recents.noMatch", { query: query.trim() }) : t("recents.empty")}</p>
+          )
         ) : (
           <ul role="listbox" aria-label={t("recents.title")} aria-activedescendant={filtered[current] ? `recents-option-${filtered[current].id}` : undefined} className="flex flex-col gap-0.5">
             {filtered.map((entry, index) => (
