@@ -33,4 +33,53 @@ describe("HistoryList", () => {
     await waitFor(() => expect(screen.queryByText("Interrupted by restart")).not.toBeInTheDocument());
     expect(screen.getAllByRole("button", { name: "Discard" })).toHaveLength(1);
   });
+
+  it("retries every interrupted session at once", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    expect(await screen.findByText("Interrupted by restart")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry all" }));
+
+    await waitFor(() => expect(screen.queryByText("Interrupted by restart")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Retry all" })).not.toBeInTheDocument();
+  });
+
+  it("edits a stored transcript before reusing it", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.click(screen.getAllByRole("button", { name: "Details" })[0]);
+    const sheet = await screen.findByRole("dialog");
+    await user.click(within(sheet).getByRole("button", { name: "Edit text" }));
+
+    const editor = within(sheet).getByRole("textbox", { name: "Edit text" });
+    await user.clear(editor);
+    await user.type(editor, "Edited transcript");
+    await user.click(within(sheet).getByRole("button", { name: "Save text" }));
+
+    expect(await within(sheet).findByText("Edited transcript")).toBeInTheDocument();
+    expect(within(sheet).queryByRole("textbox", { name: "Edit text" })).not.toBeInTheDocument();
+  });
+
+  it("saves a stored transcript as a voice snippet", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.click(screen.getAllByRole("button", { name: "Details" })[0]);
+    const sheet = await screen.findByRole("dialog");
+    await user.click(within(sheet).getByRole("button", { name: "Save as snippet" }));
+
+    const cue = await screen.findByRole("textbox", { name: "Spoken cue" });
+    const dialog = cue.closest('[role="dialog"]') as HTMLElement;
+    await user.type(cue, "my summary");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Spoken cue" })).not.toBeInTheDocument());
+  });
 });
