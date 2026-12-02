@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, AudioLines, Check, KeyRound, Keyboard, Loader2, ShieldCheck } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowLeft, ArrowRight, AudioLines, Check, KeyRound, Keyboard, Loader2, LoaderCircle, Mic, ShieldCheck } from "lucide-react";
 import { api, type ApiStatus, type Settings } from "../lib/api";
 import { localizeHotkey, type Locale, type TFunc } from "../i18n";
 import { asrPresets, findAsrPreset, resolvePresetKeyUrl } from "../lib/provider-presets";
@@ -12,7 +12,7 @@ import { PermissionList } from "./app/PermissionList";
 import { ApiKeyField } from "./ProviderProfiles";
 import { ModelPicker } from "./ModelPicker";
 
-const steps = ["welcome", "provider", "permission", "hotkey", "finish"] as const;
+const steps = ["welcome", "provider", "permission", "sound", "hotkey", "finish"] as const;
 
 export default function Onboarding({
   settings,
@@ -41,6 +41,26 @@ export default function Onboarding({
   const [hotkey, setHotkey] = useState(settings.hotkey.dictate);
   const [saving, setSaving] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
+
+  // Microphone check: a muted or wrong device is the most common reason a
+  // first dictation comes back empty, so the setup proves the mic works.
+  const [mics, setMics] = useState<string[]>([]);
+  const [micDevice, setMicDevice] = useState<string | null>(settings.audio.mic_device ?? null);
+  const [testingMic, setTestingMic] = useState(false);
+  const [micPeak, setMicPeak] = useState<number | null>(null);
+  useEffect(() => { void api.listMics().then(setMics).catch(() => setMics([])); }, []);
+  const testMic = async () => {
+    setTestingMic(true);
+    setMicPeak(null);
+    try {
+      const result = await api.micTest(micDevice);
+      setMicPeak(result.peak);
+    } catch (error) {
+      setFinishError(String(error));
+    } finally {
+      setTestingMic(false);
+    }
+  };
 
   // Inline quick ASR setup state for Step 2
   const [presetId, setPresetId] = useState("");
@@ -108,6 +128,7 @@ export default function Onboarding({
   const complete = () => finishWith({
     ...settings,
     hotkey: { ...settings.hotkey, dictate: hotkey },
+    audio: { ...settings.audio, mic_device: micDevice },
     ui: { ...settings.ui, onboarding_completed: true },
   });
   const skip = () => finishWith({ ...settings, ui: { ...settings.ui, onboarding_completed: true } });
@@ -117,11 +138,13 @@ export default function Onboarding({
       ? KeyRound
       : current === "permission"
         ? ShieldCheck
-        : current === "hotkey"
-          ? Keyboard
-          : current === "finish"
-            ? Check
-            : AudioLines;
+        : current === "sound"
+          ? Mic
+          : current === "hotkey"
+            ? Keyboard
+            : current === "finish"
+              ? Check
+              : AudioLines;
   const title = `onboarding.${current}Title` as const;
   const body = `onboarding.${current}Body` as const;
 
@@ -293,6 +316,35 @@ export default function Onboarding({
           {current === "permission" && (
             <PermissionList permissions={permissions} locale={locale} t={t} onRefresh={onRefreshPermissions} />
           )}
+          {current === "sound" && (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium">{t("settings.audio.mic")}</label>
+                <Select
+                  value={micDevice ?? "__default__"}
+                  onValueChange={(value) => { setMicDevice(value === "__default__" ? null : value); setMicPeak(null); }}
+                >
+                  <SelectTrigger aria-label={t("settings.audio.mic")}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__default__">{t("settings.audio.systemDefault")}</SelectItem>
+                    {mics.map((mic) => <SelectItem key={mic} value={mic}>{mic}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="button" variant="outline" size="sm" onClick={() => void testMic()} disabled={testingMic}>
+                  {testingMic ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
+                  {testingMic ? t("settings.micTestRunning") : t("settings.micTest")}
+                </Button>
+                {micPeak !== null && !testingMic && (
+                  <p role="status" className={`text-xs leading-relaxed ${micPeak > 0.05 ? "text-success" : micPeak > 0.005 ? "text-warning" : "text-destructive"}`}>
+                    {micPeak > 0.05 ? t("settings.micTestGood") : micPeak > 0.005 ? t("settings.micTestQuiet") : t("settings.micTestSilent")}
+                  </p>
+                )}
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("settings.micTestHint")}</p>
+            </div>
+          )}
           {current === "hotkey" && (
             <div className="max-w-xs">
               <label className="mb-1.5 block text-xs font-medium">{t("hotkey.title")}</label>
@@ -312,6 +364,7 @@ export default function Onboarding({
               {([
                 [KeyRound, "onboarding.providerTitle", "onboarding.providerBody"],
                 [ShieldCheck, "onboarding.permissionTitle", "onboarding.permissionBody"],
+                [Mic, "onboarding.soundTitle", "onboarding.soundBody"],
                 [Keyboard, "onboarding.hotkeyTitle", "onboarding.hotkeyBody"],
               ] as const).map(([StepIcon, stepTitle, stepBody], index) => (
                 <li key={stepTitle} className="flex items-start gap-3">

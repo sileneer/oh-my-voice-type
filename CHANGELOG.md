@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Microphone check during setup**: a new onboarding step between permissions and the hotkey lets you pick the input device and run the same microphone test as Settings, with a good / quiet / silent verdict. The chosen device is saved when setup finishes, so a muted or wrong microphone — the most common cause of an empty first dictation — is caught before the first take.
 - **Review what still needs a check from Home**: a take whose delivery was never confirmed — a background-recovered take, a transcript imported from an audio file, or a reprocessed entry — now shows a count on Home with a *Review these* button that opens History already filtered to *Needs review*. The action on the recovery toast goes straight to the same view.
 - **Finish a take from the pill**: the floating pill's round button now stops and transcribes, exactly like the hotkey or the tray, and a small × discards the take. Before, the only button cancelled, so a hands-free or long take could not be finished with the mouse without losing the recording.
 - **Recording problems show in the pill**: a warning such as *no microphone activity* or *nearing the time limit* now appears in the floating pill for eight seconds, in the interface language, so a muted or wrong microphone is visible even when the main window is hidden behind the app being dictated into. Previously that warning was only a toast in the main window.
