@@ -712,7 +712,7 @@ async fn run_session_inner(
     let dictionary = state.dictionary.snapshot();
     let history = state.history.clone();
     let engine = DictationEngine::new(
-        providers.0,
+        Some(providers.0),
         providers.1,
         settings.clone(),
         dictionary,
@@ -1712,7 +1712,7 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
     pending.save(&task)?;
     notify_pending(app);
     let engine = DictationEngine::new(
-        providers.0,
+        Some(providers.0),
         providers.1,
         settings.clone(),
         state.dictionary.snapshot(),
@@ -1821,11 +1821,12 @@ pub async fn reprocess_history(
     // Reprocessing is an explicit request to run cleanup again, so neither a
     // global cleanup opt-out nor per-app bypass applies here.
     settings.dictation.cleanup_enabled = true;
-    let providers =
-        build_session_providers(&settings, mode, false).map_err(ovt_core::Error::Config)?;
+    // Only the LLM is needed: no ASR profile or key is involved, and without
+    // one the text still goes through the deterministic formatting rules.
+    let llm = build_active_llm(&settings).ok();
     let engine = DictationEngine::new(
-        providers.0,
-        providers.1,
+        None,
+        llm,
         settings,
         state.dictionary.snapshot(),
         Some(history.clone()),

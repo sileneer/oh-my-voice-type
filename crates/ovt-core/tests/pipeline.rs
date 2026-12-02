@@ -81,7 +81,7 @@ fn engine(
     history: Option<Arc<HistoryRepo>>,
 ) -> DictationEngine {
     DictationEngine::new(
-        asr,
+        Some(asr),
         Some(llm as Arc<dyn LlmProvider>),
         Settings::default(),
         Dictionary::default(),
@@ -96,7 +96,7 @@ fn engine_with_dict(
     dictionary: Dictionary,
 ) -> DictationEngine {
     DictationEngine::new(
-        asr,
+        Some(asr),
         Some(llm as Arc<dyn LlmProvider>),
         settings,
         dictionary,
@@ -328,7 +328,7 @@ async fn translate_requires_llm_even_when_cleanup_is_disabled() {
     let mut settings = Settings::default();
     settings.dictation.cleanup_enabled = false;
     let engine = DictationEngine::new(
-        asr,
+        Some(asr),
         Some(llm.clone()),
         settings,
         Dictionary::default(),
@@ -344,7 +344,13 @@ async fn translate_requires_llm_even_when_cleanup_is_disabled() {
 #[tokio::test]
 async fn translate_without_llm_never_inserts_source_text() {
     let asr = mock_asr("Bonjour");
-    let engine = DictationEngine::new(asr, None, Settings::default(), Dictionary::default(), None);
+    let engine = DictationEngine::new(
+        Some(asr),
+        None,
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
     let mut input = DictationInput::new(speech_wav(), Mode::Translate);
     input.target_language = Some("English".into());
     let inserted = Arc::new(AtomicUsize::new(0));
@@ -721,7 +727,13 @@ async fn missing_cleanup_provider_inserts_raw_text_with_warning() {
     // Setup where no AI cleanup endpoint exists: dictation must still work
     // (raw transcript inserted), not fail with a dead take.
     let asr = mock_asr("raw transcript text");
-    let engine = DictationEngine::new(asr, None, Settings::default(), Dictionary::default(), None);
+    let engine = DictationEngine::new(
+        Some(asr),
+        None,
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
     let mut inserted = String::new();
     let outcome = engine
         .process(DictationInput::new(speech_wav(), Mode::Dictate), |text| {
@@ -753,7 +765,7 @@ async fn cleanup_disabled_skips_llm_and_inserts_raw() {
     settings.dictation.cleanup_enabled = false;
     let mut inserted = String::new();
     let engine = DictationEngine::new(
-        asr,
+        Some(asr),
         Some(llm.clone() as Arc<dyn LlmProvider>),
         settings,
         Dictionary::default(),
@@ -787,7 +799,7 @@ async fn cleanup_disabled_skips_llm_and_inserts_raw() {
         cleanup: Mutex::new(None),
     });
     let engine = DictationEngine::new(
-        asr,
+        Some(asr),
         Some(llm2.clone() as Arc<dyn LlmProvider>),
         Settings::default(),
         Dictionary::default(),
@@ -802,6 +814,46 @@ async fn cleanup_disabled_skips_llm_and_inserts_raw() {
 }
 
 #[tokio::test]
+async fn rewrite_raw_runs_without_an_asr_provider() {
+    let llm = Arc::new(MockLlm {
+        reply: Ok("Cleaned text.".into()),
+        calls: AtomicUsize::new(0),
+        cleanup: Mutex::new(None),
+    });
+    // History reprocessing has no audio: only the LLM (or, without one, the
+    // deterministic rules) may be involved.
+    let engine = DictationEngine::new(
+        None,
+        Some(llm.clone() as Arc<dyn LlmProvider>),
+        Settings::default(),
+        Dictionary::default(),
+        None,
+    );
+    let mut input = DictationInput::new(Vec::new(), Mode::Dictate);
+    input.app_name = Some("Slack".into());
+    let outcome = engine
+        .rewrite_raw("reprocess".into(), "raw words".into(), input, |_| {
+            Err(ovt_core::Error::DeliverySkipped)
+        })
+        .await
+        .unwrap();
+    assert_eq!(outcome.final_text, "Cleaned text.");
+    assert_eq!(llm.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn processing_without_an_asr_provider_fails_cleanly() {
+    let engine = DictationEngine::new(None, None, Settings::default(), Dictionary::default(), None);
+    let result = engine
+        .process(DictationInput::new(speech_wav(), Mode::Dictate), |_| Ok(()))
+        .await;
+    assert!(matches!(
+        result,
+        Err(ovt_core::Error::Config(message)) if message.contains("speech recognition")
+    ));
+}
+
+#[tokio::test]
 async fn cleanup_request_uses_cleanup_settings() {
     let asr = mock_asr("hello");
     let llm = Arc::new(MockLlm {
@@ -813,7 +865,7 @@ async fn cleanup_request_uses_cleanup_settings() {
     settings.cleanup.max_tokens = 2048;
     settings.cleanup.temperature = 0.7;
     let engine = DictationEngine::new(
-        asr,
+        Some(asr),
         Some(llm.clone() as Arc<dyn LlmProvider>),
         settings,
         Dictionary::default(),

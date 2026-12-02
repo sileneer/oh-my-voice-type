@@ -137,7 +137,9 @@ pub struct DictationOutcome {
 }
 
 pub struct DictationEngine {
-    pub asr: Arc<dyn AsrProvider>,
+    /// `None` for flows that never record (history reprocessing), which then
+    /// must not call [`Self::process`].
+    pub asr: Option<Arc<dyn AsrProvider>>,
     pub llm: Option<Arc<dyn LlmProvider>>,
     pub settings: Settings,
     pub dictionary: Dictionary,
@@ -146,7 +148,7 @@ pub struct DictationEngine {
 
 impl DictationEngine {
     pub fn new(
-        asr: Arc<dyn AsrProvider>,
+        asr: Option<Arc<dyn AsrProvider>>,
         llm: Option<Arc<dyn LlmProvider>>,
         settings: Settings,
         dictionary: Dictionary,
@@ -179,11 +181,10 @@ impl DictationEngine {
     ) -> Result<DictationOutcome> {
         let started = std::time::Instant::now();
         let id = Uuid::new_v4().to_string();
-        let vocab = AsrVocabulary::pack(
-            self.asr.as_ref(),
-            &self.dictionary,
-            &self.prompt_context(&input),
-        );
+        let asr = self.asr.as_deref().ok_or_else(|| {
+            Error::Config("speech recognition is not available for this session".into())
+        })?;
+        let vocab = AsrVocabulary::pack(asr, &self.dictionary, &self.prompt_context(&input));
         // A per-app language rule (e.g. a Chinese chat window next to an
         // English editor) overrides the global picker for live sessions only.
         let language_setting = if input.apply_app_rules {
@@ -193,21 +194,19 @@ impl DictationEngine {
         } else {
             self.settings.dictation.language.clone()
         };
-        let language = self
-            .asr
+        let language = asr
             .capabilities()
             .resolve_language(language_setting.as_deref());
         let asr_start = std::time::Instant::now();
         debug!(
             ?input.mode,
-            provider = self.asr.name(),
+            provider = asr.name(),
             bytes = input.wav.len(),
             hotwords = vocab.hotwords.len(),
             overflow = vocab.overflow.len(),
             "asr start"
         );
-        let transcript = self
-            .asr
+        let transcript = asr
             .transcribe(TranscribeRequest {
                 audio: input.wav.clone(),
                 language,

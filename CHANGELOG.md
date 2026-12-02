@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Microphone test** (Settings → General → Microphone and audio): records a moment with the selected microphone and reports whether the signal is good, very quiet or silent, so a muted or wrong device is found before the next take.
 - **Search hits stand out in history**: words matching the search box are highlighted in each row, so a hit inside a long transcript is visible before opening it.
 - **Time left in the pill**: during the last 30 seconds before the configured recording limit the pill shows how long is left, so a long take never ends as a surprise. Error messages also stay for six seconds instead of one and a half.
+- **Reprocessing works without speech settings**: *Reprocess transcript* (clean up again, notes, translation) no longer needs an ASR profile or its key — only the LLM is involved, and without one the deterministic formatting rules still apply.
 
 ## [0.1.5] - 2026-12-02
 
