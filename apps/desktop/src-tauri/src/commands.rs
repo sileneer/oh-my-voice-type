@@ -817,6 +817,45 @@ pub fn dictionary_remove(
         .map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Serialize)]
+pub struct DictionaryImport {
+    pub entries: Vec<ovt_core::dictionary::DictEntry>,
+    /// New terms added; duplicates already present are skipped.
+    pub added: usize,
+}
+
+/// Import a term list into the personal dictionary: one term per line,
+/// optionally `term, hits`. Async because the file picker blocks.
+#[tauri::command(async)]
+pub fn dictionary_import(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<DictionaryImport, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("Term list", &["csv", "txt"])
+        .blocking_pick_file()
+    else {
+        return Ok(DictionaryImport {
+            entries: state.dictionary.snapshot().entries,
+            added: 0,
+        });
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    let bytes = std::fs::read(&path).map_err(|error| format!("read term list: {error}"))?;
+    if bytes.len() > 1_000_000 {
+        return Err("the term list is larger than 1 MB".into());
+    }
+    let parsed = ovt_core::dictionary::parse_term_list(&String::from_utf8_lossy(&bytes));
+    let added = state.dictionary.merge(&parsed).map_err(|e| e.to_string())?;
+    Ok(DictionaryImport {
+        entries: state.dictionary.snapshot().entries,
+        added,
+    })
+}
+
 #[tauri::command]
 pub fn pending_list(state: State<'_, AppState>) -> Result<Vec<PendingRecord>, String> {
     state

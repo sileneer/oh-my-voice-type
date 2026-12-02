@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AudioLines, BookOpen, Check, ExternalLink, Info, Languages, LoaderCircle, Mic,
-  Palette, Plus, Search, ShieldCheck, Trash2, X,
+  Palette, Plus, Search, ShieldCheck, Trash2, Upload, X,
 } from "lucide-react";
 import packageJson from "../../package.json";
 import {
@@ -383,6 +383,15 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
   };
   const rename = async () => { if (!renameEntry || !renameValue.trim()) return; try { setEntries(await api.dictionaryRename(renameEntry.term, renameValue.trim())); setRenameEntry(null); } catch (cause) { onError(String(cause)); } };
   const remove = async (entry: DictionaryEntry) => { try { setEntries(await api.dictionaryRemove(entry.term)); } catch (cause) { onError(String(cause)); } };
+  // One term per line (optional ", 3" hit count); duplicates keep the local
+  // spelling, so importing the same file twice is harmless.
+  const importTerms = async () => {
+    try {
+      const result = await api.dictionaryImport();
+      setEntries(result.entries);
+      if (result.added > 0) notify.success(t("settings.dictionaryImported", { n: result.added }));
+    } catch (cause) { onError(String(cause)); }
+  };
   const addTone = () => setDictation({ ...dictation, app_tones: [...dictation.app_tones, { app: "", style: "" }] });
   const updateTone = (index: number, patch: Partial<(typeof dictation.app_tones)[number]>) => setDictation({ ...dictation, app_tones: dictation.app_tones.map((tone, i) => i === index ? { ...tone, ...patch } : tone) });
   return (
@@ -493,6 +502,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
       <Section title={t("settings.dictionary")} description={t("settings.dictionaryHint")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
         <ToggleRow label={t("settings.autoLearn")} description={t("settings.autoLearnHint")} checked={dictation.auto_learn_terms ?? false} onChange={(checked) => setDictation({ ...dictation, auto_learn_terms: checked })} />
         <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void add(); }}><Input value={term} onChange={(event) => setTerm(event.target.value)} placeholder={t("settings.dictionaryPlaceholder")} /><Button type="submit" disabled={!term.trim()}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></form>
+        <Button type="button" variant="outline" size="sm" title={t("settings.dictionaryImportHint")} onClick={() => void importTerms()}><Upload className="size-4" aria-hidden="true" />{t("settings.dictionaryImport")}</Button>
         {entries.length === 0 ? <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p> : <ul className="divide-y divide-border rounded-md border border-border">{entries.map((entry) => <li key={entry.term} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"><span className="truncate">{entry.term}</span><div className="flex gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => { setRenameEntry(entry); setRenameValue(entry.term); }}>{t("common.rename")}</Button><Button type="button" variant="ghost" size="icon" aria-label={`${t("common.delete")} ${entry.term}`} onClick={() => void remove(entry)}><Trash2 className="size-4" /></Button></div></li>)}</ul>}
       </Section>
       <Dialog open={renameEntry !== null} onOpenChange={(open) => !open && setRenameEntry(null)}><DialogContent><DialogHeader><DialogTitle>{t("common.rename")}</DialogTitle><DialogDescription>{renameEntry?.term}</DialogDescription></DialogHeader><Input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} /><DialogFooter><Button type="button" variant="outline" onClick={() => setRenameEntry(null)}>{t("common.cancel")}</Button><Button type="button" onClick={() => void rename()} disabled={!renameValue.trim()}>{t("common.save")}</Button></DialogFooter></DialogContent></Dialog>

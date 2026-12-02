@@ -313,6 +313,10 @@ export function installTauriMock() {
       }
       case "pill_hide": return undefined;
       case "dictionary_list": return [{ term: "Qoder" }, { term: "WebView2" }, { term: "standby power" }];
+      case "dictionary_import": {
+        const entries = [{ term: "Qoder" }, { term: "WebView2" }, { term: "standby power" }, { term: "Kubernetes" }];
+        return { entries, added: 1 };
+      }
       case "dictionary_add": return [{ term: String(args.term) }];
       case "dictionary_rename":
         if (typeof args.oldTerm !== "string" || typeof args.newTerm !== "string") throw new Error("command dictionary_rename missing required key oldTerm/newTerm");

@@ -528,6 +528,44 @@ fn acceptable_candidate(old: &[String], candidate: &str) -> bool {
     !(latin && chars < 5 && candidate == candidate.to_lowercase())
 }
 
+/// Parse a term list for *Import*: one term per line, UTF-8 with or without a
+/// BOM, blank lines and `#` comments ignored. A trailing `,<number>` is read as
+/// the hit count ("Grafana, 4"); a comma that is part of the term itself
+/// ("Beijing, China") is kept, because the suffix is not a number. Duplicates
+/// are collapsed case-insensitively, keeping the first spelling and the larger
+/// hit count.
+pub fn parse_term_list(text: &str) -> Vec<DictEntry> {
+    let mut entries: Vec<DictEntry> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim_start_matches('\u{feff}').trim();
+        if line.is_empty() || line.starts_with('#') || line.eq_ignore_ascii_case("term") {
+            continue;
+        }
+        let (term, hits) = match line.rsplit_once(',') {
+            Some((term, hits)) if hits.trim().parse::<u32>().is_ok() => {
+                (term.trim(), hits.trim().parse::<u32>().unwrap_or(1).max(1))
+            }
+            _ => (line, 1),
+        };
+        let term = term.trim();
+        if term.is_empty() {
+            continue;
+        }
+        if let Some(existing) = entries
+            .iter_mut()
+            .find(|entry| entry.term.eq_ignore_ascii_case(term))
+        {
+            existing.hits = existing.hits.max(hits);
+            continue;
+        }
+        entries.push(DictEntry {
+            term: term.to_string(),
+            hits,
+        });
+    }
+    entries
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -593,6 +631,24 @@ mod tests {
         // One-character differences are too ambiguous to suggest.
         assert!(suggest_terms("请转告王小明", "请转告王晓明", &[]).is_empty());
         assert!(suggest_terms("今天下午开会", "今天上午开会", &[]).is_empty());
+    }
+
+    #[test]
+    fn parses_imported_term_lists() {
+        let entries = parse_term_list(
+            "\u{feff}Term\r\nKubernetes\r\n\r\n  Grafana , 4\r\n# comment\r\nkubernetes\r\nBeijing, China\r\n",
+        );
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].term, "Kubernetes");
+        assert_eq!(entries[0].hits, 1);
+        assert_eq!(entries[1].term, "Grafana");
+        assert_eq!(entries[1].hits, 4);
+        // A comma inside the term survives when the suffix is not a number.
+        assert_eq!(entries[2].term, "Beijing, China");
+        assert_eq!(entries[2].hits, 1);
+        // Empty input and header-only files import nothing.
+        assert!(parse_term_list("").is_empty());
+        assert!(parse_term_list("term\n\n").is_empty());
     }
 
     #[test]

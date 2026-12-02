@@ -382,6 +382,7 @@ export const api = {
   dictionaryRename: (oldTerm: string, newTerm: string) =>
     invoke<DictionaryEntry[]>("dictionary_rename", { oldTerm, newTerm }),
   dictionaryRemove: (term: string) => invoke<DictionaryEntry[]>("dictionary_remove", { term }),
+  dictionaryImport: () => invoke<{ entries: DictionaryEntry[]; added: number }>("dictionary_import"),
   updaterStatus: () => invoke<UpdaterSnapshot>("updater_status"),
   updaterCheck: () => invoke<UpdaterSnapshot>("updater_check"),
   updaterInstall: () => invoke<void>("updater_install"),
