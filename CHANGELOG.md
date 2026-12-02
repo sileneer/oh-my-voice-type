@@ -4,7 +4,7 @@ All notable changes to `oh-my-voice-type` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.5] - 2026-12-02
 
 ### Added
 - **Ask mode**: speak a question or a request and the AI answer is typed at the cursor. Pick it on Home, bind a hotkey in Settings → Modes and hotkeys, or start it from the tray. Dictation formatting, snippets and spoken commands are never applied to an answer.
@@ -40,6 +40,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Edit stored history**: history details can fix a misheard word before copying or inserting the text again. The raw transcript and every other field are kept, so *Copy original* and the dictionary suggestions still work.
 - **Learn corrected names automatically** (Settings → Personalization → Personal dictionary, off by default): when AI cleanup fixes a name, the corrected spelling is added to the dictionary without asking, so the next take hears it right.
 - **Save a dictation as a snippet**: history details can turn a good take into a voice snippet in one step — type the cue, and saying it later inserts the text exactly, without AI cleanup.
+
+### Installation notes
+- **Windows**: Download the `*-setup.exe` installer (per-user NSIS install, no admin privileges required). If SmartScreen warns about an unrecognized app, click **More info → Run anyway**.
+- **macOS**: Download the `*-universal.dmg` image and drag the app to **Applications**. Because this release is ad-hoc signed and not yet notarized by Apple, run `xattr -rd com.apple.quarantine "/Applications/oh-my-voice-type.app"` if macOS reports the app as damaged, then grant Microphone, Accessibility, and Input Monitoring permissions when prompted.
 
 ## [0.1.4] - 2026-12-01
 
