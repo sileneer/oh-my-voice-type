@@ -158,4 +158,37 @@ describe("SettingsPanel", () => {
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(screen.getByText("Qoder")).toBeInTheDocument();
   });
+
+  it("suggests apps you have dictated in for an app rule", async () => {
+    installTauriMock();
+    const settings = await api.getSettings();
+    render(
+      <SettingsPanel
+        settings={settings}
+        apiStatus={{ asr: ready, llm: ready }}
+        t={makeT("en")}
+        locale="en"
+        onSave={async () => {}}
+        onError={() => {}}
+        onChanged={async () => {}}
+        onApiStatusChanged={async () => {}}
+        section={{ id: "personalization", nonce: 0 }}
+      />,
+    );
+
+    // The rule rows are labelled through a wrapping <label>, whose accessible
+    // name also picks up the field's value, so locate the field by its list.
+    const appName = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>('input[list="app-tone-suggestions"]');
+      expect(input).not.toBeNull();
+      return input as HTMLInputElement;
+    });
+    expect(appName).toBeInTheDocument();
+    // The suggestions come from history, which loads asynchronously.
+    await waitFor(() => {
+      const options = Array.from(document.querySelectorAll<HTMLOptionElement>("#app-tone-suggestions option")).map((option) => option.value);
+      expect(options).toContain("Slack");
+      expect(options).toContain("Visual Studio Code");
+    });
+  });
 });

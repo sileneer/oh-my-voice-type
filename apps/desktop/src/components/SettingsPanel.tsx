@@ -375,6 +375,9 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
   const [entries, setEntries] = useState<DictionaryEntry[]>([]);
   const [term, setTerm] = useState("");
   const [termFilter, setTermFilter] = useState("");
+  // Apps the user has actually dictated in, so a new app rule can be picked
+  // instead of guessing the foreground app's exact name.
+  const [knownApps, setKnownApps] = useState<string[]>([]);
   const [renameEntry, setRenameEntry] = useState<DictionaryEntry | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [saving, setSaving] = useState(false);
@@ -382,6 +385,13 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
   const dirty = changed(dictation, settings.dictation);
   const loadDictionary = useCallback(async () => { try { setEntries(await api.dictionaryList()); } catch (cause) { onError(String(cause)); } }, [onError]);
   useEffect(() => { void loadDictionary(); }, [loadDictionary]);
+  useEffect(() => {
+    let cancelled = false;
+    api.historyApps()
+      .then((apps) => { if (!cancelled) setKnownApps(apps); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   // "Add" inserts an empty rule, and the backend rejects a rule without an app,
   // so a blank row made every save of this page fail. Drop fully blank rows;
   // a style without an app is flagged instead of silently discarded.
@@ -425,6 +435,9 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
   const updateTone = (index: number, patch: Partial<(typeof dictation.app_tones)[number]>) => setDictation({ ...dictation, app_tones: dictation.app_tones.map((tone, i) => i === index ? { ...tone, ...patch } : tone) });
   const termNeedle = termFilter.trim().toLowerCase();
   const shownTerms = entries.filter((entry) => entry.term.toLowerCase().includes(termNeedle));
+  // Recent apps first, then names already typed into other rules, so switching
+  // an existing rule also suggests the apps it lives next to.
+  const appSuggestions = [...new Set([...knownApps, ...dictation.app_tones.map((tone) => tone.app.trim())].filter(Boolean))];
   return (
     <div className="space-y-5">
       <Section title={t("settings.tone")} footer={<SaveBar saving={saving} dirty={dirty && !toneMissingApp} t={t} onClick={() => void save()} />}>
@@ -437,11 +450,15 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
         </div>
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-medium">{t("settings.appTone")}</h3><Button type="button" variant="outline" size="sm" onClick={addTone}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></div>
+          {appSuggestions.length > 0 && <>
+            <datalist id="app-tone-suggestions">{appSuggestions.map((name) => <option key={name} value={name} />)}</datalist>
+            <p className="text-xs text-muted-foreground">{t("settings.appToneSuggestHint")}</p>
+          </>}
           {toneMissingApp && <p className="text-xs text-destructive" role="alert">{t("settings.appToneMissingApp")}</p>}
           {dictation.app_tones.map((tone, index) => (
             <div key={index} className="space-y-2 rounded-md border border-border p-3">
               <div className="flex flex-wrap items-end gap-2">
-                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.disabled === true || tone.skip_history === true || tone.press_enter === true || tone.copy_only != null || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null || tone.mode != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
+                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} list="app-tone-suggestions" aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.disabled === true || tone.skip_history === true || tone.press_enter === true || tone.copy_only != null || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null || tone.mode != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
                 <Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field>
                 <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm">
                   <Checkbox checked={tone.skip_cleanup === true} onCheckedChange={(checked) => updateTone(index, { skip_cleanup: checked === true })} aria-label={t("settings.appToneSkipCleanup")} />
