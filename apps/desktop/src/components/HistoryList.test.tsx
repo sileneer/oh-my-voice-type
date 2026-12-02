@@ -125,6 +125,20 @@ describe("HistoryList", () => {
     expect(document.activeElement).toBe(search);
   });
 
+  it("summarizes the entries matching the filters", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    render(<HistoryList locale="en" t={makeT("en")} />);
+
+    await screen.findByText("55 dictations stored locally");
+    await user.type(screen.getByRole("textbox", { name: "Search history…" }), "standby");
+    await user.click(await screen.findByRole("button", { name: "Summarize (14)" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/Summary of 14 entries\./)).toBeInTheDocument();
+    expect(within(dialog).getByText("Written by AI from the 14 entries matching the current filters. Nothing is stored.")).toBeInTheDocument();
+  });
+
   it("highlights the search term in the list", async () => {
     installTauriMock();
     const user = userEvent.setup();

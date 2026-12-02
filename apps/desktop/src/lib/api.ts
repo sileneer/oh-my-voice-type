@@ -396,6 +396,8 @@ export const api = {
     invoke<{ entry: HistoryEntry; learned: string[] }>("history_update_text", { id, text }),
   historyReprocess: (id: string, mode: Mode, targetLanguage?: string | null, tone?: string | null) =>
     invoke<HistoryEntry>("history_reprocess", { id, mode, targetLanguage: targetLanguage ?? null, tone: tone ?? null }),
+  historySummarize: (filter: HistoryQuery) =>
+    invoke<{ text: string; entries: number }>("history_summarize", { filter }),
   historyReinsert: (id: string) => invoke<void>("history_reinsert", { id }),
   transcribeAudioFile: () => invoke<HistoryEntry | null>("transcribe_audio_file"),
   historyRetranscribe: (id: string) => invoke<HistoryEntry | null>("history_retranscribe", { id }),

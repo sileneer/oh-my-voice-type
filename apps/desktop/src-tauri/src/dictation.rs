@@ -2291,6 +2291,100 @@ async fn rewrite_in_tone(
         .ok_or_else(|| ovt_core::Error::Db("the rewritten entry was not saved".into()))
 }
 
+/// Summarize the stored entries matching `filter` with the active LLM without
+/// recording or writing a new history entry. Returns the summary text and how
+/// many entries went into it.
+pub async fn summarize_history(
+    app: &AppHandle,
+    filter: ovt_core::history::HistoryFilter,
+) -> ovt_core::Result<(String, u64)> {
+    let state = app.state::<commands::AppState>();
+    let history = state
+        .history
+        .as_ref()
+        .ok_or_else(|| ovt_core::Error::Db("history unavailable".into()))?;
+    // The prompt caps itself; reading the newest 200 keeps the query bounded.
+    let page = history.list_filtered(&ovt_core::history::HistoryFilter {
+        limit: 200,
+        offset: 0,
+        newest_first: true,
+        ..filter.clone()
+    })?;
+    let entries: Vec<_> = page
+        .entries
+        .into_iter()
+        .filter(|entry| !entry.final_text.trim().is_empty() || !entry.raw_text.trim().is_empty())
+        .collect();
+    if entries.is_empty() {
+        return Err(ovt_core::Error::Config(
+            "there is nothing to summarize yet".into(),
+        ));
+    }
+    let settings = state.config.snapshot().map_err(ovt_core::Error::Config)?;
+    let llm = build_active_llm(&settings).map_err(ovt_core::Error::Config)?;
+    let items: Vec<(String, String)> = entries
+        .iter()
+        .map(|entry| {
+            let text = if entry.final_text.trim().is_empty() {
+                entry.raw_text.clone()
+            } else {
+                entry.final_text.clone()
+            };
+            (ovt_core::history::local_minute(entry.created_at_ms), text)
+        })
+        .collect();
+    let (system, user) = ovt_core::prompt::build_summary_prompt(
+        &summary_range_label(&filter),
+        &items,
+        Some(settings.dictation.custom_instruction.as_str()),
+    );
+    let started = Instant::now();
+    let request = ovt_core::providers::CleanupRequest {
+        system,
+        user,
+        max_tokens: settings.cleanup.max_tokens.max(1024),
+        temperature: settings.cleanup.temperature,
+    };
+    let mut result = llm.complete(request.clone()).await;
+    if result
+        .as_ref()
+        .is_err_and(ovt_core::dictation::is_transient)
+    {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        result = llm.complete(request).await;
+    }
+    let text = result.map(|text| ovt_core::dictation::strip_reasoning(&text))?;
+    let text = text.trim().to_string();
+    if text.is_empty() || text == ovt_core::prompt::EMPTY_SENTINEL {
+        return Err(ovt_core::Error::ProviderResponse(
+            "the summary came back empty".into(),
+        ));
+    }
+    tracing::info!(
+        entries = entries.len(),
+        ms = started.elapsed().as_millis() as u64,
+        "summarized history"
+    );
+    Ok((text, entries.len() as u64))
+}
+
+/// The date span the summary covers, matching the active History filter.
+fn summary_range_label(filter: &ovt_core::history::HistoryFilter) -> String {
+    let day = |ms: u64| {
+        ovt_core::history::local_minute(ms)
+            .split(' ')
+            .next()
+            .unwrap_or("")
+            .to_string()
+    };
+    match (filter.from_ms.map(day), filter.to_ms.map(day)) {
+        (Some(from), Some(to)) => format!("{from} – {to}"),
+        (Some(from), None) => format!("from {from}"),
+        (None, Some(to)) => format!("until {to}"),
+        (None, None) => String::new(),
+    }
+}
+
 /// The active LLM, without requiring an ASR profile: selection translation
 /// never records audio.
 pub(crate) fn build_active_llm(settings: &Settings) -> Result<Arc<dyn LlmProvider>, String> {

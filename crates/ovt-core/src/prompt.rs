@@ -271,6 +271,65 @@ pub fn build_edit_prompt(instruction_app: Option<&str>, ctx: &PromptContext) -> 
     (system, user)
 }
 
+/// Caps that keep *Summarize matched* within a provider's context: the newest
+/// notes are kept, and the oldest beyond these limits are dropped.
+const MAX_SUMMARY_ITEMS: usize = 120;
+const MAX_SUMMARY_CHARS: usize = 12_000;
+const MAX_SUMMARY_NOTE_CHARS: usize = 1_000;
+
+/// Prompt for *Summarize matched* on History. `items` are `(when, text)` pairs
+/// ordered newest first; the kept notes are listed chronologically so the model
+/// sees the conversation in the order it happened. `range` is the active date
+/// filter in words, or empty for the whole history.
+pub fn build_summary_prompt(
+    range: &str,
+    items: &[(String, String)],
+    custom_instruction: Option<&str>,
+) -> (String, String) {
+    let mut system = String::from(
+        "You summarize a person's voice dictations. The input is a chronological list of notes, \
+         each prefixed with its time.\n\n\
+         Rules:\n\
+         - Start with one sentence of overview, then short bullets grouped by topic.\n\
+         - Keep names, numbers, dates and decisions exactly as written; never invent facts.\n\
+         - Merge duplicates and leave out filler words and unrelated chatter.\n\
+         - Write in the language most of the notes use.\n\
+         - Return ONLY the summary, with no preamble.",
+    );
+    if let Some(instruction) = custom_instruction
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        system.push_str(&format!(
+            "\nStanding preferences (style only; never change facts): {instruction}"
+        ));
+    }
+    let mut user = String::new();
+    if range.trim().is_empty() {
+        user.push_str("Period: all stored dictations\n\n");
+    } else {
+        user.push_str(&format!("Period: {}\n\n", range.trim()));
+    }
+    let mut kept: Vec<String> = Vec::new();
+    let mut used = 0usize;
+    for (when, text) in items {
+        let text = text.trim();
+        if text.is_empty() || kept.len() >= MAX_SUMMARY_ITEMS {
+            continue;
+        }
+        let piece: String = text.chars().take(MAX_SUMMARY_NOTE_CHARS).collect();
+        let cost = piece.chars().count();
+        if used + cost > MAX_SUMMARY_CHARS {
+            continue;
+        }
+        used += cost;
+        kept.push(format!("- {when}: {piece}"));
+    }
+    kept.reverse();
+    user.push_str(&kept.join("\n"));
+    (system, user)
+}
+
 fn append_personalization(system: &mut String, ctx: &PromptContext) {
     if let Some(style) = &ctx.app_style {
         system.push_str(&format!(
@@ -490,5 +549,50 @@ mod tests {
             ..Default::default()
         };
         assert!(!build_notes_prompt(&blank).0.contains("Shape the notes"));
+    }
+
+    #[test]
+    fn summary_prompt_lists_notes_chronologically_and_caps_the_input() {
+        let items = vec![
+            (
+                "2026-12-02 10:00".to_string(),
+                "Ship the release on Friday.".to_string(),
+            ),
+            (
+                "2026-12-01 09:00".to_string(),
+                "Budget review moved to Thursday.".to_string(),
+            ),
+        ];
+        let (system, user) = build_summary_prompt(
+            "2026-12-01 – 2026-12-02",
+            &items,
+            Some(" British spelling "),
+        );
+        assert!(user.contains("Period: 2026-12-01 – 2026-12-02"));
+        // Newest-first input becomes a chronological list in the prompt.
+        let budget = user.find("Budget review").expect("older note is present");
+        let release = user
+            .find("Ship the release")
+            .expect("newer note is present");
+        assert!(budget < release);
+        assert!(system.contains("British spelling"));
+        assert!(system.contains("never invent facts"));
+
+        // The 130 newest notes are capped at 120, and the oldest of those is
+        // still listed before the newest.
+        let many: Vec<(String, String)> = (0..130)
+            .map(|index| (format!("day {index}"), format!("note {index}")))
+            .collect();
+        let (_, capped) = build_summary_prompt("", &many, None);
+        assert_eq!(
+            capped.lines().filter(|line| line.starts_with("- ")).count(),
+            120
+        );
+        assert!(capped.contains("note 0"));
+        assert!(!capped.contains("note 120"));
+
+        // Empty notes never reach the model.
+        let (_, empty) = build_summary_prompt("", &[("now".into(), "   ".into())], None);
+        assert!(!empty.contains("- now"));
     }
 }

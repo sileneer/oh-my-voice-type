@@ -138,6 +138,17 @@ pub fn backup_due(last_ms: Option<u64>, now_ms: u64, days: u32) -> bool {
     }
 }
 
+/// Format a Unix millisecond timestamp as local "YYYY-MM-DD HH:MM", used by the
+/// history summary prompt so the model sees dates in the user's time zone.
+pub fn local_minute(ms: u64) -> String {
+    use chrono::TimeZone;
+    chrono::Local
+        .timestamp_millis_opt(ms.min(i64::MAX as u64) as i64)
+        .single()
+        .map(|time| time.format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_default()
+}
+
 /// Words as a reader counts them: runs of letters/digits for space-separated
 /// scripts, and one word per Chinese character or Japanese kana.
 pub fn count_words(text: &str) -> u64 {
@@ -886,6 +897,17 @@ mod tests {
         assert_eq!(count_words("don't stop-gap"), 2);
         assert_eq!(count_words("用Rust写的3个工具"), 8);
         assert_eq!(count_words("  "), 0);
+    }
+
+    #[test]
+    fn local_minute_formats_a_timestamp_for_prompts() {
+        let text = local_minute(1_700_000_000_000);
+        // "YYYY-MM-DD HH:MM" in local time; the exact hour depends on the zone.
+        assert_eq!(text.len(), 16);
+        assert_eq!(&text[4..5], "-");
+        assert_eq!(&text[10..11], " ");
+        assert_eq!(&text[13..14], ":");
+        assert_eq!(local_minute(0).len(), 16);
     }
 
     #[test]

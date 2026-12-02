@@ -309,6 +309,13 @@ export function installTauriMock() {
         return structuredClone(created);
       }
       case "history_export_audio": return false;
+      case "history_summarize": {
+        const matched = filterEntries((args.filter ?? {}) as Record<string, unknown>);
+        return {
+          text: `Summary of ${matched.length} entries.\n\n- The release is on track.`,
+          entries: matched.length,
+        };
+      }
       case "history_retranscribe": {
         const entry = activeHistory.find((item) => item.id === args.id);
         if (!entry) throw new Error("history entry not found");

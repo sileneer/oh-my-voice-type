@@ -69,6 +69,11 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const [exporting, setExporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryText, setSummaryText] = useState("");
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryEntries, setSummaryEntries] = useState(0);
   const requestId = useRef(0);
   const entriesRef = useRef(0);
   // Arrow keys move between the row buttons; the search box is the way back.
@@ -294,6 +299,24 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       }
     } catch (cause) { fail(cause); } finally { setTranscribing(false); }
   };
+  // The AI reads whatever the filters select and writes a summary; nothing is
+  // stored, so the result can be read, copied and discarded.
+  const summarize = async () => {
+    setSummaryOpen(true);
+    setSummarizing(true);
+    setSummaryError(null);
+    setSummaryText("");
+    setSummaryEntries(total);
+    try {
+      const result = await api.historySummarize(buildQuery(0));
+      setSummaryText(result.text);
+      setSummaryEntries(result.entries);
+    } catch (cause) {
+      setSummaryError(String(cause));
+    } finally {
+      setSummarizing(false);
+    }
+  };
   const addDictionary = async () => {
     if (!dictionaryTerm.trim()) return;
     try { await api.dictionaryAdd(dictionaryTerm.trim()); setDictionaryOpen(false); setDictionaryTerm(""); } catch (cause) { fail(cause); }
@@ -479,6 +502,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
         title={t("history.title")}
         description={t("history.subtitle")}
         actions={<div className="flex flex-wrap gap-2">
+          {total > 0 && <Button type="button" variant="outline" size="sm" onClick={() => void summarize()} disabled={summarizing}>
+            {summarizing ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />}{t("history.summarize", { n: total })}
+          </Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline" size="sm" disabled={exporting || total === 0}>
@@ -670,6 +696,26 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
         replacement={replacementSuggestion}
         onAddReplacement={(rule) => void addReplacement(rule)}
       />
+
+      <Dialog open={summaryOpen} onOpenChange={(open) => { if (!open) setSummaryOpen(false); }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("history.summaryTitle")}</DialogTitle>
+            <DialogDescription>{t("history.summaryHint", { n: summaryEntries })}</DialogDescription>
+          </DialogHeader>
+          {summarizing ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{t("history.summaryRunning")}</div>
+          ) : summaryError ? (
+            <p className="rounded-md border border-destructive/25 bg-destructive/10 p-3 text-sm text-destructive" role="alert">{summaryError}</p>
+          ) : (
+            <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background p-3 text-sm leading-relaxed">{summaryText}</pre>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setSummaryOpen(false)}>{t("common.close")}</Button>
+            {!summarizing && summaryText !== "" && <Button type="button" onClick={() => void copy(summaryText)}><Copy className="size-4" aria-hidden="true" />{t("history.summaryCopy")}</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>

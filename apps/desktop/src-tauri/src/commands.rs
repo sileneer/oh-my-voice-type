@@ -1098,6 +1098,25 @@ pub async fn history_reprocess(
     Ok(entry)
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct HistorySummary {
+    pub text: String,
+    pub entries: u64,
+}
+
+/// *Summarize matched* on History: one LLM pass over the entries matching the
+/// active filters. Nothing is recorded, so the summary can be read and copied.
+#[tauri::command]
+pub async fn history_summarize(
+    app: AppHandle,
+    filter: HistoryFilter,
+) -> Result<HistorySummary, String> {
+    let (text, entries) = dictation::summarize_history(&app, filter)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(HistorySummary { text, entries })
+}
+
 /// Type a stored entry into the app the user was in (*Insert again*). The
 /// History sheet is part of this app, so focus has to be handed back first;
 /// the command blocks on that hand-off and must not run on the main thread.
