@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Find a translation target by typing** (Home → Translate, Settings → Modes, app rules): the target picker is now a searchable list with a filter box, so typing “Polski”, “Deutsch” or “日本語” jumps straight to it — 100+ languages no longer mean scrolling a dropdown. App rules keep *Follow global* as the first choice.
 - **Ask about what you copied** (Settings → Modes and hotkeys → *Use the clipboard as Ask context*, off by default): when the Ask hotkey is pressed with nothing selected, the clipboard text becomes what the question refers to — copy an article, ask “summarize this”, and the reply is typed at the caret. A real selection still wins, a secure field never reads the clipboard, and the context is capped at 4,000 characters.
 - **Copy the matching takes as one block** (History → Export → *Copy as text (N)*): the entries the active filters match go to the clipboard as plain text separated by blank lines, ready to paste into a document or a chat without exporting a file. It follows the search and filters exactly like the Markdown and CSV exports.
 - **Manage a large personal dictionary** (Settings → Personalization → *Personal dictionary*): each term now shows how often it was used (`7×`), so a stale entry stands out, and a *Most used / A–Z* button switches the ordering — usage order by default, alphabetical when you are looking for a known spelling. Filtering, renaming and deleting work the same in both orders.

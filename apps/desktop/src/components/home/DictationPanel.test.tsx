@@ -66,6 +66,18 @@ describe("DictationPanel", () => {
     expect(screen.getByRole("combobox", { name: "Translate to" })).toHaveTextContent("English");
   });
 
+  it("finds a translation target by typing", async () => {
+    const user = userEvent.setup();
+    const panelProps = props({ mode: "translate" });
+    render(<DictationPanel {...panelProps} />);
+
+    await user.click(screen.getByRole("combobox", { name: "Translate to" }));
+    await user.type(screen.getByPlaceholderText("Search languages…"), "Polski");
+    await user.click(await screen.findByRole("option", { name: /Polski/ }));
+
+    expect(panelProps.onTargetChange).toHaveBeenCalledWith("Polski");
+  });
+
   it("keeps the saved tone selectable next to the language", () => {
     render(<DictationPanel {...props()} />);
     // The mock stores a hand-written tone, not a preset; it must stay visible.

@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog";
 import { PageHeader } from "./app/PageHeader";
+import LanguagePicker from "./LanguagePicker";
 import ProviderProfiles from "./ProviderProfiles";
 import { UpdatePanel } from "./UpdatePanel";
 import { searchSettings, type SettingsSearchItem } from "../lib/settings-search";
@@ -297,9 +298,14 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
           </Select>
         </Field>
         <Field label={t("settings.translationTarget")}>
-          <Select value={dictation.translate_target} onValueChange={(value) => setDictation({ ...dictation, translate_target: value })}>
-            <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{translationTargets(dictation.translate_target).map((language) => <SelectItem key={language} value={language}>{language}</SelectItem>)}</SelectContent>
-          </Select>
+          <LanguagePicker
+            value={dictation.translate_target}
+            options={translationTargets(dictation.translate_target).map((language) => ({ value: language, label: language }))}
+            onChange={(value) => setDictation({ ...dictation, translate_target: value })}
+            label={t("settings.translationTarget")}
+            placeholder={t("languagePicker.search")}
+            emptyLabel={t("languagePicker.empty")}
+          />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -572,13 +578,18 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
                   </Select>
                 </Field>
                 <Field label={t("settings.appToneTranslate")}>
-                  <Select value={tone.translate_target ?? "follow"} onValueChange={(value) => updateTone(index, { translate_target: value === "follow" ? null : value })}>
-                    <SelectTrigger className="w-48" aria-label={t("settings.appToneTranslate")}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="follow">{t("settings.appToneFollowGlobal")}</SelectItem>
-                      {translationTargets(tone.translate_target ?? dictation.translate_target).map((language) => <SelectItem key={language} value={language}>{language}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <LanguagePicker
+                    className="w-48"
+                    value={tone.translate_target ?? "follow"}
+                    options={[
+                      { value: "follow", label: t("settings.appToneFollowGlobal") },
+                      ...translationTargets(tone.translate_target ?? dictation.translate_target).map((language) => ({ value: language, label: language })),
+                    ]}
+                    onChange={(value) => updateTone(index, { translate_target: value === "follow" ? null : value })}
+                    label={t("settings.appToneTranslate")}
+                    placeholder={t("languagePicker.search")}
+                    emptyLabel={t("languagePicker.empty")}
+                  />
                 </Field>
               </div>
             </div>
