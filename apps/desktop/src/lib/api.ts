@@ -26,6 +26,8 @@ export interface AppTone {
   disabled?: boolean | null;
   /** Insert here but never store the take in local history. */
   skip_history?: boolean | null;
+  /** Press Enter after inserting here, sending a chat message right away. */
+  press_enter?: boolean | null;
 }
 
 /** Voice snippet: saying the cue inserts the saved text. */

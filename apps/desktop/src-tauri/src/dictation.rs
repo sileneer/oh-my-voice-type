@@ -888,6 +888,10 @@ async fn run_session_inner(
     let copy_only = settings
         .dictation
         .copy_only_for_app(expected_target.app_name.as_deref());
+    // An app rule can send the message right after it lands (a chat window).
+    let press_enter = settings
+        .dictation
+        .presses_enter_for_app(expected_target.app_name.as_deref());
     let insert = move |text: &str| {
         if token_for_insert.is_cancelled() {
             return Err(ovt_core::Error::Cancelled);
@@ -978,6 +982,17 @@ async fn run_session_inner(
             // the tray can undo it without guessing.
             remember_insertion(&current, &insert_text);
             update_tray(&app_for_insert);
+            // Pressing Enter is a follow-up, not part of delivery: the text is
+            // already in the field, so a blocked keystroke must not fail it.
+            if press_enter {
+                // Chat windows paste asynchronously (Chromium reads the
+                // clipboard after Ctrl+V returns); Enter too early would send
+                // an empty message.
+                std::thread::sleep(Duration::from_millis(150));
+                if let Err(error) = platform::press_enter() {
+                    tracing::warn!(%error, "could not press Enter after inserting");
+                }
+            }
             Ok(())
         }
     };

@@ -68,4 +68,38 @@ describe("SettingsPanel", () => {
 
     expect(saved[saved.length - 1]?.history.auto_recover_pending).toBe(false);
   });
+
+  it("can make one app send the message right after inserting", async () => {
+    installTauriMock();
+    const user = userEvent.setup();
+    const settings = await api.getSettings();
+    const saved: Settings[] = [];
+    render(
+      <SettingsPanel
+        settings={settings}
+        apiStatus={{ asr: ready, llm: ready }}
+        t={makeT("en")}
+        locale="en"
+        onSave={async (next) => { saved.push(next); }}
+        onError={() => {}}
+        onChanged={async () => {}}
+        onApiStatusChanged={async () => {}}
+        section={{ id: "personalization", nonce: 0 }}
+      />,
+    );
+
+    // The mock's first app rule is Slack; the others are left alone.
+    const boxes = await screen.findAllByRole("checkbox", { name: "Press Enter" });
+    await user.click(boxes[0]);
+    const personalization = document.querySelector<HTMLElement>('[data-section="personalization"]');
+    expect(personalization).not.toBeNull();
+    const dirtySave = within(personalization as HTMLElement)
+      .getAllByRole("button", { name: "Save settings" })
+      .find((button) => !(button as HTMLButtonElement).disabled);
+    expect(dirtySave).toBeDefined();
+    await user.click(dirtySave as HTMLElement);
+
+    expect(saved[saved.length - 1]?.dictation.app_tones[0]?.press_enter).toBe(true);
+    expect(saved[saved.length - 1]?.dictation.app_tones[1]?.press_enter).toBeUndefined();
+  });
 });

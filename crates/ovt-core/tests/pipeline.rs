@@ -226,6 +226,7 @@ async fn app_rule_can_skip_cleanup_entirely() {
         mode: None,
         skip_history: None,
         disabled: None,
+        press_enter: None,
     });
     let engine = engine_with_dict(asr, llm.clone(), settings, Dictionary::default());
     let mut input = DictationInput::new(speech_wav(), Mode::Dictate);
@@ -261,6 +262,7 @@ async fn app_rule_overrides_output_formatting() {
         mode: None,
         skip_history: None,
         disabled: None,
+        press_enter: None,
     });
     let engine = engine_with_dict(
         mock_asr("用Rust写了3个工具。"),
@@ -491,6 +493,7 @@ async fn app_rule_overrides_the_recognition_language() {
         mode: None,
         skip_history: None,
         disabled: None,
+        press_enter: None,
     });
     let engine = engine_with_dict(asr.clone(), llm, settings.clone(), Dictionary::default());
     let mut input = DictationInput::new(speech_wav(), Mode::Dictate);

@@ -384,6 +384,11 @@ pub struct AppTone {
     /// local transcript of. The text is still inserted.
     #[serde(default)]
     pub skip_history: Option<bool>,
+    /// `Some(true)` presses Enter after this app receives the text, so a chat
+    /// window sends the message without a second keypress. Off by default:
+    /// Enter is destructive in some apps.
+    #[serde(default)]
+    pub press_enter: Option<bool>,
 }
 
 impl DictationSettings {
@@ -432,6 +437,13 @@ impl DictationSettings {
     pub fn skips_history_for_app(&self, app_name: Option<&str>) -> bool {
         self.rule_for_app(app_name)
             .is_some_and(|tone| tone.skip_history == Some(true))
+    }
+
+    /// Whether Enter is pressed after the text reaches this app, which sends a
+    /// chat message without another keypress. Only an explicit rule enables it.
+    pub fn presses_enter_for_app(&self, app_name: Option<&str>) -> bool {
+        self.rule_for_app(app_name)
+            .is_some_and(|tone| tone.press_enter == Some(true))
     }
 
     /// Settings used by [`crate::postprocess::format_output`] for one target
@@ -1696,6 +1708,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: None,
+            press_enter: None,
         });
         settings.dictation.app_tones.push(AppTone {
             app: "slack".into(),
@@ -1710,6 +1723,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: None,
+            press_enter: None,
         });
         assert!(settings.validate().is_err());
         settings.dictation.app_tones.pop();
@@ -1759,6 +1773,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: None,
+            press_enter: None,
         });
         assert_eq!(
             settings.dictation.tone_for_app(Some("Slack")),
@@ -1779,6 +1794,7 @@ mod tests {
                 mode: None,
                 skip_history: None,
                 disabled: None,
+                press_enter: None,
             },
             AppTone {
                 app: "notepad".into(),
@@ -1793,6 +1809,7 @@ mod tests {
                 mode: None,
                 skip_history: None,
                 disabled: None,
+                press_enter: None,
             },
         ];
         assert_eq!(
@@ -1832,6 +1849,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: None,
+            press_enter: None,
         }];
         let slack = settings.dictation.formatting_for_app(Some("Slack"));
         assert!(!slack.cjk_spacing);
@@ -1870,6 +1888,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: None,
+            press_enter: None,
         }];
         assert_eq!(
             settings
@@ -1914,6 +1933,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: None,
+            press_enter: None,
         }];
         assert_eq!(
             settings.dictation.translate_target_for_app(Some("WeChat")),
@@ -1944,6 +1964,7 @@ mod tests {
             mode: Some(SessionMode::Notes),
             skip_history: None,
             disabled: None,
+            press_enter: None,
         }];
         assert_eq!(
             settings.dictation.mode_for_app(Some("Obsidian")),
@@ -1995,6 +2016,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: None,
+            press_enter: None,
         }];
         // The rule turns typing back on for one app while everything else
         // stays on the clipboard.
@@ -2022,6 +2044,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: Some(true),
+            press_enter: None,
         }];
         assert!(settings.dictation.is_disabled_for_app(Some("Bitwarden")));
         // Only the named app is paused; every other window still dictates.
@@ -2049,12 +2072,40 @@ mod tests {
             mode: None,
             skip_history: Some(true),
             disabled: None,
+            press_enter: None,
         }];
         assert!(settings.dictation.skips_history_for_app(Some("Journal")));
         assert!(!settings.dictation.skips_history_for_app(Some("Slack")));
         // Turning the rule off stores history again.
         settings.dictation.app_tones[0].skip_history = None;
         assert!(!settings.dictation.skips_history_for_app(Some("Journal")));
+    }
+
+    #[test]
+    fn app_rule_can_send_after_inserting() {
+        let mut settings = Settings::default();
+        // Never by default: Enter is destructive in plenty of apps.
+        assert!(!settings.dictation.presses_enter_for_app(Some("Slack")));
+        assert!(!settings.dictation.presses_enter_for_app(None));
+        settings.dictation.app_tones = vec![AppTone {
+            app: "slack".into(),
+            style: String::new(),
+            skip_cleanup: None,
+            copy_only: None,
+            cjk_spacing: None,
+            drop_trailing_period: None,
+            language: None,
+            punctuation_style: None,
+            translate_target: None,
+            mode: None,
+            skip_history: None,
+            disabled: None,
+            press_enter: Some(true),
+        }];
+        assert!(settings.dictation.presses_enter_for_app(Some("Slack")));
+        assert!(!settings.dictation.presses_enter_for_app(Some("Notepad")));
+        settings.dictation.app_tones[0].press_enter = Some(false);
+        assert!(!settings.dictation.presses_enter_for_app(Some("Slack")));
     }
 
     #[test]
@@ -2168,6 +2219,7 @@ mod tests {
             mode: None,
             skip_history: None,
             disabled: None,
+            press_enter: None,
         });
         legacy.dictation.translate_target = "Chinese".into();
         legacy.asr = LegacyAsrSettings {

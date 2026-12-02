@@ -43,7 +43,7 @@ use windows::Win32::UI::Accessibility::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_INSERT, VK_SHIFT, VK_V,
+    VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_INSERT, VK_RETURN, VK_SHIFT, VK_V,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetClassNameW, GetForegroundWindow, GetMessageW,
@@ -524,6 +524,20 @@ pub fn delete_backwards(count: usize) -> Result<()> {
         if remaining > 0 {
             std::thread::sleep(Duration::from_millis(15));
         }
+    }
+    Ok(())
+}
+
+/// Press Enter once in the focused window. Used by an app rule that sends a
+/// chat message right after dictating into it.
+pub fn press_enter() -> Result<()> {
+    ensure_not_elevated()?;
+    let inputs = [key_input(VK_RETURN.0, false), key_input(VK_RETURN.0, true)];
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    if sent != inputs.len() as u32 {
+        return Err(ovt_core::Error::Insert(
+            "the focused window blocks simulated input (elevated app?)".into(),
+        ));
     }
     Ok(())
 }

@@ -241,6 +241,23 @@ pub fn delete_backwards(count: usize) -> Result<()> {
     }
 }
 
+/// Press Enter once in the focused app. An app rule uses this to send a chat
+/// message right after the dictation lands there.
+pub fn press_enter() -> Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::press_enter()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::press_enter()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        Err(ovt_core::Error::Unsupported("keyboard playback".into()))
+    }
+}
+
 pub fn set_session_active(active: bool) {
     #[cfg(target_os = "windows")]
     {

@@ -327,6 +327,21 @@ pub fn delete_backwards(count: usize) -> Result<()> {
     Ok(())
 }
 
+/// Press Return once in the frontmost app (kVK_Return = 36). Used by an app
+/// rule that sends a chat message right after dictating into it.
+pub fn press_enter() -> Result<()> {
+    use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
+
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+        .map_err(|_| ovt_core::Error::Insert("CGEventSource creation failed".into()))?;
+    for down in [true, false] {
+        let ev = core_graphics::event::CGEvent::new_keyboard_event(source.clone(), 36, down)
+            .map_err(|_| ovt_core::Error::Insert("CGEvent creation failed".into()))?;
+        ev.post(core_graphics::event::CGEventTapLocation::HID);
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Foreground context
 // ---------------------------------------------------------------------------

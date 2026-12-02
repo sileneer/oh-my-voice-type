@@ -382,7 +382,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
   // "Add" inserts an empty rule, and the backend rejects a rule without an app,
   // so a blank row made every save of this page fail. Drop fully blank rows;
   // a style without an app is flagged instead of silently discarded.
-  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.disabled === true || tone.skip_history === true || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null));
+  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.disabled === true || tone.skip_history === true || tone.press_enter === true || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null));
   const save = async () => {
     if (toneMissingApp) return;
     setSaving(true);
@@ -436,7 +436,7 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
           {dictation.app_tones.map((tone, index) => (
             <div key={index} className="space-y-2 rounded-md border border-border p-3">
               <div className="flex flex-wrap items-end gap-2">
-                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.disabled === true || tone.skip_history === true || tone.copy_only != null || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null || tone.mode != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
+                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.disabled === true || tone.skip_history === true || tone.press_enter === true || tone.copy_only != null || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null || tone.mode != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
                 <Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field>
                 <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm">
                   <Checkbox checked={tone.skip_cleanup === true} onCheckedChange={(checked) => updateTone(index, { skip_cleanup: checked === true })} aria-label={t("settings.appToneSkipCleanup")} />
@@ -449,6 +449,10 @@ function PersonalizationSettings({ settings, t, onSave, onError }: Pick<Props, "
                 <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm" title={t("settings.appToneSkipHistoryHint")}>
                   <Checkbox checked={tone.skip_history === true} onCheckedChange={(checked) => updateTone(index, { skip_history: checked === true })} aria-label={t("settings.appToneSkipHistory")} />
                   {t("settings.appToneSkipHistory")}
+                </label>
+                <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm" title={t("settings.appTonePressEnterHint")}>
+                  <Checkbox checked={tone.press_enter === true} onCheckedChange={(checked) => updateTone(index, { press_enter: checked === true })} aria-label={t("settings.appTonePressEnter")} />
+                  {t("settings.appTonePressEnter")}
                 </label>
                 <Button type="button" variant="ghost" size="icon" aria-label={t("common.delete")} onClick={() => setDictation({ ...dictation, app_tones: dictation.app_tones.filter((_, i) => i !== index) })}><X className="size-4" /></Button>
               </div>
