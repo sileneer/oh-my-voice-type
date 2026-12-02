@@ -209,7 +209,12 @@ export function installTauriMock() {
       case "import_history_backup": return { imported: 2, skipped: 1, terms: 3 };
       case "copy_text": return undefined;
       case "pending_list": return structuredClone(pending);
-      case "pending_retry":
+      case "pending_retry": {
+        const index = pending.findIndex((task) => task.id === args.id);
+        if (index >= 0) pending.splice(index, 1);
+        void emit("pending:changed", { count: pending.length });
+        return undefined;
+      }
       case "pending_copy": return undefined;
       // Like the backend, deletes emit `pending:changed` so every count updates.
       case "pending_discard": {

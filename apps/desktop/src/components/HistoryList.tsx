@@ -53,6 +53,7 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [replacementSuggestion, setReplacementSuggestion] = useState<Replacement | null>(null);
   const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
+  const [retryingAll, setRetryingAll] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const requestId = useRef(0);
@@ -242,6 +243,31 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
       await loadPending();
     }
   };
+  // After an outage several recordings can be waiting at once; retrying them
+  // one by one is busywork. Sequential on purpose: each retry hits the same
+  // providers and the queue stays small.
+  const retryAllPending = async () => {
+    if (retryingAll) return;
+    const retryable = pending.filter((record) => record.has_audio || (record.final_text || record.raw_text) !== "");
+    if (retryable.length === 0) return;
+    setRetryingAll(true);
+    let failed = 0;
+    for (const record of retryable) {
+      try {
+        await api.pendingRetry(record.id);
+      } catch {
+        failed += 1;
+      }
+    }
+    setRetryingAll(false);
+    await load();
+    await loadPending();
+    if (failed > 0) {
+      notify.error(t("history.pendingRetryAllFailed", { n: failed }));
+    } else {
+      notify.success(t("history.pendingRetryAllDone"));
+    }
+  };
   // Dictionary entries are words, not whole sentences: offer the text the user
   // highlighted in the details sheet, otherwise start empty.
   const openDictionary = () => {
@@ -359,7 +385,14 @@ export default function HistoryList({ locale, t, hotkey = "right-alt" }: { local
 
       {pending.length > 0 && (
         <section className="mt-6">
-          <h2 className="mb-3 text-sm font-semibold">{t("history.pendingTitle")}</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t("history.pendingTitle")}</h2>
+            {pending.filter((record) => record.has_audio || (record.final_text || record.raw_text) !== "").length > 1 && (
+              <Button type="button" variant="outline" size="sm" onClick={() => void retryAllPending()} disabled={retryingAll}>
+                {retryingAll ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <RotateCcw className="size-4" aria-hidden="true" />}{t("history.pendingRetryAll")}
+              </Button>
+            )}
+          </div>
           <div className="flex flex-col gap-2">
             {pending.map((record) => {
               const text = record.final_text || record.raw_text;
