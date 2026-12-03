@@ -4,7 +4,7 @@ All notable changes to `oh-my-voice-type` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.5] - 2026-12-03
 
 ### Added
 - **Pause from Home** (Home → *Pause for…*): the same timed pause as the tray menu — 30 minutes, 1 hour or 2 hours — without opening the menu bar, and the existing banner still says when it ends and offers Resume. A manual pause or resume from any surface replaces the timer.
@@ -26,10 +26,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Summarize a filtered batch of history** (History → *Summarize (N)*): the active filters choose the entries and the active LLM writes one compact summary — a one-sentence overview plus topic bullets, with names, numbers and dates kept — shown in a dialog that can be copied or typed into the app you came from. Nothing is recorded, the prompt keeps the newest notes when a batch is huge, and a missing LLM is reported in the dialog instead of failing silently.
 - **Keyboard navigation in History**: ↓ from the search box drops into the results, ↑/↓ move between entries, Home/End jump to the first or last, and Escape returns to search. Enter still opens the entry, and every action button keeps its normal Tab order.
 - **Pause dictation from a hotkey** (Settings → Modes and hotkeys → *Pause dictation hotkey*, unbound by default): one key switches voice input off and back on, exactly like the tray item and the Home banner, so a meeting can be paused without opening a menu. The pause is still not saved, so restarting the app starts dictating again.
-
-## [0.1.5] - 2026-12-02
-
-### Added
 - **A recent-results palette on a hotkey** (Settings → Modes and hotkeys → *Recent results hotkey*, unbound by default): the newest takes open in a small always-on-top list over any app — type to filter, move with ↑↓, press Enter to type the chosen result where the palette was opened, ⌘/Ctrl+C to copy it, or Esc to close. The list refreshes each time it opens, closes when you click elsewhere, and stays quiet while a recording is running. The tray's *Recent results* submenu ends with *Browse all…*; the palette can pin a result against retention cleanup and delete a wrong one with an inline *Undo*, all without opening History.
 - **Pick an exact date range in History**: the date filter now offers *Last 30 days* and *Custom range* with start and end date pickers (either side may be left open), and the range drives export, *Pin matched* and *Delete matched* like every other filter. The end day is inclusive.
 - **Carry your personalization to another machine** (Settings → Personalization → *Export pack* / *Import pack*): voice snippets, text replacement rules and app rules travel as one small JSON file, without history, recordings or provider keys. Importing merges instead of replacing — a cue, replacement source or app that already exists locally keeps the local version — and the toast reports how much came in.
@@ -132,6 +128,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Edit stored history**: history details can fix a misheard word before copying or inserting the text again. The raw transcript and every other field are kept, so *Copy original* and the dictionary suggestions still work.
 - **Learn corrected names automatically** (Settings → Personalization → Personal dictionary, off by default): when AI cleanup fixes a name, the corrected spelling is added to the dictionary without asking, so the next take hears it right.
 - **Save a dictation as a snippet**: history details can turn a good take into a voice snippet in one step — type the cue, and saying it later inserts the text exactly, without AI cleanup.
+
+### Fixed
+- **Privacy retention**: selecting *Don't save history* now saves `0` instead of falling back to *Keep forever*.
+- **Recent-results palette**: granted Tauri window/event permissions to the `recents` window, moved focus-yield off the main thread, preserved the active search query on undo, matched raw transcripts as well as cleaned text, and stopped `Enter`/`Ctrl+C` from hijacking focused buttons or text selections.
+- **Audio playback in bundled builds**: added `media-src 'self' blob:` to the CSP so retained WAV playback works outside dev mode.
+- **Hotkeys and focus**: Escape now cancels an active recording on Windows even when one-shot action hotkeys are bound; macOS `delete_backwards` and `press_enter` clear held modifier flags; hotkey deduplication is case-insensitive.
+- **Local keyless servers**: model discovery and profile testing now work without an API key for loopback endpoints.
+- **History and settings**: escaped SQLite `LIKE` wildcards (`%`, `_`) in history search and batch deletion; raised the saved recording-length clamp to 3600 seconds; populated password-field detection in foreground capture; respected per-app rules in selection translation and app-redirected Ask sessions; fixed `HistoryDetailSheet` reprocessing loading states and upgraded its translate dialog to the searchable language picker.
 
 ### Installation notes
 - **Windows**: Download the `*-setup.exe` installer (per-user NSIS install, no admin privileges required). If SmartScreen warns about an unrecognized app, click **More info → Run anyway**.

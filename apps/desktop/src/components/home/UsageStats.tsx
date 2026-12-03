@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type DailyUsage, type HistoryStats, type SessionState, type UsageBreakdown } from "@/lib/api";
+import { api, events, type DailyUsage, type HistoryStats, type SessionState, type UsageBreakdown } from "@/lib/api";
 import type { Locale, MessageKey, TFunc } from "@/i18n";
 import { minutesSaved, startOfLocalDay } from "@/lib/format";
 
@@ -32,8 +32,21 @@ export function UsageStats({ session, locale, t }: { session: SessionState; loca
       setBreakdown(null);
     }
   }, []);
-  // Reload whenever a session ends (the state changes back to idle).
+  // Reload whenever a session ends, a quick action finishes, or a pending take recovers.
   useEffect(() => { if (session === "idle") void load(); }, [load, session]);
+  useEffect(() => {
+    let active = true;
+    const unlisteners: Array<() => void> = [];
+    const track = (promise: Promise<() => void>) => {
+      void promise.then((u) => {
+        if (active) unlisteners.push(u);
+        else u();
+      });
+    };
+    track(events.onSessionOutcome(() => void load()));
+    track(events.onPendingChanged(() => void load()));
+    return () => { active = false; unlisteners.forEach((u) => u()); };
+  }, [load]);
   if (!stats || stats.sessions === 0) return null;
 
   const number = new Intl.NumberFormat(locale);

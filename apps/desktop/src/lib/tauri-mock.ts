@@ -89,6 +89,7 @@ let activeMockSession: string | null = null;
 let createdHistoryIds = 0;
 /** Mirrors the runtime pause switch; not part of settings. */
 let dictationPaused = new URLSearchParams(window.location.search).get("paused") === "1";
+let dictationPauseUntil: number | null = null;
 const cancelledSessions = new Set<string>();
 
 /** Same word counting as the backend: CJK characters count one word each. */
@@ -157,7 +158,7 @@ export function installTauriMock() {
       (!query || entry.final_text.toLowerCase().includes(query) || entry.raw_text.toLowerCase().includes(query)) &&
       (!mode || entry.mode === mode) && (!delivery || entry.delivery_status === delivery) &&
       (!appName || entry.app_name === appName) &&
-      (!pinned || entry.pinned) && entry.created_at_ms >= from && entry.created_at_ms <= to,
+      (!pinned || entry.pinned) && entry.created_at_ms >= from && entry.created_at_ms < to,
     );
   };
   mockIPC((command, payload) => {
@@ -467,7 +468,13 @@ export function installTauriMock() {
         return undefined;
       }
       case "dictionary_list": return [{ term: "Qoder", hits: 7 }, { term: "WebView2", hits: 2 }, { term: "standby power", hits: 1 }];
-      case "dictation_pause_for": return true;
+      case "dictation_pause_for": {
+        const minutes = typeof args.minutes === "number" ? args.minutes : 60;
+        dictationPaused = true;
+        dictationPauseUntil = Date.now() + minutes * 60_000;
+        void emit("dictation:paused", { paused: true });
+        return true;
+      }
       case "dictionary_import": {
         const entries = [{ term: "Qoder" }, { term: "WebView2" }, { term: "standby power" }, { term: "Kubernetes" }];
         return { entries, added: 1 };
@@ -531,9 +538,10 @@ export function installTauriMock() {
       case "dictation_paused":
         return dictationPaused;
       case "dictation_pause_until":
-        return null;
+        return dictationPauseUntil;
       case "set_dictation_paused": {
         dictationPaused = args.paused === true;
+        if (!dictationPaused) dictationPauseUntil = null;
         void emit("dictation:paused", { paused: dictationPaused });
         return dictationPaused;
       }

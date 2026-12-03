@@ -318,15 +318,40 @@ impl DictationEngine {
             });
         }
 
+        // A take that is only "scratch that" / "撤销" takes back the previous
+        // insertion without spending an LLM round trip (and without Notes mode
+        // wrapping it in a bullet).
+        if input.allow_scratch_command
+            && matches!(input.mode, Mode::Dictate | Mode::Notes)
+            && crate::postprocess::is_scratch_command(&raw_text)
+        {
+            return self.deliver(
+                id,
+                raw_text.clone(),
+                raw_text,
+                input,
+                started,
+                asr_ms,
+                None,
+                Vec::new(),
+                insert,
+                on_stage,
+            );
+        }
+
         // A dictation that is only a snippet cue inserts the saved text as is,
-        // without an LLM round trip that could reword the cue. Placeholders are
-        // still filled in, so "today" can insert the date.
+        // without an LLM round trip that could reword the cue. Replacements and
+        // placeholders still apply, so "today" can insert the date.
         if input.mode == Mode::Dictate {
             if let Some(text) =
                 crate::postprocess::whole_snippet(&self.settings.dictation.snippets, &raw_text)
             {
-                let final_text = crate::postprocess::expand_placeholders(
+                let replaced = crate::postprocess::apply_replacements(
+                    &self.settings.dictation.replacements,
                     text,
+                );
+                let final_text = crate::postprocess::expand_placeholders(
+                    &replaced,
                     &crate::postprocess::PlaceholderValues::now(),
                 );
                 return self.deliver(
@@ -613,10 +638,12 @@ impl DictationEngine {
                 None
             },
             selection: input.selection.clone(),
-            app_style: self
-                .settings
-                .dictation
-                .tone_for_app(input.app_name.as_deref()),
+            app_style: self.settings.dictation.tone_for_app(
+                input
+                    .apply_app_rules
+                    .then_some(input.app_name.as_deref())
+                    .flatten(),
+            ),
             custom_instruction: Some(self.settings.dictation.custom_instruction.clone()),
             notes_template: Some(self.settings.dictation.notes_template.clone()),
             dictionary: self.dictionary.prompt_terms(),

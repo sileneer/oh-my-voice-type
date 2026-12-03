@@ -318,6 +318,7 @@ pub fn delete_backwards(count: usize) -> Result<()> {
         for down in [true, false] {
             let ev = core_graphics::event::CGEvent::new_keyboard_event(source.clone(), 51, down)
                 .map_err(|_| ovt_core::Error::Insert("CGEvent creation failed".into()))?;
+            ev.set_flags(core_graphics::event::CGEventFlags::CGEventFlagNull);
             ev.post(core_graphics::event::CGEventTapLocation::HID);
         }
         if index % 64 == 63 {
@@ -337,6 +338,7 @@ pub fn press_enter() -> Result<()> {
     for down in [true, false] {
         let ev = core_graphics::event::CGEvent::new_keyboard_event(source.clone(), 36, down)
             .map_err(|_| ovt_core::Error::Insert("CGEvent creation failed".into()))?;
+        ev.set_flags(core_graphics::event::CGEventFlags::CGEventFlagNull);
         ev.post(core_graphics::event::CGEventTapLocation::HID);
     }
     Ok(())
@@ -366,6 +368,30 @@ impl ContextProvider for MacContext {
         }
         info.accessibility_ok = accessibility_trusted();
         info
+    }
+
+    fn capture(&self) -> Result<TargetInfo> {
+        let mut info = self.target();
+        if info.accessibility_ok {
+            if let Some(pid) = info.process_id.and_then(|value| i32::try_from(value).ok()) {
+                unsafe {
+                    let application = AXUIElementCreateApplication(pid);
+                    if !application.is_null() {
+                        if let Ok(focused) = focused_element(application) {
+                            if !focused.is_null() {
+                                let role = ax_string(focused, "AXRole").unwrap_or_default();
+                                let subrole = ax_string(focused, "AXSubrole").unwrap_or_default();
+                                info.secure_field =
+                                    role.contains("Secure") || subrole.contains("Secure");
+                                CFRelease(focused as CFTypeRef);
+                            }
+                        }
+                        CFRelease(application as CFTypeRef);
+                    }
+                }
+            }
+        }
+        Ok(info)
     }
 
     fn capture_selection(&self) -> Result<TargetInfo> {

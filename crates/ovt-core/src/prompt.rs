@@ -314,13 +314,16 @@ pub fn build_summary_prompt(
     let mut used = 0usize;
     for (when, text) in items {
         let text = text.trim();
-        if text.is_empty() || kept.len() >= MAX_SUMMARY_ITEMS {
+        if text.is_empty() {
             continue;
+        }
+        if kept.len() >= MAX_SUMMARY_ITEMS {
+            break;
         }
         let piece: String = text.chars().take(MAX_SUMMARY_NOTE_CHARS).collect();
         let cost = piece.chars().count();
         if used + cost > MAX_SUMMARY_CHARS {
-            continue;
+            break;
         }
         used += cost;
         kept.push(format!("- {when}: {piece}"));

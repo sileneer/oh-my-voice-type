@@ -26,6 +26,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { PageHeader } from "./app/PageHeader";
 import { EmptyState } from "./app/EmptyState";
+import LanguagePicker from "./LanguagePicker";
 
 /** Tone choices for "rewrite this entry"; the label is also the instruction. */
 const REWRITE_TONES: MessageKey[] = [
@@ -124,10 +125,10 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     const now = new Date();
     // Local midnight for a picked calendar day; an unparsable value means the
     // user has not finished typing, so that side stays unbounded.
-    const dayStart = (value: string) => {
+    const dayStart = (value: string, dayOffset = 0) => {
       const [year, month, day] = value.split("-").map(Number);
       if (!year || !month || !day) return null;
-      const date = new Date(year, month - 1, day);
+      const date = new Date(year, month - 1, day + dayOffset);
       return Number.isNaN(date.getTime()) ? null : date.getTime();
     };
     const from = dateRange === "today"
@@ -136,10 +137,10 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
       : dateRange === "month" ? now.getTime() - 30 * 24 * 60 * 60 * 1000
       : dateRange === "custom" ? dayStart(customFrom)
       : null;
-    // A custom range includes the whole "to" day, so tomorrow is exclusive.
-    const customEnd = dateRange === "custom" && customTo ? dayStart(customTo) : null;
+    // A custom range includes the whole "to" day, so tomorrow's local midnight
+    // is exclusive (DST-safe across 23h/25h days).
     const to = dateRange === "custom"
-      ? (customEnd === null ? null : customEnd + 24 * 60 * 60 * 1000)
+      ? (customTo ? dayStart(customTo, 1) : null)
       : dateRange === "all" ? null : now.getTime();
     return {
       limit: PAGE_SIZE,
@@ -301,7 +302,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   };
   // The AI reads whatever the filters select and writes a summary; nothing is
   // stored, so the result can be read, copied and discarded.
+  const summaryRequestId = useRef(0);
   const summarize = async () => {
+    const id = ++summaryRequestId.current;
     setSummaryOpen(true);
     setSummarizing(true);
     setSummaryError(null);
@@ -309,12 +312,13 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     setSummaryEntries(total);
     try {
       const result = await api.historySummarize(buildQuery(0));
+      if (id !== summaryRequestId.current) return;
       setSummaryText(result.text);
       setSummaryEntries(result.entries);
     } catch (cause) {
-      setSummaryError(String(cause));
+      if (id === summaryRequestId.current) setSummaryError(String(cause));
     } finally {
-      setSummarizing(false);
+      if (id === summaryRequestId.current) setSummarizing(false);
     }
   };
   const insertSummary = async () => {
@@ -479,13 +483,12 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     setExporting(true);
     try {
       const all = await collectAllEntries();
-      const text = all
+      const texts = all
         .map((entry) => entry.final_text || entry.raw_text)
-        .filter((value) => value.trim() !== "")
-        .join("\n\n");
-      if (!text) return;
-      await api.copyText(text);
-      notify.success(t("history.copiedEntries", { n: all.length }));
+        .filter((value) => value.trim() !== "");
+      if (texts.length === 0) return;
+      await api.copyText(texts.join("\n\n"));
+      notify.success(t("history.copiedEntries", { n: texts.length }));
     } catch (cause) {
       fail(cause);
     } finally {
@@ -714,8 +717,8 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
         onDelete={(entry) => setDeleteTarget(entry)}
         onReinsert={(entry) => void reinsert(entry)}
         onUpdateText={updateText}
-        onReprocess={(entry, nextMode, targetLanguage, tone) => void reprocess(entry, nextMode, targetLanguage, tone)}
-        onRetranscribe={(entry) => void retranscribe(entry)}
+        onReprocess={reprocess}
+        onRetranscribe={retranscribe}
         defaultTarget={defaultTarget}
         onExportAudio={(id) => void exportAudio(id)}
         onDeleteAudio={(entry) => void deleteAudio(entry)}
@@ -787,8 +790,8 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   onDelete: (entry: HistoryEntry) => void;
   onReinsert: (entry: HistoryEntry) => void;
   onUpdateText: (entry: HistoryEntry, text: string) => Promise<boolean>;
-  onReprocess: (entry: HistoryEntry, mode: Mode, targetLanguage?: string | null, tone?: string | null) => void;
-  onRetranscribe: (entry: HistoryEntry) => void;
+  onReprocess: (entry: HistoryEntry, mode: Mode, targetLanguage?: string | null, tone?: string | null) => Promise<void>;
+  onRetranscribe: (entry: HistoryEntry) => Promise<void>;
   defaultTarget?: string;
   onExportAudio: (id: string) => void;
   onDeleteAudio: (entry: HistoryEntry) => void;
@@ -863,12 +866,21 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
   };
   const entryMode: Mode = entry?.mode === "translate" || entry?.mode === "ask" || entry?.mode === "notes" ? entry.mode : "dictate";
   const runReprocess = async (mode: Mode, targetLanguage?: string | null, tone?: string | null) => {
-    if (!entry) return;
+    if (!entry || reprocessing) return;
     setReprocessing(true);
     try {
       await onReprocess(entry, mode, targetLanguage, tone);
       setTranslateOpen(false);
       setToneOpen(false);
+    } finally {
+      setReprocessing(false);
+    }
+  };
+  const runRetranscribe = async () => {
+    if (!entry || reprocessing) return;
+    setReprocessing(true);
+    try {
+      await onRetranscribe(entry);
     } finally {
       setReprocessing(false);
     }
@@ -973,7 +985,7 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
                   <Sparkles aria-hidden="true" />{t("history.reprocessTone")}
                 </DropdownMenuItem>
                 {entry.audio_path && (
-                  <DropdownMenuItem disabled={reprocessing} onSelect={() => onRetranscribe(entry)}>
+                  <DropdownMenuItem disabled={reprocessing} onSelect={() => void runRetranscribe()}>
                     <FileAudio aria-hidden="true" />{t("history.retranscribe")}
                   </DropdownMenuItem>
                 )}
@@ -993,10 +1005,14 @@ function HistoryDetailSheet({ entry, locale, t, onClose, onCopy, onDelete, onRei
                 <DialogTitle>{t("history.reprocessDialogTitle")}</DialogTitle>
                 <DialogDescription>{t("history.reprocessDialogHint")}</DialogDescription>
               </DialogHeader>
-              <Select value={translateTarget} onValueChange={setTranslateTarget}>
-                <SelectTrigger aria-label={t("home.translateTarget")}><SelectValue /></SelectTrigger>
-                <SelectContent>{translationTargets(translateTarget).map((language) => <SelectItem key={language} value={language}>{language}</SelectItem>)}</SelectContent>
-              </Select>
+              <LanguagePicker
+                value={translateTarget}
+                onChange={setTranslateTarget}
+                options={translationTargets(translateTarget).map((language) => ({ value: language, label: language }))}
+                label={t("home.translateTarget")}
+                placeholder={t("languagePicker.search")}
+                emptyLabel={t("languagePicker.empty")}
+              />
               <DialogFooter>
                 <Button type="button" variant="outline" size="sm" onClick={() => setTranslateOpen(false)} disabled={reprocessing}>{t("common.cancel")}</Button>
                 <Button type="button" size="sm" onClick={() => void runReprocess("translate", translateTarget)} disabled={reprocessing}>

@@ -83,27 +83,40 @@ export default function App() {
   }, [refreshPaused, refreshPending, refreshPermissions, refreshSettings, refreshStatus]);
 
   useEffect(() => {
+    let active = true;
     const unlisteners: Array<() => void> = [];
+    const track = (promise: Promise<() => void>) => {
+      void promise.then((u) => {
+        if (active) unlisteners.push(u);
+        else u();
+      });
+    };
     // Backend messages are English; translate the known ones for the UI locale.
     const localized = (message: string) => {
       const current = resolveLocale(localeRef.current);
       return localizeMessage(message, current, makeT(current));
     };
-    void events.onSessionWarning((message) => notify.warning(localized(message))).then((u) => unlisteners.push(u));
-    void events.onSessionError((message) => notify.error(localized(message))).then((u) => unlisteners.push(u));
+    track(events.onSessionWarning((message) => notify.warning(localized(message))));
+    track(events.onSessionError((message) => notify.error(localized(message))));
     // The learn-selection hotkey runs outside the app; confirm it in the UI so
     // the user knows the term was actually saved.
-    void events.onDictionaryLearned((term) => {
+    track(events.onDictionaryLearned((term) => {
       if (!term) return;
       const t = makeT(resolveLocale(localeRef.current));
       notify.success(t("settings.dictionaryLearned", { term }));
-    }).then((u) => unlisteners.push(u));
-    void events.onSettingsChanged((next) => {
-      setSettings(next);
-      setMode(next.dictation.default_mode ?? "dictate");
-      setTargetLanguage(next.dictation.translate_target || "English");
-    }).then((u) => unlisteners.push(u));
-    void events.onSessionState((event) => {
+    }));
+    track(events.onSettingsChanged((next) => {
+      setSettings((prev) => {
+        if (!prev || prev.dictation.default_mode !== next.dictation.default_mode) {
+          setMode(next.dictation.default_mode ?? "dictate");
+        }
+        if (!prev || prev.dictation.translate_target !== next.dictation.translate_target) {
+          setTargetLanguage(next.dictation.translate_target || "English");
+        }
+        return next;
+      });
+    }));
+    track(events.onSessionState((event) => {
       if (event.session_id) {
         if (event.state === "starting") activeSessionId.current = event.session_id;
         else if (activeSessionId.current && event.session_id !== activeSessionId.current) return;
@@ -112,25 +125,25 @@ export default function App() {
       setSession(valid.includes(event.state as SessionState) ? event.state as SessionState : "idle");
       if (event.state === "error" && event.message) notify.error(localized(event.message));
       if (event.state === "idle") { activeSessionId.current = null; setLevel(0); void refreshPending(); }
-    }).then((u) => unlisteners.push(u));
-    void events.onSessionLevel((value) => setLevel(value)).then((u) => unlisteners.push(u));
-    void events.onSessionOutcome(() => { activeSessionId.current = null; setLevel(0); void refreshPending(); }).then((u) => unlisteners.push(u));
-    void events.onPendingChanged(() => void refreshPending()).then((u) => unlisteners.push(u));
+    }));
+    track(events.onSessionLevel((value) => setLevel(value)));
+    track(events.onSessionOutcome(() => { activeSessionId.current = null; setLevel(0); void refreshPending(); }));
+    track(events.onPendingChanged(() => void refreshPending()));
     // A take that failed earlier was retried in the background. It is stored as
     // needs review rather than typed anywhere, so point at History.
-    void events.onPendingRecovered(() => {
+    track(events.onPendingRecovered(() => {
       const t = makeT(resolveLocale(localeRef.current));
       notify.success(t("history.recoveredToast"), {
         duration: 12000,
         action: { label: t("history.recoveredToastAction"), onClick: openHistoryReview },
       });
-    }).then((u) => unlisteners.push(u));
-    void events.onDictationPaused((value) => setPaused(value)).then((u) => unlisteners.push(u));
-    void events.onAppNavigate(({ tab: next, section }) => {
+    }));
+    track(events.onDictationPaused((value) => setPaused(value)));
+    track(events.onAppNavigate(({ tab: next, section }) => {
       if (next === "home" || next === "history" || next === "settings") navigate(next);
       if (next === "settings" && section) setSettingsSection({ id: section, nonce: Date.now() });
-    }).then((u) => unlisteners.push(u));
-    void events.onUpdaterAvailable((update) => {
+    }));
+    track(events.onUpdaterAvailable((update) => {
       const t = makeT(resolveLocale(localeRef.current));
       notify.info(t("settings.updateToast", { version: update.version }), {
         duration: 15000,
@@ -139,8 +152,8 @@ export default function App() {
           onClick: () => openSettings("about"),
         },
       });
-    }).then((u) => unlisteners.push(u));
-    return () => unlisteners.forEach((u) => u());
+    }));
+    return () => { active = false; unlisteners.forEach((u) => u()); };
   }, [navigate, openHistoryReview, openSettings, refreshPending]);
 
   useEffect(() => {
@@ -160,9 +173,15 @@ export default function App() {
 
   const saveSettings = useCallback(async (next: Settings) => {
     const saved = await api.setSettings(next);
-    setSettings(saved);
-    setMode(saved.dictation.default_mode ?? "dictate");
-    setTargetLanguage(saved.dictation.translate_target || "English");
+    setSettings((prev) => {
+      if (!prev || prev.dictation.default_mode !== saved.dictation.default_mode) {
+        setMode(saved.dictation.default_mode ?? "dictate");
+      }
+      if (!prev || prev.dictation.translate_target !== saved.dictation.translate_target) {
+        setTargetLanguage(saved.dictation.translate_target || "English");
+      }
+      return saved;
+    });
     await refreshStatus();
   }, [refreshStatus]);
 

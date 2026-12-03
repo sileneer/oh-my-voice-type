@@ -47,14 +47,15 @@ export default function Onboarding({
   const [mics, setMics] = useState<string[]>([]);
   const [micDevice, setMicDevice] = useState<string | null>(settings.audio.mic_device ?? null);
   const [testingMic, setTestingMic] = useState(false);
-  const [micPeak, setMicPeak] = useState<number | null>(null);
+  const [micResult, setMicResult] = useState<{ peak: number; fellBack: boolean; usedDevice: string | null } | null>(null);
   useEffect(() => { void api.listMics().then(setMics).catch(() => setMics([])); }, []);
   const testMic = async () => {
     setTestingMic(true);
-    setMicPeak(null);
+    setFinishError(null);
+    setMicResult(null);
     try {
       const result = await api.micTest(micDevice);
-      setMicPeak(result.peak);
+      setMicResult({ peak: result.peak, fellBack: Boolean(result.fell_back), usedDevice: result.used_device ?? null });
     } catch (error) {
       setFinishError(String(error));
     } finally {
@@ -75,11 +76,13 @@ export default function Onboarding({
   // words usually means the user never found the setting. Offering it here
   // costs nothing and can be skipped.
   const [llmPresetId, setLlmPresetId] = useState("");
+  const [llmRegionUrl, setLlmRegionUrl] = useState<string | null>(null);
   const [llmApiKey, setLlmApiKey] = useState("");
   const [llmBusy, setLlmBusy] = useState(false);
   const [llmError, setLlmError] = useState<string | null>(null);
   const [llmSaved, setLlmSaved] = useState(false);
   const selectedLlmPreset = findLlmPreset(llmPresetId);
+  const effectiveLlmBaseUrl = llmRegionUrl ?? selectedLlmPreset?.baseUrl ?? null;
   const activeLlmProfile = settings.llm_profiles.find((item) => item.id === settings.active_llm_profile_id);
 
   // A returning user can bring history, dictionary, snippets and rules from
@@ -152,7 +155,11 @@ export default function Onboarding({
     setLlmError(null);
     setLlmSaved(false);
     try {
-      await api.saveLlmProfile(llmProfileFromPreset(selectedLlmPreset), llmApiKey.trim(), false);
+      await api.saveLlmProfile(
+        { ...llmProfileFromPreset(selectedLlmPreset), base_url: effectiveLlmBaseUrl },
+        llmApiKey.trim(),
+        false,
+      );
       setLlmApiKey("");
       setLlmSaved(true);
       await onChanged();
@@ -382,6 +389,8 @@ export default function Onboarding({
                         disabled={llmBusy}
                         onValueChange={(value) => {
                           setLlmPresetId(value);
+                          const next = findLlmPreset(value);
+                          setLlmRegionUrl(next?.endpoints?.[0]?.baseUrl ?? null);
                           setLlmApiKey("");
                           setLlmError(null);
                         }}
@@ -390,12 +399,36 @@ export default function Onboarding({
                         <SelectContent>{llmPresets.map((preset) => <SelectItem key={preset.id} value={preset.id}>{preset.label}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
+                    {selectedLlmPreset?.endpoints && (
+                      <div className="grid grid-cols-2 gap-2" role="group" aria-label={t("profiles.region")}>
+                        {selectedLlmPreset.endpoints.map((option) => {
+                          const active = effectiveLlmBaseUrl === option.baseUrl;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              disabled={llmBusy}
+                              aria-pressed={active}
+                              onClick={() => setLlmRegionUrl(option.baseUrl)}
+                              className={cn(
+                                "rounded-md border px-3 py-1.5 text-left text-xs transition-colors",
+                                active
+                                  ? "border-primary/50 bg-primary/[0.06] font-medium text-foreground"
+                                  : "border-border bg-background text-muted-foreground hover:text-foreground",
+                              )}
+                            >
+                              {t(option.labelKey)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     {selectedLlmPreset && (
                       <ApiKeyField
                         apiKey={llmApiKey}
                         savedHint={null}
                         hasSavedKey={false}
-                        keyUrl={resolvePresetKeyUrl(selectedLlmPreset, selectedLlmPreset.baseUrl)}
+                        keyUrl={resolvePresetKeyUrl(selectedLlmPreset, effectiveLlmBaseUrl)}
                         busy={llmBusy}
                         t={t}
                         onChange={setLlmApiKey}
@@ -427,7 +460,7 @@ export default function Onboarding({
                 <label className="block text-xs font-medium">{t("settings.audio.mic")}</label>
                 <Select
                   value={micDevice ?? "__default__"}
-                  onValueChange={(value) => { setMicDevice(value === "__default__" ? null : value); setMicPeak(null); }}
+                  onValueChange={(value) => { setMicDevice(value === "__default__" ? null : value); setMicResult(null); }}
                 >
                   <SelectTrigger aria-label={t("settings.audio.mic")}><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -441,9 +474,10 @@ export default function Onboarding({
                   {testingMic ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
                   {testingMic ? t("settings.micTestRunning") : t("settings.micTest")}
                 </Button>
-                {micPeak !== null && !testingMic && (
-                  <p role="status" className={`text-xs leading-relaxed ${micPeak > 0.05 ? "text-success" : micPeak > 0.005 ? "text-warning" : "text-destructive"}`}>
-                    {micPeak > 0.05 ? t("settings.micTestGood") : micPeak > 0.005 ? t("settings.micTestQuiet") : t("settings.micTestSilent")}
+                {micResult !== null && !testingMic && (
+                  <p role="status" className={`text-xs leading-relaxed ${micResult.peak > 0.05 ? "text-success" : micResult.peak > 0.005 ? "text-warning" : "text-destructive"}`}>
+                    {micResult.peak > 0.05 ? t("settings.micTestGood") : micResult.peak > 0.005 ? t("settings.micTestQuiet") : t("settings.micTestSilent")}
+                    {micResult.fellBack && ` · ${t("settings.micTestFallback", { device: micResult.usedDevice ?? t("settings.audio.systemDefault") })}`}
                   </p>
                 )}
               </div>
@@ -508,16 +542,16 @@ export default function Onboarding({
           <Button
             type="button"
             variant="ghost"
-            onClick={() => setStep((value) => Math.max(0, value - 1))}
-            disabled={step === 0 || saving || providerBusy}
+            onClick={() => { setFinishError(null); setStep((value) => Math.max(0, value - 1)); }}
+            disabled={step === 0 || saving || providerBusy || llmBusy || restoring}
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             {t("onboarding.back")}
           </Button>
           <Button
             type="button"
-            onClick={() => (step === steps.length - 1 ? void complete() : setStep((value) => value + 1))}
-            disabled={saving || providerBusy}
+            onClick={() => { setFinishError(null); if (step === steps.length - 1) void complete(); else setStep((value) => value + 1); }}
+            disabled={saving || providerBusy || llmBusy || restoring}
           >
             {step === steps.length - 1 ? t("onboarding.finish") : t("onboarding.next")}
             <ArrowRight className="size-4" aria-hidden="true" />

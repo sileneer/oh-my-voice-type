@@ -26,7 +26,7 @@ export default function Pill() {
   const [theme, setTheme] = useState("system");
   const [elapsed, setElapsed] = useState(0);
   const [limit, setLimit] = useState(540);
-  const [warning, setWarning] = useState<string | null>(null);
+  const [warning, setWarning] = useState<{ text: string; seq: number } | null>(null);
   const sessionId = useRef<string | null>(null);
   useTheme(theme);
 
@@ -39,13 +39,20 @@ export default function Pill() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const unlisteners: Array<() => void> = [];
-    void events.onSettingsChanged((settings) => {
+    const track = (promise: Promise<() => void>) => {
+      void promise.then((u) => {
+        if (active) unlisteners.push(u);
+        else u();
+      });
+    };
+    track(events.onSettingsChanged((settings) => {
       setLocale(resolveLocale(settings.ui.locale));
       setTheme(settings.ui.theme);
       setLimit(settings.audio.max_recording_seconds ?? 540);
-    }).then((u) => unlisteners.push(u));
-    void events.onSessionState((event) => {
+    }));
+    track(events.onSessionState((event) => {
       if (event.session_id) {
         if (event.state === "starting") sessionId.current = event.session_id;
         else if (sessionId.current && event.session_id !== sessionId.current) return;
@@ -59,25 +66,25 @@ export default function Pill() {
       } else if (event.state === "idle") {
         sessionId.current = null;
         setWarning(null);
-        setPhase((current) => current.kind === "done" || current.kind === "error" ? current : { kind: "idle" });
+        setPhase((current) => current.kind === "done" || current.kind === "error" || current.kind === "recovered" ? current : { kind: "idle" });
       }
-    }).then((u) => unlisteners.push(u));
+    }));
     // The main window may be hidden during a hotkey take, so a recording
     // problem (no microphone activity, time limit) has to surface here too.
-    void events.onSessionWarning((message) => setWarning(message)).then((u) => unlisteners.push(u));
-    void events.onSessionLevel((level) => setPhase((current) => current.kind === "recording" ? { ...current, level } : current)).then((u) => unlisteners.push(u));
-    void events.onSessionOutcome((outcome) => {
+    track(events.onSessionWarning((message) => setWarning((prev) => ({ text: message, seq: (prev?.seq ?? 0) + 1 }))));
+    track(events.onSessionLevel((level) => setPhase((current) => current.kind === "recording" ? { ...current, level } : current)));
+    track(events.onSessionOutcome((outcome) => {
       const mode = asMode(outcome.mode);
       setPhase({ kind: "done", mode, message: outcome.final_text.slice(0, 80) });
       sessionId.current = null;
-    }).then((u) => unlisteners.push(u));
+    }));
     // A take that failed earlier was retried in the background. Show it here
     // too: the main window is usually behind the app being dictated into.
-    void events.onPendingRecovered((payload) => {
+    track(events.onPendingRecovered((payload) => {
       setWarning(null);
       setPhase({ kind: "recovered", mode: asMode(payload.mode) });
-    }).then((u) => unlisteners.push(u));
-    return () => unlisteners.forEach((u) => u());
+    }));
+    return () => { active = false; unlisteners.forEach((u) => u()); };
   }, []);
 
   useEffect(() => {
@@ -114,7 +121,7 @@ export default function Pill() {
   const active = phase.kind === "starting" || phase.kind === "recording" || phase.kind === "processing" || phase.kind === "cancelling";
   // A recording warning (no microphone activity, time limit) outranks the
   // normal label while the take is running.
-  const warningText = active && warning ? localizeMessage(warning, locale, t) : null;
+  const warningText = active && warning ? localizeMessage(warning.text, locale, t) : null;
   const label = warningText ?? (() => {
     switch (phase.kind) {
       case "idle": return t("pill.idle");

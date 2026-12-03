@@ -86,21 +86,28 @@ export default function Recents() {
       setLocale(resolveLocale(settings.ui.locale));
       setTheme(settings.ui.theme);
     }).catch(() => undefined);
+    let active = true;
     const unsubscribers: Array<() => void> = [];
-    void events.onSettingsChanged((settings) => {
+    const track = (promise: Promise<() => void>) => {
+      void promise.then((unsubscribe) => {
+        if (active) unsubscribers.push(unsubscribe);
+        else unsubscribe();
+      });
+    };
+    track(events.onSettingsChanged((settings) => {
       setLocale(resolveLocale(settings.ui.locale));
       setTheme(settings.ui.theme);
-    }).then((unsubscribe) => unsubscribers.push(unsubscribe));
+    }));
     // The window is reused every time the hotkey fires, so the list has to
     // refresh and the search has to start clean.
-    void events.onRecentsShow(() => {
+    track(events.onRecentsShow(() => {
       inserting.current = false;
       setQuery("");
       setUndoVisible(false);
       void load("", true);
       window.setTimeout(() => searchRef.current?.focus(), 30);
-    }).then((unsubscribe) => unsubscribers.push(unsubscribe));
-    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+    }));
+    return () => { active = false; unsubscribers.forEach((unsubscribe) => unsubscribe()); };
   }, [load]);
   // Closing on blur keeps the palette from lingering over the app once the
   // user clicks elsewhere, like every other command palette.
@@ -124,8 +131,14 @@ export default function Recents() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return needle === "" ? entries : entries.filter((entry) => textOf(entry).toLowerCase().includes(needle));
+    return needle === ""
+      ? entries
+      : entries.filter((entry) => (
+        textOf(entry).toLowerCase().includes(needle)
+        || entry.raw_text.toLowerCase().includes(needle)
+      ));
   }, [entries, query]);
+  const queryPending = query.trim() !== loadedQuery.current;
   // Typing searches the whole history once the user pauses, instead of only
   // filtering the twenty rows that happen to be loaded.
   useEffect(() => {
@@ -183,7 +196,7 @@ export default function Recents() {
   const undoDelete = async () => {
     try {
       const restored = await api.historyUndoDelete();
-      if (restored > 0) await load();
+      if (restored > 0) await load(query.trim());
       setUndoVisible(false);
     } catch (cause) {
       setError(String(cause));
@@ -211,6 +224,8 @@ export default function Recents() {
       return;
     }
     if (event.key === "Enter") {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("button")) return;
       event.preventDefault();
       const entry = filtered[current];
       if (entry) void insert(entry);
@@ -229,6 +244,12 @@ export default function Recents() {
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") {
+      const target = event.target as HTMLElement | null;
+      const inputHasSelection = target instanceof HTMLInputElement
+        && target.selectionStart != null
+        && target.selectionEnd != null
+        && target.selectionStart !== target.selectionEnd;
+      if (inputHasSelection || window.getSelection()?.toString()) return;
       const entry = filtered[current];
       if (entry) { event.preventDefault(); void copy(entry); }
     }
@@ -254,7 +275,7 @@ export default function Recents() {
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{t("common.loading")}</div>
         ) : filtered.length === 0 ? (
-          searching ? (
+          searching || queryPending ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{t("recents.searching")}</div>
           ) : (
             <p className="px-2 py-10 text-center text-sm text-muted-foreground">{query.trim() ? t("recents.noMatch", { query: query.trim() }) : t("recents.empty")}</p>

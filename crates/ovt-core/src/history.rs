@@ -206,8 +206,12 @@ fn filter_clause(filter: &HistoryFilter) -> (String, Vec<rusqlite::types::Value>
         .map(str::trim)
         .filter(|q| !q.is_empty())
     {
-        clauses.push("(final_text LIKE ? OR raw_text LIKE ?)");
-        let like = format!("%{query}%");
+        clauses.push("(final_text LIKE ? ESCAPE '\\' OR raw_text LIKE ? ESCAPE '\\')");
+        let escaped = query
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let like = format!("%{escaped}%");
         values.push(like.clone().into());
         values.push(like.into());
     }
@@ -351,10 +355,11 @@ impl HistoryRepo {
     /// exist are left alone; recordings are never restored because their files
     /// were removed together with the entries.
     pub fn restore(&self, entries: &[HistoryEntry]) -> Result<u64> {
-        let conn = self.conn.lock().unwrap();
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
         let mut restored = 0;
         for entry in entries {
-            restored += conn.execute(
+            restored += tx.execute(
                 "INSERT OR IGNORE INTO history
                  (id, created_at_ms, mode, app_name, raw_text, final_text, asr_ms, cleanup_ms, insert_ok, pinned,
                   target_language, audio_path, delivery_status, warnings_json, source_pending_id)
@@ -377,6 +382,7 @@ impl HistoryRepo {
                 ],
             )? as u64;
         }
+        tx.commit()?;
         Ok(restored)
     }
 
@@ -680,7 +686,7 @@ impl HistoryRepo {
         let mut counts: HashMap<String, DailyUsage> = HashMap::new();
         let mut stmt = conn.prepare(
             "SELECT date(created_at_ms / 1000, 'unixepoch', 'localtime'), final_text
-             FROM history WHERE created_at_ms >= ?1 ORDER BY created_at_ms ASC",
+             FROM history WHERE created_at_ms >= ?1 AND final_text <> '' ORDER BY created_at_ms ASC",
         )?;
         let rows = stmt.query_map([since_ms as i64], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
@@ -782,36 +788,6 @@ impl HistoryRepo {
         })
     }
 
-    /// Insert a restored entry with its original id unless that id already
-    /// exists. Returns whether a row was added, so restoring the same file
-    /// twice is harmless.
-    fn insert_if_absent(&self, entry: &HistoryEntry) -> Result<bool> {
-        let changed = self.conn.lock().unwrap().execute(
-            "INSERT OR IGNORE INTO history
-             (id, created_at_ms, mode, app_name, raw_text, final_text, asr_ms, cleanup_ms, insert_ok, pinned,
-              target_language, audio_path, delivery_status, warnings_json, source_pending_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-            params![
-                entry.id,
-                entry.created_at_ms as i64,
-                entry.mode,
-                entry.app_name,
-                entry.raw_text,
-                entry.final_text,
-                entry.asr_ms.map(|v| v as i64),
-                entry.cleanup_ms.map(|v| v as i64),
-                entry.insert_ok as i64,
-                entry.pinned as i64,
-                entry.target_language,
-                entry.audio_path,
-                entry.delivery_status,
-                entry.warnings_json,
-                entry.source_pending_id
-            ],
-        )?;
-        Ok(changed > 0)
-    }
-
     /// Restore entries from a parsed backup. Existing ids are kept untouched,
     /// so a restore never overwrites newer text with an older copy. The
     /// dictionary is the host's to merge; this only counts its size.
@@ -822,20 +798,43 @@ impl HistoryRepo {
                 backup.app, backup.version
             )));
         }
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
         let mut summary = ImportSummary::default();
         for entry in &backup.entries {
             if entry.id.trim().is_empty() || entry.final_text.trim().is_empty() {
                 summary.skipped += 1;
                 continue;
             }
-            let mut entry = entry.clone();
-            entry.audio_path = None;
-            if self.insert_if_absent(&entry)? {
+            let changed = tx.execute(
+                "INSERT OR IGNORE INTO history
+                 (id, created_at_ms, mode, app_name, raw_text, final_text, asr_ms, cleanup_ms, insert_ok, pinned,
+                  target_language, audio_path, delivery_status, warnings_json, source_pending_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, NULL, ?12, ?13, ?14)",
+                params![
+                    entry.id,
+                    entry.created_at_ms as i64,
+                    entry.mode,
+                    entry.app_name,
+                    entry.raw_text,
+                    entry.final_text,
+                    entry.asr_ms.map(|v| v as i64),
+                    entry.cleanup_ms.map(|v| v as i64),
+                    entry.insert_ok as i64,
+                    entry.pinned as i64,
+                    entry.target_language,
+                    entry.delivery_status,
+                    entry.warnings_json,
+                    entry.source_pending_id
+                ],
+            )?;
+            if changed > 0 {
                 summary.imported += 1;
             } else {
                 summary.skipped += 1;
             }
         }
+        tx.commit()?;
         Ok(summary)
     }
 }

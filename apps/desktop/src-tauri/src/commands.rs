@@ -106,7 +106,7 @@ pub fn default_hotkeys() -> ovt_core::config::HotkeySettings {
     ovt_core::config::HotkeySettings::default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_settings(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -345,23 +345,27 @@ pub fn show_recents(app: &AppHandle) {
     if dictation::is_active() {
         return;
     }
-    let Some(window) = app.get_webview_window("recents") else {
-        return;
-    };
-    // Pressing the key again closes the palette instead of re-showing it.
-    if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
-        hide_recents(app);
-        return;
-    }
-    let _ = window.center();
-    let _ = window.show();
-    let _ = window.set_focus();
-    let _ = window.emit("recents:show", ());
+    let app_ui = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(window) = app_ui.get_webview_window("recents") else {
+            return;
+        };
+        // Pressing the key again closes the palette instead of re-showing it.
+        if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
+            let app_bg = app_ui.clone();
+            tauri::async_runtime::spawn_blocking(move || hide_recents(&app_bg));
+            return;
+        }
+        let _ = window.center();
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = window.emit("recents:show", ());
+    });
 }
 
-/// Give focus back to the app the palette was opened over, then hide it: the
-/// palette covers the target window, so it must be gone before text lands.
-/// When focus already moved elsewhere (a click outside), nothing is stolen.
+/// Hide the palette and hand focus back to the app it was opened over so text
+/// lands in the right window. When focus already moved elsewhere (a click
+/// outside), nothing is stolen. Blocking; call off the main thread.
 fn hide_recents(app: &AppHandle) {
     let own_foreground = app
         .state::<AppState>()
@@ -369,13 +373,16 @@ fn hide_recents(app: &AppHandle) {
         .context
         .capture()
         .is_ok_and(|target| platform::is_own_target(&target));
+    let app_ui = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = app_ui.get_webview_window("recents") {
+            let _ = window.hide();
+        }
+    });
     platform::yield_focus_to_previous_app(app, own_foreground);
-    if let Some(window) = app.get_webview_window("recents") {
-        let _ = window.hide();
-    }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn recents_hide(app: AppHandle) {
     hide_recents(&app);
 }
@@ -901,12 +908,17 @@ pub async fn transcribe_audio_file(
     app: AppHandle,
 ) -> Result<Option<ovt_core::history::HistoryEntry>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let Some(file) = app
-        .dialog()
-        .file()
-        .add_filter("Audio", &["mp3", "m4a", "wav", "flac", "ogg", "aac"])
-        .blocking_pick_file()
-    else {
+    let picker_app = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        picker_app
+            .dialog()
+            .file()
+            .add_filter("Audio", &["mp3", "m4a", "wav", "flac", "ogg", "aac"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    let Some(file) = picked else {
         return Ok(None);
     };
     let path = file.into_path().map_err(|error| error.to_string())?;
@@ -1232,13 +1244,14 @@ pub fn history_audio_playback(
     };
     let source = crate::pending::resolve_history_audio(&app_data_dir(), &relative)
         .map_err(|e| e.to_string())?;
-    let bytes = std::fs::read(&source).map_err(|e| format!("read retained audio: {e}"))?;
-    if bytes.len() > MAX_PLAYBACK_BYTES {
+    let meta = std::fs::metadata(&source).map_err(|e| format!("read retained audio: {e}"))?;
+    if meta.len() > MAX_PLAYBACK_BYTES as u64 {
         return Err(
             "the recording is too long to play here — use Export audio and open it elsewhere"
                 .into(),
         );
     }
+    let bytes = std::fs::read(&source).map_err(|e| format!("read retained audio: {e}"))?;
     Ok(Some(
         base64::engine::general_purpose::STANDARD.encode(bytes),
     ))
@@ -1417,6 +1430,7 @@ pub fn history_add_snippet(
         text,
     });
     let saved = state.config.save_general(settings)?;
+    crate::tray::update(&app);
     let _ = app.emit("settings:changed", saved.clone());
     Ok(saved.dictation.snippets)
 }
@@ -1730,7 +1744,9 @@ fn diagnostics_text(settings: &Settings, history: u64, pending: usize, dictation
             format!(
                 "{} · {}",
                 profile.label,
-                profile.model.as_deref().unwrap_or("no model"),
+                profile
+                    .resolved_model()
+                    .unwrap_or_else(|| "no model".into()),
             )
         },
     );
@@ -1941,7 +1957,7 @@ pub async fn test_profile(
 ) -> Result<ProfileTestResult, String> {
     let started = Instant::now();
     let settings = state.config.snapshot()?;
-    let (base_url, credential_id, asr, llm) = match role {
+    let (base_url, credential_id, is_local, asr, llm) = match role {
         ProfileRole::Asr => {
             let profile = settings
                 .asr_profiles
@@ -1952,10 +1968,8 @@ pub async fn test_profile(
                 profile
                     .resolved_base_url()
                     .ok_or("ASR endpoint is not configured")?,
-                profile
-                    .credential_id
-                    .clone()
-                    .ok_or("profile has no API key")?,
+                profile.credential_id.clone(),
+                profile.is_local(),
                 Some(profile.clone()),
                 None,
             )
@@ -1970,20 +1984,24 @@ pub async fn test_profile(
                 profile
                     .resolved_base_url()
                     .ok_or("LLM endpoint is not configured")?,
-                profile
-                    .credential_id
-                    .clone()
-                    .ok_or("profile has no API key")?,
+                profile.credential_id.clone(),
+                profile.is_local(),
                 None,
                 Some(profile.clone()),
             )
         }
     };
-    let vault: Arc<dyn CredentialStore> = Arc::new(SystemCredentialStore);
-    let key = vault
-        .load(&credential_id)
-        .map_err(|e| e.to_string())?
-        .ok_or("bound API key is missing")?;
+    let key = match credential_id {
+        Some(cred_id) => {
+            let vault: Arc<dyn CredentialStore> = Arc::new(SystemCredentialStore);
+            vault
+                .load(&cred_id)
+                .map_err(|e| e.to_string())?
+                .ok_or("bound API key is missing")?
+        }
+        None if is_local => String::new(),
+        None => return Err("profile has no API key".into()),
+    };
 
     let result: Result<ProfileTestResult, String> = match mode {
         TestMode::Check => {

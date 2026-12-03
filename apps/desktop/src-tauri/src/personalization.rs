@@ -86,33 +86,34 @@ impl DictionaryStore {
     /// how many terms were added.
     pub fn merge(&self, entries: &[DictEntry]) -> Result<usize> {
         let mut dictionary = self.lock();
+        let mut next = dictionary.clone();
         let mut added = 0usize;
         for entry in entries {
             let term = entry.term.trim();
             if term.is_empty() || term.chars().count() > MAX_TERM_CHARS {
                 continue;
             }
-            if dictionary
+            if next
                 .entries
                 .iter()
                 .any(|existing| existing.term.eq_ignore_ascii_case(term))
             {
                 continue;
             }
-            if dictionary.entries.len() >= MAX_DICTIONARY_TERMS {
+            if next.entries.len() >= MAX_DICTIONARY_TERMS {
                 break;
             }
-            dictionary.entries.push(DictEntry {
+            next.entries.push(DictEntry {
                 term: term.to_string(),
                 hits: entry.hits.max(1),
             });
             added += 1;
         }
         if added > 0 {
-            dictionary
-                .entries
+            next.entries
                 .sort_by_key(|entry| std::cmp::Reverse(entry.hits));
-            self.commit(&dictionary)?;
+            self.commit(&next)?;
+            *dictionary = next;
         }
         Ok(added)
     }

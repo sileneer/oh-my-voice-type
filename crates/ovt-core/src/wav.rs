@@ -198,17 +198,25 @@ fn read_pcm16_as_16k<R: std::io::Read>(
     rate: u32,
     data_len: usize,
 ) -> Result<Vec<f32>> {
+    if channels == 0 || channels > 16 {
+        return Err(Error::Audio(format!(
+            "unreadable WAV audio: unsupported channel count {channels}"
+        )));
+    }
+    if !(8_000..=384_000).contains(&rate) {
+        return Err(Error::Audio(format!(
+            "unreadable WAV audio: unsupported sample rate {rate} Hz"
+        )));
+    }
     let channels = usize::from(channels);
     let frame_bytes = 2 * channels;
-    if frame_bytes == 0 {
-        return Err(Error::Audio("unreadable WAV audio: no channels".into()));
-    }
     let frames = data_len / frame_bytes;
     let mut resampler = LinearDownsampler::new(rate, TARGET_SAMPLE_RATE);
-    let mut out = Vec::with_capacity(
-        ((frames as f64) * f64::from(TARGET_SAMPLE_RATE) / f64::from(rate)) as usize + 1,
-    );
-    let mut bytes = vec![0u8; 32 * 1024 * frame_bytes];
+    let estimated =
+        ((frames as f64) * f64::from(TARGET_SAMPLE_RATE) / f64::from(rate)) as usize + 1;
+    let mut out = Vec::with_capacity(estimated.min(16 * 1024 * 1024));
+    let buf_bytes = ((64 * 1024) / frame_bytes).max(1) * frame_bytes;
+    let mut bytes = vec![0u8; buf_bytes];
     let mut mono: Vec<f32> = Vec::new();
     let mut remaining = data_len;
     while remaining >= frame_bytes {

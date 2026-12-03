@@ -288,7 +288,7 @@ function ModeSettings({ settings, locale, t, onSave, onError }: Pick<Props, "set
   const save = async () => {
     if (duplicate) return;
     setSaving(true);
-    try { await onSave({ ...settings, hotkey, dictation, audio: { ...audio, max_recording_seconds: clampNumber(audio.max_recording_seconds ?? 540, 60, 900) } }); } catch (cause) { onError(String(cause)); } finally { setSaving(false); }
+    try { await onSave({ ...settings, hotkey, dictation, audio: { ...audio, max_recording_seconds: clampNumber(audio.max_recording_seconds ?? 540, 60, 3600) } }); } catch (cause) { onError(String(cause)); } finally { setSaving(false); }
   };
   // Reset only fills the form; the Save button still applies it, so unsaved
   // edits elsewhere on the page are not silently thrown away.
@@ -465,7 +465,21 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
   // "Add" inserts an empty rule, and the backend rejects a rule without an app,
   // so a blank row made every save of this page fail. Drop fully blank rows;
   // a style without an app is flagged instead of silently discarded.
-  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.disabled === true || tone.skip_history === true || tone.press_enter === true || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null));
+  const hasAppRuleConfig = (tone: (typeof dictation.app_tones)[number]) => (
+    tone.style.trim() !== ""
+    || tone.skip_cleanup === true
+    || tone.disabled === true
+    || tone.skip_history === true
+    || tone.press_enter === true
+    || tone.copy_only != null
+    || tone.cjk_spacing != null
+    || tone.drop_trailing_period != null
+    || tone.language != null
+    || tone.punctuation_style != null
+    || tone.mode != null
+    || tone.translate_target != null
+  );
+  const toneMissingApp = dictation.app_tones.some((tone) => tone.app.trim() === "" && hasAppRuleConfig(tone));
   const save = async () => {
     if (toneMissingApp) return;
     setSaving(true);
@@ -532,7 +546,7 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
           {dictation.app_tones.map((tone, index) => (
             <div key={index} className="space-y-2 rounded-md border border-border p-3">
               <div className="flex flex-wrap items-end gap-2">
-                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} list="app-tone-suggestions" aria-invalid={tone.app.trim() === "" && (tone.style.trim() !== "" || tone.skip_cleanup === true || tone.disabled === true || tone.skip_history === true || tone.press_enter === true || tone.copy_only != null || tone.cjk_spacing != null || tone.drop_trailing_period != null || tone.language != null || tone.punctuation_style != null || tone.mode != null) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
+                <Field label={t("settings.appTonePlaceholder")}><Input value={tone.app} list="app-tone-suggestions" aria-invalid={tone.app.trim() === "" && hasAppRuleConfig(tone) ? true : undefined} onChange={(event) => updateTone(index, { app: event.target.value })} /></Field>
                 <Field label={t("settings.stylePlaceholder")}><Input value={tone.style} onChange={(event) => updateTone(index, { style: event.target.value })} /></Field>
                 <label className="flex h-9 items-center gap-2 whitespace-nowrap text-sm">
                   <Checkbox checked={tone.skip_cleanup === true} onCheckedChange={(checked) => updateTone(index, { skip_cleanup: checked === true })} aria-label={t("settings.appToneSkipCleanup")} />
@@ -639,7 +653,7 @@ function PersonalizationSettings({ settings, t, onSave, onError, onChanged }: Pi
       <SnippetSettings settings={settings} t={t} onSave={onSave} onError={onError} />
       <ReplacementSettings settings={settings} t={t} onSave={onSave} onError={onError} />
       <PreviewSettings t={t} onError={onError} />
-      <Section title={t("settings.dictionary")} description={t("settings.dictionaryHint")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
+      <Section title={t("settings.dictionary")} description={t("settings.dictionaryHint")} footer={<SaveBar saving={saving} dirty={dirty && !toneMissingApp} t={t} onClick={() => void save()} />}>
         <ToggleRow label={t("settings.autoLearn")} description={t("settings.autoLearnHint")} checked={dictation.auto_learn_terms ?? false} onChange={(checked) => setDictation({ ...dictation, auto_learn_terms: checked })} />
         <div className="flex flex-wrap items-start gap-2">
           <form className="flex min-w-48 flex-1 gap-2" onSubmit={(event) => { event.preventDefault(); void add(); }}><Input value={term} onChange={(event) => setTerm(event.target.value)} placeholder={t("settings.dictionaryPlaceholder")} /><Button type="submit" disabled={!term.trim()}><Plus className="size-4" aria-hidden="true" />{t("common.add")}</Button></form>
@@ -873,7 +887,7 @@ function PrivacySettings({ settings, locale, t, onSave, onError }: Pick<Props, "
   return (
     <Section title={t("settings.privacy")} footer={<SaveBar saving={saving} dirty={dirty} t={t} onClick={() => void save()} />}>
       <p className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm leading-relaxed text-warning">{t("settings.pendingDisclosure")}</p>
-      <Field label={t("settings.retention")}><Select value={retention} onValueChange={(value) => setHistory({ ...history, retention_days: value === "forever" ? null : Number(value) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="forever">{t("settings.forever")}</SelectItem><SelectItem value="30">{t("settings.days", { n: 30 })}</SelectItem><SelectItem value="7">{t("settings.days", { n: 7 })}</SelectItem><SelectItem value="never">{t("settings.never")}</SelectItem></SelectContent></Select></Field>
+      <Field label={t("settings.retention")}><Select value={retention} onValueChange={(value) => setHistory({ ...history, retention_days: value === "forever" ? null : value === "never" ? 0 : Number(value) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="forever">{t("settings.forever")}</SelectItem><SelectItem value="30">{t("settings.days", { n: 30 })}</SelectItem><SelectItem value="7">{t("settings.days", { n: 7 })}</SelectItem><SelectItem value="never">{t("settings.never")}</SelectItem></SelectContent></Select></Field>
       <ToggleRow label={t("settings.keepAudio")} description={t("settings.keepAudioHint")} checked={history.keep_audio} onChange={(checked) => setHistory({ ...history, keep_audio: checked })} />
       <Field label={t("settings.audioBudget")} hint={t("settings.audioBudgetHint")}><Select value={history.audio_budget_mb == null ? "off" : String(history.audio_budget_mb)} onValueChange={(value) => setHistory({ ...history, audio_budget_mb: value === "off" ? null : Number(value) })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="off">{t("settings.audioBudgetOff")}</SelectItem>{[500, 1024, 5120].map((mb) => <SelectItem key={mb} value={String(mb)}>{t("settings.megabytes", { n: mb })}</SelectItem>)}</SelectContent></Select></Field>
       <ToggleRow label={t("settings.autoRecover")} description={t("settings.autoRecoverHint")} checked={history.auto_recover_pending ?? true} onChange={(checked) => setHistory({ ...history, auto_recover_pending: checked })} />
@@ -928,7 +942,8 @@ function AboutSettings({ settings, locale, t, onSave, onError }: Pick<Props, "se
     <Section title={t("settings.about")}>
       <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-medium">oh-my-voice-type</p><p className="text-xs text-muted-foreground">{t("settings.version")} {packageJson.version}</p></div><Badge variant="outline">Tauri 2</Badge></div>
       <UpdatePanel settings={settings} locale={locale} t={t} onSave={onSave} onError={onError} />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" data-setting>
+        <span className="sr-only" data-setting-label>{`${t("settings.dataFolder")} ${t("settings.logsFolder")} ${t("settings.diagnostics")}`}</span>
         <Button type="button" variant="outline" onClick={() => void api.openSettingsFolder().catch((cause) => onError(String(cause)))}><ExternalLink className="size-4" aria-hidden="true" />{t("settings.dataFolder")}</Button>
         <Button type="button" variant="outline" onClick={() => void api.openLogsFolder().catch((cause) => onError(String(cause)))}><FileText className="size-4" aria-hidden="true" />{t("settings.logsFolder")}</Button>
         <Button type="button" variant="outline" onClick={() => void copyDiagnostics()}><Copy className="size-4" aria-hidden="true" />{t("settings.diagnostics")}</Button>

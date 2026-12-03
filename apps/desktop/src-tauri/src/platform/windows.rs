@@ -731,7 +731,15 @@ impl ContextProvider for WindowsContext {
     }
 
     fn capture(&self) -> Result<TargetInfo> {
-        Ok(self.base_target())
+        let mut info = self.base_target();
+        if let Ok(automation) = automation() {
+            if let Ok(element) = unsafe { automation.GetFocusedElement() } {
+                info.secure_field = unsafe { element.CurrentIsPassword() }
+                    .map(|value| value.as_bool())
+                    .unwrap_or(false);
+            }
+        }
+        Ok(info)
     }
 
     fn capture_selection(&self) -> Result<TargetInfo> {

@@ -171,6 +171,7 @@ const EDIT_LAST_WINDOW: Duration = Duration::from_secs(300);
 
 /// What the last successful delivery typed, so "undo last insertion" can take
 /// it back. Only kept in memory: after a restart there is nothing to undo.
+#[derive(Clone)]
 struct LastInsertion {
     text: String,
     target: TargetInfo,
@@ -234,13 +235,17 @@ pub fn undo_last_insertion(app: &AppHandle) -> ovt_core::Result<()> {
     let last = LAST_INSERTION
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .take();
+        .clone();
     let Some(last) = last else {
         return Err(ovt_core::Error::Config(
             "there is no recent insertion to undo".into(),
         ));
     };
     if last.at.elapsed() > UNDO_WINDOW {
+        LAST_INSERTION
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
         return Err(ovt_core::Error::Config(
             "the last insertion is too old to undo safely".into(),
         ));
@@ -279,6 +284,10 @@ pub fn undo_last_insertion(app: &AppHandle) -> ovt_core::Result<()> {
         }
     }
     platform::delete_backwards(chars)?;
+    LAST_INSERTION
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
     update_tray(app);
     Ok(())
 }
@@ -391,8 +400,8 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
     // Capture the target first: an app rule may skip cleanup, in which case
     // the LLM (and its keychain lookup) is not needed at all.
     let mut edit_last: Option<String> = None;
-    let (target, skip_cleanup) = {
-        let mut target = if request.mode == SessionMode::EditSelection {
+    let (target, skip_cleanup, mode) = {
+        let target = if request.mode == SessionMode::EditSelection {
             match state.inserters.context.capture_selection() {
                 Ok(target) => target,
                 // Nothing is selected: with a recent dictation in this same
@@ -417,19 +426,28 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
                     target
                 }
             }
-        } else if request.mode == SessionMode::Ask {
+        } else {
+            state.inserters.context.capture()?
+        };
+        // One app can pin the primary action to another mode (always notes in a
+        // notes app, always translate or ask in another). Resolve it before Ask
+        // reads the selection/clipboard so redirected Ask sessions get context.
+        let mode = settings
+            .dictation
+            .mode_for_session(request.mode, target.app_name.as_deref());
+        let mut target = if mode == SessionMode::Ask && !target.secure_field {
             // Ask may be about the current selection ("summarize this"), but a
             // selection is optional: no selection, an unsupported control or a
             // secure field all fall back to the plain caret target.
             match state.inserters.context.capture_selection() {
                 Ok(selected) if !selected.secure_field => selected,
-                _ => state.inserters.context.capture()?,
+                _ => target,
             }
         } else {
-            state.inserters.context.capture()?
+            target
         };
         // The "text near the caret" setting was a no-op: nothing ever read it.
-        if request.mode != SessionMode::EditSelection && settings.context.include_caret_context {
+        if mode != SessionMode::EditSelection && settings.context.include_caret_context {
             target.caret_text = state
                 .inserters
                 .context
@@ -455,7 +473,7 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
                 "voice input is paused for {app}; change the app rule in Settings to dictate here"
             )));
         }
-        if request.mode == SessionMode::EditSelection {
+        if mode == SessionMode::EditSelection {
             if edit_last.is_some() {
                 // Replacing our own last insertion only needs a writable field;
                 // the caret tail is verified again right before delivery.
@@ -471,7 +489,7 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
         // A question about something copied from elsewhere: with nothing
         // selected, the clipboard is what "this" refers to.
         if ask_wants_clipboard(
-            request.mode,
+            mode,
             target.selection.as_deref(),
             settings.dictation.clipboard_context,
             target.secure_field,
@@ -483,13 +501,8 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
         let skip_cleanup = settings
             .dictation
             .skips_cleanup_for_app(target.app_name.as_deref());
-        (target, skip_cleanup)
+        (target, skip_cleanup, mode)
     };
-    // One app can pin the primary action to another mode (always notes in a
-    // notes app, always translate in a chat app).
-    let mode = settings
-        .dictation
-        .mode_for_session(request.mode, target.app_name.as_deref());
     meta.mode = mode;
     // A per-app translation target applies unless the user picked a different
     // target for this session on Home.
@@ -1209,8 +1222,8 @@ async fn run_session_inner(
     tokio::time::sleep(Duration::from_millis(1500)).await;
     if !is_active() {
         pill_hide(app);
+        emit_state(app, "idle", meta, None);
     }
-    emit_state(app, "idle", meta, None);
     Ok(())
 }
 
@@ -1271,8 +1284,8 @@ fn finish_with_message(app: &AppHandle, meta: &SessionMeta, message: &str) {
         tokio::time::sleep(Duration::from_millis(1500)).await;
         if !is_active() {
             pill_hide(&app);
+            emit_state(&app, "idle", &meta, None);
         }
-        emit_state(&app, "idle", &meta, None);
     });
 }
 
@@ -1287,8 +1300,8 @@ fn finish_quietly(app: &AppHandle, meta: &SessionMeta) {
         tokio::time::sleep(Duration::from_millis(1200)).await;
         if !is_active() {
             pill_hide(&app);
+            emit_state(&app, "idle", &meta, None);
         }
-        emit_state(&app, "idle", &meta, None);
     });
 }
 
@@ -1535,6 +1548,14 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
     // can name the same key twice; binding it twice would fail the whole
     // install and leave the app without any hotkey.
     let mut bound: Vec<String> = Vec::new();
+    let mut try_claim = |key: &str| -> bool {
+        let normalized = key.trim().to_ascii_lowercase();
+        if normalized.is_empty() || bound.iter().any(|other| other == &normalized) {
+            return false;
+        }
+        bound.push(normalized);
+        true
+    };
     for (key, mode) in [
         (settings.hotkey.dictate.clone(), SessionMode::Dictate),
         (settings.hotkey.translate.clone(), SessionMode::Translate),
@@ -1546,7 +1567,7 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
         (settings.hotkey.notes.clone(), SessionMode::Notes),
     ] {
         let key = key.trim();
-        if key.is_empty() || bound.iter().any(|other| other == key) {
+        if !try_claim(key) {
             continue;
         }
         let events = spawn_hotkey_worker(
@@ -1562,94 +1583,49 @@ pub fn install_hotkey(app: &AppHandle) -> ovt_core::Result<()> {
             }),
         )?;
         slot.push(handle);
-        bound.push(key.to_string());
     }
     // One-shot action keys: no session, no latch. Their listeners always use
     // hold semantics so a tap produces Start then Stop on release, while a
     // chord produces PassThrough and never fires the action.
-    let action_key = settings.hotkey.translate_selection.trim();
-    if !action_key.is_empty() && !bound.iter().any(|other| other == action_key) {
-        let events = spawn_action_worker(app.clone(), HotkeyAction::TranslateSelection)?;
+    for (key, action) in [
+        (
+            settings.hotkey.translate_selection.as_str(),
+            HotkeyAction::TranslateSelection,
+        ),
+        (
+            settings.hotkey.undo.as_str(),
+            HotkeyAction::UndoLastInsertion,
+        ),
+        (
+            settings.hotkey.insert_last.as_str(),
+            HotkeyAction::InsertLastResult,
+        ),
+        (
+            settings.hotkey.learn_selection.as_str(),
+            HotkeyAction::LearnSelection,
+        ),
+        (settings.hotkey.recents.as_str(), HotkeyAction::ShowRecents),
+        (settings.hotkey.pause.as_str(), HotkeyAction::TogglePause),
+    ] {
+        let key = key.trim();
+        if !try_claim(key) {
+            continue;
+        }
+        let events = spawn_action_worker(app.clone(), action)?;
         let handle = listener.start(
-            action_key,
+            key,
             false,
             Box::new(move |event| {
                 let _ = events.send(event);
             }),
         )?;
         slot.push(handle);
-        bound.push(action_key.to_string());
-    }
-    let undo_key = settings.hotkey.undo.trim();
-    if !undo_key.is_empty() && !bound.iter().any(|other| other == undo_key) {
-        let events = spawn_action_worker(app.clone(), HotkeyAction::UndoLastInsertion)?;
-        let handle = listener.start(
-            undo_key,
-            false,
-            Box::new(move |event| {
-                let _ = events.send(event);
-            }),
-        )?;
-        slot.push(handle);
-        bound.push(undo_key.to_string());
-    }
-    let insert_last_key = settings.hotkey.insert_last.trim();
-    if !insert_last_key.is_empty() && !bound.iter().any(|other| other == insert_last_key) {
-        let events = spawn_action_worker(app.clone(), HotkeyAction::InsertLastResult)?;
-        let handle = listener.start(
-            insert_last_key,
-            false,
-            Box::new(move |event| {
-                let _ = events.send(event);
-            }),
-        )?;
-        slot.push(handle);
-        bound.push(insert_last_key.to_string());
-    }
-    let learn_key = settings.hotkey.learn_selection.trim();
-    if !learn_key.is_empty() && !bound.iter().any(|other| other == learn_key) {
-        let events = spawn_action_worker(app.clone(), HotkeyAction::LearnSelection)?;
-        let handle = listener.start(
-            learn_key,
-            false,
-            Box::new(move |event| {
-                let _ = events.send(event);
-            }),
-        )?;
-        slot.push(handle);
-        bound.push(learn_key.to_string());
-    }
-    let recents_key = settings.hotkey.recents.trim();
-    if !recents_key.is_empty() && !bound.iter().any(|other| other == recents_key) {
-        let events = spawn_action_worker(app.clone(), HotkeyAction::ShowRecents)?;
-        let handle = listener.start(
-            recents_key,
-            false,
-            Box::new(move |event| {
-                let _ = events.send(event);
-            }),
-        )?;
-        slot.push(handle);
-        bound.push(recents_key.to_string());
-    }
-    let pause_key = settings.hotkey.pause.trim();
-    if !pause_key.is_empty() && !bound.iter().any(|other| other == pause_key) {
-        let events = spawn_action_worker(app.clone(), HotkeyAction::TogglePause)?;
-        let handle = listener.start(
-            pause_key,
-            false,
-            Box::new(move |event| {
-                let _ = events.send(event);
-            }),
-        )?;
-        slot.push(handle);
-        bound.push(pause_key.to_string());
     }
     // Optional second key for the same Dictate take (for example Right Option
     // next to Fn). Ownership is per mode, so either key can stop the take the
     // other one started.
     let alt_key = settings.hotkey.dictate_alt.as_deref().unwrap_or("").trim();
-    if !alt_key.is_empty() && !bound.iter().any(|other| other == alt_key) {
+    if try_claim(alt_key) {
         let events = spawn_hotkey_worker(
             app.clone(),
             SessionMode::Dictate,
@@ -1688,6 +1664,10 @@ fn spawn_action_worker(
         .name("ovt-hotkey-action".into())
         .spawn(move || {
             for event in rx {
+                if event == HotkeyEvent::Cancel {
+                    cancel(&app);
+                    continue;
+                }
                 if event != HotkeyEvent::Stop {
                     continue;
                 }
@@ -2062,17 +2042,21 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
     // A transcript that was already produced only needs the rewrite step.
     let wav = if task.raw_text.is_empty() {
         // The pending file is untrimmed PCM at the microphone's native rate
-        // (often 48 kHz). Decode it straight to 16 kHz so a meeting-length
-        // retry does not need its native-rate float buffer either.
-        let samples =
-            ovt_core::wav::decode_pcm16_wav_file_to_16k(&audio_path).map_err(|error| {
-                ovt_core::Error::Audio(format!(
-                    "the recording for this session is missing ({error}); discard it"
-                ))
-            })?;
-        let (wav, peak) = audio::to_wav(samples, ovt_core::wav::TARGET_SAMPLE_RATE);
-        ovt_core::dictation::ensure_has_audio(peak)?;
-        wav
+        // (often 48 kHz). Decode it off the async worker thread straight to
+        // 16 kHz so a meeting-length retry does not block Tokio.
+        tauri::async_runtime::spawn_blocking(move || {
+            let samples =
+                ovt_core::wav::decode_pcm16_wav_file_to_16k(&audio_path).map_err(|error| {
+                    ovt_core::Error::Audio(format!(
+                        "the recording for this session is missing ({error}); discard it"
+                    ))
+                })?;
+            let (wav, peak) = audio::to_wav(samples, ovt_core::wav::TARGET_SAMPLE_RATE);
+            ovt_core::dictation::ensure_has_audio(peak)?;
+            Ok::<_, ovt_core::Error>(wav)
+        })
+        .await
+        .map_err(|error| ovt_core::Error::Config(error.to_string()))??
     } else {
         Vec::new()
     };
@@ -2168,7 +2152,13 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
                 ));
             }
             pending.save(&task)?;
-            finalize_audio(app, &task.id, settings.history.keep_audio && !skip_history)?;
+            let retained = settings.history.keep_audio && !skip_history;
+            finalize_audio(app, &task.id, retained)?;
+            if retained {
+                if let Err(error) = crate::storage::enforce_from_settings(app) {
+                    tracing::warn!(%error, "could not enforce recording storage limit");
+                }
+            }
             pending.delete(&task.id)?;
             notify_pending(app);
             Ok(task)
@@ -2242,7 +2232,7 @@ pub async fn reprocess_history(
         caret_text: None,
         selection: None,
         target_language: requested_target.or(entry.target_language.clone()),
-        audio_path: entry.audio_path.clone(),
+        audio_path: None,
         source_pending_id: None,
         apply_app_rules: false,
         allow_scratch_command: false,
@@ -2460,6 +2450,18 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
         platform::yield_focus_to_previous_app(&app_for_capture, own);
         let target = state.inserters.context.capture_selection()?;
         validate_edit_target(&target)?;
+        if settings
+            .dictation
+            .is_disabled_for_app(target.app_name.as_deref())
+        {
+            let app = target
+                .app_name
+                .clone()
+                .unwrap_or_else(|| "this app".to_string());
+            return Err(ovt_core::Error::Config(format!(
+                "voice input is paused for {app}; change the app rule in Settings to translate here"
+            )));
+        }
         let llm = build_active_llm(&settings).map_err(ovt_core::Error::Config)?;
         let dictionary = state.dictionary.snapshot();
         Ok::<_, ovt_core::Error>((target, settings, llm, dictionary))
@@ -2471,7 +2473,9 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
         .selection
         .clone()
         .ok_or_else(|| ovt_core::Error::Insert("select some text first".into()))?;
-    let language = settings.dictation.translate_target.clone();
+    let language = settings
+        .dictation
+        .translate_target_for_app(target.app_name.as_deref());
     let ctx = ovt_core::prompt::PromptContext {
         app_name: target.app_name.clone(),
         window_title: target.window_title.clone(),
@@ -2511,11 +2515,19 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
         ));
     }
 
+    let copy_only = settings
+        .dictation
+        .copy_only_for_app(target.app_name.as_deref());
+    let skip_history = settings
+        .dictation
+        .skips_history_for_app(target.app_name.as_deref());
     let app_for_deliver = app.clone();
     let text_for_delivery = final_text.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app_for_deliver.state::<commands::AppState>();
-        if let Err(error) = state
+        if copy_only {
+            state.inserters.inserter.copy(&text_for_delivery)?;
+        } else if let Err(error) = state
             .inserters
             .context
             .replace_selection(&target, &text_for_delivery)
@@ -2526,25 +2538,31 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
                 "{error}; the translation was copied to the clipboard — paste it manually"
             )));
         }
-        if let Some(history) = &state.history {
-            let entry = HistoryEntry {
-                id: uuid::Uuid::new_v4().to_string(),
-                created_at_ms: ovt_core::dictation::unix_now_ms(),
-                mode: "translate".into(),
-                app_name: target.app_name.clone(),
-                raw_text: selection.clone(),
-                final_text: text_for_delivery.clone(),
-                asr_ms: None,
-                cleanup_ms: Some(cleanup_ms),
-                insert_ok: true,
-                pinned: false,
-                target_language: Some(language.clone()),
-                audio_path: None,
-                delivery_status: "inserted".into(),
-                warnings_json: "[]".into(),
-                source_pending_id: None,
-            };
-            history.insert(&entry)?;
+        if !skip_history {
+            if let Some(history) = &state.history {
+                let entry = HistoryEntry {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    created_at_ms: ovt_core::dictation::unix_now_ms(),
+                    mode: "translate".into(),
+                    app_name: target.app_name.clone(),
+                    raw_text: selection.clone(),
+                    final_text: text_for_delivery.clone(),
+                    asr_ms: None,
+                    cleanup_ms: Some(cleanup_ms),
+                    insert_ok: !copy_only,
+                    pinned: false,
+                    target_language: Some(language.clone()),
+                    audio_path: None,
+                    delivery_status: if copy_only {
+                        "copied".into()
+                    } else {
+                        "inserted".into()
+                    },
+                    warnings_json: "[]".into(),
+                    source_pending_id: None,
+                };
+                history.insert(&entry)?;
+            }
         }
         remember_result(&text_for_delivery);
         Ok::<_, ovt_core::Error>(())
@@ -2559,7 +2577,7 @@ pub async fn translate_selection(app: &AppHandle) -> ovt_core::Result<()> {
         serde_json::json!({
             "mode": "translate",
             "final_text": final_text,
-            "inserted": true,
+            "inserted": !copy_only,
             "translated_selection": true,
         }),
     );

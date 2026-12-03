@@ -302,16 +302,19 @@ fn is_non_chat_model(id: &str, kind: Option<&str>) -> bool {
 
 /// Query the provider's live `/models` endpoint using the supplied API key.
 pub async fn fetch_models(req: &ModelListRequest, api_key: &str) -> Result<ModelListResponse> {
+    let (url, pre_filtered) = build_models_target(req)?;
+    let is_local = reqwest::Url::parse(&url)
+        .ok()
+        .is_some_and(|parsed| crate::config::is_loopback_host(&parsed));
     let key = api_key.trim();
-    if key.is_empty() {
+    if key.is_empty() && !is_local {
         return Err(Error::Config("API key is required to list models".into()));
     }
-    if !key.bytes().all(|b| b.is_ascii_graphic()) {
+    if !key.is_empty() && !key.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(Error::Config(
             "API key contains invalid characters or whitespace".into(),
         ));
     }
-    let (url, pre_filtered) = build_models_target(req)?;
     let client = http_client();
     let direct = direct_http_client();
     let resp = send_with_proxy_fallback(&client, &direct, "list models", |http| {

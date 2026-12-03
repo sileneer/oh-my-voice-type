@@ -541,6 +541,12 @@ pub fn parse_term_list(text: &str) -> Vec<DictEntry> {
         if line.is_empty() || line.starts_with('#') || line.eq_ignore_ascii_case("term") {
             continue;
         }
+        if let Some((col1, col2)) = line.split_once(',') {
+            if col1.trim().eq_ignore_ascii_case("term") && col2.trim().eq_ignore_ascii_case("hits")
+            {
+                continue;
+            }
+        }
         let (term, hits) = match line.rsplit_once(',') {
             Some((term, hits)) if hits.trim().parse::<u32>().is_ok() => {
                 (term.trim(), hits.trim().parse::<u32>().unwrap_or(1).max(1))
@@ -576,8 +582,11 @@ pub fn render_term_list(entries: &[DictEntry]) -> String {
         if term.is_empty() {
             continue;
         }
-        if entry.hits > 1 {
-            out.push_str(&format!("{term}, {}\n", entry.hits));
+        let looks_like_hits = term
+            .rsplit_once(',')
+            .is_some_and(|(_, suffix)| suffix.trim().parse::<u32>().is_ok());
+        if entry.hits > 1 || looks_like_hits {
+            out.push_str(&format!("{term}, {}\n", entry.hits.max(1)));
         } else {
             out.push_str(term);
             out.push('\n');

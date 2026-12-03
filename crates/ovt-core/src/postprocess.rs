@@ -55,22 +55,27 @@ fn replace_inline_rules(rules: &[(&str, &str)], text: &str) -> String {
     if rules.is_empty() {
         return text.to_string();
     }
-    let mut rules: Vec<(&str, &str)> = rules.to_vec();
-    rules.sort_by_key(|(cue, _)| std::cmp::Reverse(cue.chars().count()));
+    let mut prepared: Vec<(Vec<char>, bool, &str)> = rules
+        .iter()
+        .map(|(cue, expansion)| {
+            let cue_lower: Vec<char> = cue.chars().map(lower_char).collect();
+            let needs_boundary = !cue_lower.iter().any(|c| is_cjk(*c));
+            (cue_lower, needs_boundary, *expansion)
+        })
+        .collect();
+    prepared.sort_by_key(|(cue_lower, _, _)| std::cmp::Reverse(cue_lower.len()));
 
     let chars: Vec<char> = text.chars().collect();
     let lower: Vec<char> = chars.iter().map(|c| lower_char(*c)).collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     'outer: while i < chars.len() {
-        for (cue, expansion) in &rules {
-            let cue_lower: Vec<char> = cue.chars().map(lower_char).collect();
+        for (cue_lower, needs_boundary, expansion) in &prepared {
             let end = i + cue_lower.len();
             if end > chars.len() || lower[i..end] != cue_lower[..] {
                 continue;
             }
-            let needs_boundary = !cue_lower.iter().any(|c| is_cjk(*c));
-            if needs_boundary {
+            if *needs_boundary {
                 let before_ok = i == 0 || !is_word_char(chars[i - 1]);
                 let after_ok = end == chars.len() || !is_word_char(chars[end]);
                 if !before_ok || !after_ok {

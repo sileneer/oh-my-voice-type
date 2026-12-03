@@ -199,7 +199,7 @@ export function DictationPanel({
                 disabled={active || busy}
               />
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={onTranslateSelection} disabled={active || busy || apiStatus.llm.state !== "ready"}>
+            <Button type="button" variant="outline" size="sm" onClick={onTranslateSelection} disabled={active || busy || paused || apiStatus.llm.state !== "ready"}>
               <Languages className="size-4" aria-hidden="true" />{t("home.translateSelection")}
             </Button>
           </div>

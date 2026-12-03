@@ -278,9 +278,10 @@ pub fn merge_snippets(existing: &mut Vec<Snippet>, incoming: &[Snippet]) -> u64 
         {
             continue;
         }
+        let trigger_key = trigger.to_lowercase();
         if existing
             .iter()
-            .any(|current| current.trigger.trim().eq_ignore_ascii_case(trigger))
+            .any(|current| current.trigger.trim().to_lowercase() == trigger_key)
         {
             continue;
         }
@@ -308,9 +309,10 @@ pub fn merge_replacements(existing: &mut Vec<Replacement>, incoming: &[Replaceme
         {
             continue;
         }
+        let from_key = from.to_lowercase();
         if existing
             .iter()
-            .any(|current| current.from.trim().eq_ignore_ascii_case(from))
+            .any(|current| current.from.trim().to_lowercase() == from_key)
         {
             continue;
         }
@@ -385,9 +387,10 @@ pub fn merge_app_rules(existing: &mut Vec<AppTone>, incoming: &[AppTone]) -> u64
         if app.is_empty() || validate_style("application tone style", &rule.style).is_err() {
             continue;
         }
+        let app_key = app.to_lowercase();
         if existing
             .iter()
-            .any(|current| current.app.trim().eq_ignore_ascii_case(app))
+            .any(|current| current.app.trim().to_lowercase() == app_key)
         {
             continue;
         }
@@ -808,15 +811,7 @@ fn endpoint_is_loopback(url: Option<&str>) -> bool {
     let Ok(parsed) = Url::parse(url.trim()) else {
         return false;
     };
-    let Some(host) = parsed.host_str() else {
-        return false;
-    };
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    host.eq_ignore_ascii_case("localhost")
-        || host
-            .parse::<std::net::IpAddr>()
-            .map(|address| address.is_loopback())
-            .unwrap_or(false)
+    is_loopback_host(&parsed)
 }
 
 fn normalized_model(value: &Option<String>) -> Option<String> {
@@ -1323,7 +1318,7 @@ pub(crate) fn require_http_url(
     Ok(())
 }
 
-fn is_loopback_host(url: &Url) -> bool {
+pub(crate) fn is_loopback_host(url: &Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
