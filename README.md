@@ -91,13 +91,13 @@ Other entry points:
 | `npm run dev` | `apps/desktop` | UI only in a browser (`http://localhost:5173/?mock=1` uses mocked IPC; add `&update=1` or `&locale=zh-CN`) |
 | `npm run build` | `apps/desktop` | `tsc --noEmit` + Vite production build into `dist/` |
 | `cargo test -p ovt-core -p ovt-desktop` | repo root | Rust engine and desktop host test suites |
-| `cargo clippy -p ovt-core -p ovt-desktop -- -D warnings` | repo root | Rust lint checks |
+| `cargo clippy -p ovt-core -p ovt-desktop --all-targets -- -D warnings` | repo root | Rust lint checks |
 
 ## Verification
 
 ```bash
 cargo fmt --all --check
-cargo clippy -p ovt-core -p ovt-desktop -- -D warnings
+cargo clippy -p ovt-core -p ovt-desktop --all-targets -- -D warnings
 cargo test -p ovt-core -p ovt-desktop
 cd apps/desktop && npm test && npm run build
 node --test scripts/release.test.mjs

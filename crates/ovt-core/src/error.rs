@@ -4,7 +4,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error("invalid configuration: {0}")]
+    #[error("{0}")]
     Config(String),
     #[error("network error: {0}")]
     Network(String),
