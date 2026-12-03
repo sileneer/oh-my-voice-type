@@ -4,6 +4,17 @@ All notable changes to `oh-my-voice-type` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6] - 2026-12-03
+
+A small follow-up to 0.1.5.
+
+### Fixed
+- Messages such as "dictation is paused" or "this session is already being retried" no longer start with "invalid configuration:", which made routine notices look like errors.
+
+### Installation notes
+- **Windows**: Download the `*-setup.exe` installer (per-user NSIS install, no admin privileges required). If SmartScreen warns about an unrecognized app, click **More info → Run anyway**.
+- **macOS**: Download the `*-universal.dmg` image and drag the app to **Applications**. Because this release is ad-hoc signed and not yet notarized by Apple, run `xattr -rd com.apple.quarantine "/Applications/oh-my-voice-type.app"` if macOS reports the app as damaged, then grant Microphone, Accessibility, and Input Monitoring permissions when prompted.
+
 ## [0.1.5] - 2026-12-03
 
 A large release. The main additions are three new modes (Ask, Notes, translating a selection in place), per-app rules, meeting-length recordings, local backups and many more History tools.
