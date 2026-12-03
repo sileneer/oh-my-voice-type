@@ -827,8 +827,10 @@ mod tests {
 
     #[test]
     fn format_output_honours_settings() {
-        let mut settings = DictationSettings::default();
-        settings.voice_commands = false;
+        let mut settings = DictationSettings {
+            voice_commands: false,
+            ..Default::default()
+        };
         assert_eq!(format_output(&settings, "用Rust。"), "用Rust。");
         settings.cjk_spacing = true;
         settings.drop_trailing_period = true;
