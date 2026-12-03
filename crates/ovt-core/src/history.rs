@@ -420,6 +420,28 @@ impl HistoryRepo {
         Ok(HistoryPage { entries, total })
     }
 
+    /// Every entry matching `filter` (paging is ignored), or `None` when more
+    /// than `cap` match. Undo of a deletion needs the whole set: unlike
+    /// [`Self::list_filtered`] this is not limited to one 200-entry page, and a
+    /// set too large to keep is reported instead of silently cut short.
+    pub fn all_matching(
+        &self,
+        filter: &HistoryFilter,
+        cap: u32,
+    ) -> Result<Option<Vec<HistoryEntry>>> {
+        let conn = self.conn.lock().unwrap();
+        let (where_sql, mut values) = filter_clause(filter);
+        values.push((i64::from(cap) + 1).into());
+        let sql = format!(
+            "SELECT {COLUMNS} FROM history{where_sql} ORDER BY created_at_ms DESC, id ASC LIMIT ?"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let entries = stmt
+            .query_map(params_from_iter(values.iter()), row_to_entry)?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok((entries.len() <= cap as usize).then_some(entries))
+    }
+
     pub fn get(&self, id: &str) -> Result<Option<HistoryEntry>> {
         let conn = self.conn.lock().unwrap();
         Ok(conn
@@ -1113,6 +1135,45 @@ mod tests {
             warnings_json: "[]".into(),
             ..HistoryEntry::default()
         }
+    }
+
+    #[test]
+    fn all_matching_is_not_cut_to_one_page_and_refuses_an_oversized_set() {
+        let repo = HistoryRepo::open_in_memory().unwrap();
+        for i in 0..250u64 {
+            let mut item = entry(&format!("e{i}"), 1_000 + i);
+            item.mode = if i % 2 == 0 { "dictate" } else { "notes" }.into();
+            repo.insert(&item).unwrap();
+        }
+        // More than the 200 a page returns: undo must see every entry.
+        let all = repo
+            .all_matching(&HistoryFilter::default(), 5_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!(all.len(), 250);
+        let notes = repo
+            .all_matching(
+                &HistoryFilter {
+                    mode: Some("notes".into()),
+                    ..HistoryFilter::default()
+                },
+                5_000,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(notes.len(), 125);
+        assert!(notes.iter().all(|item| item.mode == "notes"));
+        // Exactly at the cap still fits; one more does not.
+        assert_eq!(
+            repo.all_matching(&HistoryFilter::default(), 250)
+                .unwrap()
+                .map(|items| items.len()),
+            Some(250)
+        );
+        assert!(repo
+            .all_matching(&HistoryFilter::default(), 249)
+            .unwrap()
+            .is_none());
     }
 
     #[test]

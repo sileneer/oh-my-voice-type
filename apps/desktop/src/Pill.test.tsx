@@ -87,9 +87,18 @@ describe("Pill", () => {
     render(<Pill />);
     await act(async () => {});
 
-    act(() => { listeners.recovered?.({ final_text: "Recovered text", mode: "dictate" } as never); });
+    act(() => { listeners.recovered?.({ final_text: "Recovered text", mode: "dictate", in_history: true } as never); });
 
     expect(screen.getByText("Recovered · saved to History")).toBeInTheDocument();
+  });
+
+  it("does not claim History for an app kept out of it", async () => {
+    render(<Pill />);
+    await act(async () => {});
+
+    act(() => { listeners.recovered?.({ final_text: "Private text", mode: "dictate", in_history: false } as never); });
+
+    expect(screen.getByText("Recovered · waiting in History")).toBeInTheDocument();
   });
 
   it("finishes the take from the pill without the hotkey", async () => {

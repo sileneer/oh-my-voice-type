@@ -10,7 +10,7 @@ import { localizeMessage } from "./lib/messages";
 type Phase =
   | { kind: "idle" }
   | { kind: "starting" | "recording" | "processing" | "cancelling"; mode: Mode; level: number; part?: number; parts?: number }
-  | { kind: "recovered"; mode: Mode }
+  | { kind: "recovered"; mode: Mode; inHistory: boolean }
   | { kind: "error" | "done"; mode: Mode; message: string };
 
 const modeIcons = { dictate: Mic, translate: Languages, edit_selection: PencilLine, ask: Sparkles, notes: NotebookPen };
@@ -82,7 +82,7 @@ export default function Pill() {
     // too: the main window is usually behind the app being dictated into.
     track(events.onPendingRecovered((payload) => {
       setWarning(null);
-      setPhase({ kind: "recovered", mode: asMode(payload.mode) });
+      setPhase({ kind: "recovered", mode: asMode(payload.mode), inHistory: payload.in_history });
     }));
     return () => { active = false; unlisteners.forEach((u) => u()); };
   }, []);
@@ -131,7 +131,7 @@ export default function Pill() {
         ? t("pill.processingParts", { part: phase.part ?? 1, parts: phase.parts })
         : t("pill.processing");
       case "cancelling": return t("common.cancel");
-      case "recovered": return t("pill.recovered");
+      case "recovered": return phase.inHistory ? t("pill.recovered") : t("pill.recoveredKept");
       case "done": return t("pill.done");
       case "error": return localizeMessage(phase.message, locale, t);
     }

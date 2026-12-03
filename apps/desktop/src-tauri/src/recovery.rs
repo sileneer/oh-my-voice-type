@@ -26,6 +26,9 @@ pub fn init(app: &AppHandle) {
                             "final_text": task.final_text,
                             "mode": task.mode.as_str(),
                             "app_name": task.app_name,
+                            // An app kept out of history leaves the text on
+                            // the recovery list instead.
+                            "in_history": task.status == ovt_core::pending::PendingStatus::Completed,
                         }),
                     );
                     // The toast lives in the main window; when that window is

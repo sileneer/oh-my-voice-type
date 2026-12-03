@@ -435,6 +435,21 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
         let mode = settings
             .dictation
             .mode_for_session(request.mode, target.app_name.as_deref());
+        // An app rule can switch voice input off entirely (a password manager,
+        // a banking app, a game). It blocks every recording mode there, and is
+        // checked before Ask reads the selection or the clipboard.
+        if settings
+            .dictation
+            .is_disabled_for_app(target.app_name.as_deref())
+        {
+            let app = target
+                .app_name
+                .clone()
+                .unwrap_or_else(|| "this app".to_string());
+            return Err(ovt_core::Error::Config(format!(
+                "voice input is paused for {app}; change the app rule in Settings to dictate here"
+            )));
+        }
         let mut target = if mode == SessionMode::Ask && !target.secure_field {
             // Ask may be about the current selection ("summarize this"), but a
             // selection is optional: no selection, an unsupported control or a
@@ -458,20 +473,6 @@ pub fn start(app: &AppHandle, request: SessionRequest) -> ovt_core::Result<Sessi
                 "focus the destination app before starting a session; text is never inserted into oh-my-voice-type itself"
                     .into(),
             ));
-        }
-        // An app rule can switch voice input off entirely (a password manager,
-        // a banking app, a game). It blocks every recording mode there.
-        if settings
-            .dictation
-            .is_disabled_for_app(target.app_name.as_deref())
-        {
-            let app = target
-                .app_name
-                .clone()
-                .unwrap_or_else(|| "this app".to_string());
-            return Err(ovt_core::Error::Config(format!(
-                "voice input is paused for {app}; change the app rule in Settings to dictate here"
-            )));
         }
         if mode == SessionMode::EditSelection {
             if edit_last.is_some() {
@@ -1174,7 +1175,10 @@ async fn run_session_inner(
     }
     // Opt-in: learn the names the cleanup stage corrected, without asking.
     // Answers and translations are model prose, so only dictated text counts.
+    // An app kept out of history must not leave its names in the dictionary
+    // (and from there in every backup) either.
     if settings.dictation.auto_learn_terms
+        && !skip_history
         && matches!(mode, SessionMode::Dictate | SessionMode::Notes)
     {
         let existing: Vec<String> = state
@@ -2014,10 +2018,43 @@ pub(crate) fn build_llm(profile: &LlmProfile, key: &str) -> Option<Arc<dyn LlmPr
     })
 }
 
+/// Pending tasks with a retry in flight. The background worker and a *Retry*
+/// click can otherwise pick up the same take while its WAV is decoded, upload
+/// it twice and leave a stale failed row behind.
+static RETRYING: LazyLock<Mutex<std::collections::HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
+
+/// Claims `id` for one retry; dropping the guard releases it.
+struct RetryClaim(String);
+
+impl RetryClaim {
+    fn take(id: &str) -> Option<Self> {
+        RETRYING
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(id.to_string())
+            .then(|| Self(id.to_string()))
+    }
+}
+
+impl Drop for RetryClaim {
+    fn drop(&mut self) {
+        RETRYING
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(&self.0);
+    }
+}
+
 pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<PendingTask> {
     if is_active() {
         return Err(ovt_core::Error::Config("another session is active".into()));
     }
+    let Some(_claim) = RetryClaim::take(&id) else {
+        return Err(ovt_core::Error::Config(
+            "this session is already being retried".into(),
+        ));
+    };
     let state = app.state::<commands::AppState>();
     let pending = state
         .pending
@@ -2159,7 +2196,15 @@ pub async fn retry_pending(app: &AppHandle, id: String) -> ovt_core::Result<Pend
                     tracing::warn!(%error, "could not enforce recording storage limit");
                 }
             }
-            pending.delete(&task.id)?;
+            // An app kept out of history has no entry to hold the text, so the
+            // recovery row stays (as *needs delivery*) until the user inserts,
+            // copies or discards it. Deleting it would lose the transcript.
+            if !skip_history {
+                pending.delete(&task.id)?;
+                // The returned copy says where the text went: `completed` is in
+                // History, `needs_delivery` is still on the recovery list.
+                task.status = PendingStatus::Completed;
+            }
             notify_pending(app);
             Ok(task)
         }
@@ -2657,6 +2702,16 @@ mod tests {
         assert!(!tail_matches("Hello, world!", "Hello, world."));
         assert!(!tail_matches("Hello, wor", "Hello, world."));
         assert!(!tail_matches("", "Hello"));
+    }
+
+    #[test]
+    fn a_pending_task_can_only_be_retried_once_at_a_time() {
+        let first = RetryClaim::take("retry-claim-test").expect("first claim");
+        assert!(RetryClaim::take("retry-claim-test").is_none());
+        // Another task is independent.
+        assert!(RetryClaim::take("retry-claim-other").is_some());
+        drop(first);
+        assert!(RetryClaim::take("retry-claim-test").is_some());
     }
 
     #[test]

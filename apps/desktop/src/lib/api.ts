@@ -607,13 +607,15 @@ export const events = {
   onPendingChanged: (cb: (payload: { pending_count?: number; latest_id?: string }) => void) =>
     listen("pending:changed", (e) => cb(e.payload as { pending_count?: number; latest_id?: string })),
   /** A background retry recovered an interrupted take; nothing was typed. */
-  onPendingRecovered: (cb: (payload: { final_text: string; mode: string; app_name: string | null }) => void) =>
+  onPendingRecovered: (cb: (payload: { final_text: string; mode: string; app_name: string | null; in_history: boolean }) => void) =>
     listen("pending:recovered", (e) => {
-      const payload = e.payload as { final_text?: unknown; mode?: unknown; app_name?: unknown } | null;
+      const payload = e.payload as { final_text?: unknown; mode?: unknown; app_name?: unknown; in_history?: unknown } | null;
       cb({
         final_text: typeof payload?.final_text === "string" ? payload.final_text : "",
         mode: typeof payload?.mode === "string" ? payload.mode : "dictate",
         app_name: typeof payload?.app_name === "string" ? payload.app_name : null,
+        // Older payloads had no flag and always meant "saved to History".
+        in_history: payload?.in_history !== false,
       });
     }),
   /** The recent-results palette was shown again; reload its list. */

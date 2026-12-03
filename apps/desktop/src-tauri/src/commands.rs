@@ -25,18 +25,20 @@ pub struct AppState {
     pub paused: AtomicBool,
 }
 
-/// Deadline of a timed pause from the tray. `None` for an indefinite pause or
-/// once the user resumed by hand.
-static PAUSE_DEADLINE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
-
-/// The same deadline in Unix milliseconds, for the Home banner: an `Instant`
-/// cannot be turned into a wall-clock time after the fact. 0 = untimed.
+/// Deadline of a timed pause, in Unix milliseconds. 0 for an indefinite pause
+/// or once the user resumed by hand. Wall-clock time on purpose: the Home
+/// banner shows it, and a monotonic clock stops while a Mac sleeps, which kept
+/// a "1 hour" pause going long after the time the banner promised.
 static PAUSE_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 
-fn pause_deadline() -> std::sync::MutexGuard<'static, Option<Instant>> {
-    PAUSE_DEADLINE
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
+/// How often a timed pause compares its deadline with the clock. Short enough
+/// that waking a laptop after the deadline resumes almost at once.
+const PAUSE_POLL: Duration = Duration::from_secs(15);
+
+/// Whether the timed pause that set `mine` is over. A manual pause or resume,
+/// or a newer timed pause, replaced the deadline and owns the switch instead.
+fn timed_pause_over(current_until_ms: u64, mine: u64, now_ms: u64) -> bool {
+    current_until_ms == mine && now_ms >= mine
 }
 
 /// Entries removed by the most recent deletion, so the toast can put them
@@ -53,17 +55,17 @@ fn remember_deleted(entries: Vec<HistoryEntry>) {
         .unwrap_or_else(|error| error.into_inner()) = entries;
 }
 
+/// The entries a deletion is about to remove, for its Undo. A deletion larger
+/// than the cap keeps nothing, so Undo reports that it cannot restore it
+/// instead of quietly bringing back only part of the batch.
 fn entries_matching(
     history: &ovt_core::history::HistoryRepo,
     filter: &HistoryFilter,
 ) -> Vec<HistoryEntry> {
     history
-        .list_filtered(&HistoryFilter {
-            limit: MAX_UNDO_ENTRIES,
-            offset: 0,
-            ..filter.clone()
-        })
-        .map(|page| page.entries)
+        .all_matching(filter, MAX_UNDO_ENTRIES)
+        .ok()
+        .flatten()
         .unwrap_or_default()
 }
 
@@ -238,7 +240,6 @@ pub fn set_paused(app: &AppHandle, paused: bool) -> bool {
 fn apply_paused(app: &AppHandle, paused: bool, until: Option<Duration>) -> bool {
     let until_ms =
         until.map(|duration| ovt_core::dictation::unix_now_ms() + duration.as_millis() as u64);
-    *pause_deadline() = until.map(|duration| Instant::now() + duration);
     PAUSE_UNTIL_MS.store(until_ms.unwrap_or(0), Ordering::Relaxed);
     if let Some(state) = app.try_state::<AppState>() {
         state.paused.store(paused, Ordering::Relaxed);
@@ -270,21 +271,29 @@ pub fn dictation_pause_until() -> Option<u64> {
 /// and forgetting to resume is silent.
 pub fn pause_for(app: &AppHandle, duration: Duration) {
     apply_paused(app, true, Some(duration));
+    let mine = PAUSE_UNTIL_MS.load(Ordering::Relaxed);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(duration).await;
-        let expired = {
-            let mut guard = pause_deadline();
-            let expired = guard.is_some_and(|deadline| deadline <= Instant::now());
-            if expired {
-                *guard = None;
-                PAUSE_UNTIL_MS.store(0, Ordering::Relaxed);
+        loop {
+            let now = ovt_core::dictation::unix_now_ms();
+            let current = PAUSE_UNTIL_MS.load(Ordering::Relaxed);
+            if current != mine {
+                // A manual resume or a newer timed pause owns the switch now.
+                return;
             }
-            expired
-        };
-        // A manual resume or a newer timed pause owns the switch now.
-        if expired && is_paused(&app) {
-            apply_paused(&app, false, None);
+            if timed_pause_over(current, mine, now) {
+                // Claim the expiry so a newer pause set in between survives.
+                if PAUSE_UNTIL_MS
+                    .compare_exchange(mine, 0, Ordering::Relaxed, Ordering::Relaxed)
+                    .is_ok()
+                    && is_paused(&app)
+                {
+                    apply_paused(&app, false, None);
+                }
+                return;
+            }
+            let left = Duration::from_millis(mine - now);
+            tokio::time::sleep(left.min(PAUSE_POLL)).await;
         }
     });
 }
@@ -2338,8 +2347,19 @@ pub fn bootstrap(app: &AppHandle) -> ovt_core::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::diagnostics_text;
+    use super::{diagnostics_text, timed_pause_over};
     use ovt_core::config::{AsrProfile, LlmProfile, Settings};
+
+    #[test]
+    fn a_timed_pause_ends_on_the_wall_clock_unless_replaced() {
+        // Due at 10_000: not before, then at or after (also after a long sleep).
+        assert!(!timed_pause_over(10_000, 10_000, 9_999));
+        assert!(timed_pause_over(10_000, 10_000, 10_000));
+        assert!(timed_pause_over(10_000, 10_000, 99_000_000));
+        // A manual resume (0) or a newer pause owns the switch.
+        assert!(!timed_pause_over(0, 10_000, 20_000));
+        assert!(!timed_pause_over(50_000, 10_000, 20_000));
+    }
 
     #[test]
     fn diagnostics_never_include_credentials() {

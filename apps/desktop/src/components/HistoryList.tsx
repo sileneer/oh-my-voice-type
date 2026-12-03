@@ -223,7 +223,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
   const undoDelete = async () => {
     try {
       const restored = await api.historyUndoDelete();
+      // Nothing comes back when the batch was too large to keep for undo.
       if (restored > 0) notify.success(t("history.undoRestored", { n: restored }));
+      else notify.error(t("history.undoUnavailable"));
       await load();
       await loadApps();
     } catch (cause) { fail(cause); }
@@ -370,8 +372,9 @@ export default function HistoryList({ locale, t, hotkey = "right-alt", defaultTa
     if (retrying.has(record.id)) return;
     setRetrying((current) => new Set(current).add(record.id));
     try {
-      await api.pendingRetry(record.id);
-      notify.success(t("history.pendingRetried"));
+      const result = await api.pendingRetry(record.id);
+      // An app kept out of history leaves the text on this list instead.
+      notify.success(t(result.stage === "needs_delivery" ? "history.pendingRetriedKept" : "history.pendingRetried"));
       // The recovered text is a new history entry, not just a removed row.
       await load();
     } catch (cause) {
